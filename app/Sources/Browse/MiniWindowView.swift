@@ -68,6 +68,7 @@ struct MiniWindowView: View {
 
 private struct Header: View {
     @ObservedObject var session: ArchiveSession
+    @State private var showingEncoding = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -93,6 +94,19 @@ private struct Header: View {
                 }
             }
             .padding(EdgeInsets(top: 14, leading: 16, bottom: 10, trailing: 12))
+            // Without the banner, 更改编码… (显示 menu) opens the menu here.
+            .popover(isPresented: $showingEncoding, arrowEdge: .bottom) {
+                if let enc = session.encoding {
+                    EncodingMenu(info: enc) { id in
+                        showingEncoding = false
+                        session.setEncoding(id)
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .showEncodingMenu)) { n in
+                let mine = n.object == nil || n.object as AnyObject === session
+                if mine, session.encoding?.unsure == false { showingEncoding = true }
+            }
 
             if showsBrowserControls && !session.isAtRoot {
                 PathBar(session: session)
@@ -197,7 +211,9 @@ private struct EncodingBanner: View {
                 }
         }
         .foregroundStyle(Color.bannerText)
-        .onReceive(NotificationCenter.default.publisher(for: .showEncodingMenu)) { _ in showing = true }
+        .onReceive(NotificationCenter.default.publisher(for: .showEncodingMenu)) { n in
+            if n.object == nil || n.object as AnyObject === session { showing = true }
+        }
         .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 6))
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.bannerFill))
         .padding(.horizontal, 12)

@@ -6,7 +6,17 @@ import UniformTypeIdentifiers
 final class AppState: ObservableObject {
     static let shared = AppState()
     /// The archive window that has keyboard focus, for menu commands.
-    @Published var keySession: ArchiveSession?
+    @Published var keySession: ArchiveSession? {
+        didSet { refresh() }
+    }
+    /// Whether 显示 › 更改编码… applies to the current window. Published here
+    /// because menu commands observe this object, not the sessions.
+    @Published private(set) var canChangeEncoding = false
+
+    func refresh() {
+        let value = keySession?.encoding != nil
+        if value != canChangeEncoding { canChangeEncoding = value }
+    }
 }
 
 @MainActor
@@ -99,6 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if AppState.shared.keySession === c.session { AppState.shared.keySession = nil }
         }
         archiveWindows.append(wc)
+        // The newest window is the current one until another becomes key.
+        AppState.shared.keySession = session
         session.load()
         wc.showNearPointer()
         NSApp.activate()
@@ -169,3 +181,4 @@ extension TempFiles {
         }
     }
 }
+

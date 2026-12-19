@@ -42,7 +42,9 @@ final class ArchiveSession: ObservableObject {
     }
 
     let archiveURL: URL
-    @Published private(set) var levels: [Level] = []
+    @Published private(set) var levels: [Level] = [] {
+        didSet { AppState.shared.refresh() }
+    }
     @Published private(set) var phase: Phase = .loading
     @Published var selection: Set<String> = []
     /// Row hit by the previous click, to tell a real double click apart.

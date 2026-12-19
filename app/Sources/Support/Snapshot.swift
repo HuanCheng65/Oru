@@ -112,11 +112,17 @@ enum Snapshot {
                 // Trigger a menu item by title path, e.g. menu:显示/文件名编码/繁体中文（Big5）
                 var menu = NSApp.mainMenu
                 let titles = arg.split(separator: "/").map(String.init)
+                var found: [String] = []
                 for (k, t) in titles.enumerated() {
-                    guard let m = menu, let idx = m.items.firstIndex(where: { $0.title == t }) else { break }
+                    guard let m = menu else { break }
+                    // SwiftUI fills submenus when they open; ask for that first.
+                    m.delegate?.menuNeedsUpdate?(m)
                     m.update()
-                    if k == titles.count - 1 { m.performActionForItem(at: idx) } else { menu = m.items[idx].submenu }
+                    found = m.items.map(\.title)
+                    guard let idx = m.items.firstIndex(where: { $0.title == t }) else { break }
+                    if k == titles.count - 1 { m.performActionForItem(at: idx); found = ["performed"] } else { menu = m.items[idx].submenu }
                 }
+                if let dir { try? found.joined(separator: "\n").write(toFile: dir + "/menu-step.txt", atomically: true, encoding: .utf8) }
             case "menus":
                 var out = ""
                 func dump(_ m: NSMenu, _ depth: Int) {
@@ -125,8 +131,12 @@ enum Snapshot {
                         if let sub = item.submenu, depth < 2 { m.update(); dump(sub, depth + 1) }
                     }
                 }
-                if let main = NSApp.mainMenu { dump(main, 0) }
-                if let dir { try? out.write(toFile: dir + "/menus.txt", atomically: true, encoding: .utf8) }
+                if let main = NSApp.mainMenu {
+                    // Let SwiftUI rebuild menus the way opening them would.
+                    for item in main.items { if let sub = item.submenu { sub.delegate?.menuNeedsUpdate?(sub); sub.update() } }
+                    dump(main, 0)
+                }
+                if let dir { try? out.write(toFile: dir + "/menus-\(arg).txt", atomically: true, encoding: .utf8) }
             case "wait": break
             case "quit": NSApp.terminate(nil)
             default: NSLog("Snapshot: unknown step %@", step)

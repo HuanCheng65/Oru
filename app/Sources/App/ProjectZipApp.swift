@@ -15,7 +15,7 @@ struct ProjectZipApp: App {
                 Button("压缩…") { delegate.showCompressPanel() }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
             }
-            EncodingCommands(state: AppState.shared)
+            EncodingCommand(state: AppState.shared)
             // No sidebar and no help book: drop the default items that would do nothing.
             CommandGroup(replacing: .sidebar) {}
             CommandGroup(replacing: .help) {}
@@ -23,21 +23,18 @@ struct ProjectZipApp: App {
     }
 }
 
-/// 显示 › 文件名编码: always available for archives with legacy names, even
-/// when detection was confident and no banner is shown.
-struct EncodingCommands: Commands {
+/// 显示 › 更改编码…: available whenever the archive has legacy file names,
+/// including when detection was confident and no banner is shown. It opens
+/// the same menu as the banner's button.
+struct EncodingCommand: Commands {
     @ObservedObject var state: AppState
 
     var body: some Commands {
         CommandGroup(after: .toolbar) {
-            Menu("文件名编码") {
-                if let s = state.keySession, let enc = s.encoding {
-                    ForEach(enc.choices) { c in
-                        Toggle(c.label, isOn: Binding(get: { c.id == enc.current }, set: { _ in s.setEncoding(c.id) }))
-                    }
-                }
+            Button("更改编码…") {
+                NotificationCenter.default.post(name: .showEncodingMenu, object: state.keySession)
             }
-            .disabled(state.keySession?.encoding == nil)
+            .disabled(!state.canChangeEncoding)
         }
     }
 }
