@@ -46,8 +46,9 @@ final class ArchiveSession: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     @Published var selection: Set<String> = []
     @Published private(set) var viewMode: ViewMode = .list
-    /// Size of the opened file, shown before its contents are known.
-    let fileSize: UInt64
+    /// Size of the opened file, shown before its contents are known;
+    /// nil if the file cannot be inspected (opening it will then report why).
+    let fileSize: UInt64?
 
     var onClose: (() -> Void)?
 
@@ -60,12 +61,16 @@ final class ArchiveSession: ObservableObject {
     private var pending: Pending?
     private var sink: ProgressSink?
     private var placement: Placement.Pending?
+    /// Set when the finished extraction should move the archive to the Trash.
+    private var trashAfter = false
+    /// Hidden folder of the extraction in progress or awaiting placement.
+    private var activeStaging: URL?
     private let extractImmediately: Bool
 
     init(url: URL, extractImmediately: Bool) {
         archiveURL = url
         self.extractImmediately = extractImmediately
-        fileSize = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.uint64Value ?? 0
+        fileSize = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.uint64Value
     }
 
     // MARK: - Derived state
@@ -80,7 +85,7 @@ final class ArchiveSession: ObservableObject {
     var displayName: String { archiveURL.lastPathComponent }
 
     var subtitle: String {
-        guard let root = levels.first else { return Format.size(fileSize) }
+        guard let root = levels.first else { return fileSize.map(Format.size) ?? "" }
         return Format.joined(Format.files(root.tree.fileCount), Format.size(root.info.totalSize))
     }
 
@@ -235,6 +240,8 @@ final class ArchiveSession: ObservableObject {
 
     private func extract(indices: [UInt32]?, strip: String) {
         guard let l = current else { return }
+        // "移到废纸篓" applies only when the opened archive was fully extracted.
+        let wholeArchive = indices == nil && levels.count == 1
         if needsPassword(indices) {
             pending = .extract(indices: indices, strip: strip)
             phase = .password(wrong: false)
@@ -257,6 +264,7 @@ final class ArchiveSession: ObservableObject {
             }
         }
         self.sink = sink
+        activeStaging = staging
         phase = .extracting(0)
         let handle = l.handle
         let name = l.title
@@ -264,13 +272,20 @@ final class ArchiveSession: ObservableObject {
         let nameSource = levels.count > 1 ? URL(fileURLWithPath: name) : archiveURL
         Task.detached(priority: .userInitiated) {
             let r = Result { try Engine.extract(handle, req, sink: sink) }
+            // Clean up here, off the main thread: when the app is quitting the
+            // main queue may not run this task's continuation.
+            if case .failure = r { Placement.discard(staging) }
+            sink.markFinished()
             await MainActor.run {
-                self.didExtract(r, staging: staging, dest: dest, nameSource: nameSource, retry: .extract(indices: indices, strip: strip))
+                self.didExtract(r, staging: staging, dest: dest, nameSource: nameSource,
+                                retry: .extract(indices: indices, strip: strip), wholeArchive: wholeArchive)
             }
         }
     }
 
-    private func didExtract(_ r: Result<Void, Error>, staging: URL, dest: URL, nameSource: URL, retry: Pending) {
+    private func didExtract(_ r: Result<Void, Error>, staging: URL, dest: URL, nameSource: URL,
+                            retry: Pending, wholeArchive: Bool) {
+        trashAfter = wholeArchive && Preferences.afterExtract == .trash
         sink = nil
         switch r {
         case .success:
@@ -280,14 +295,16 @@ final class ArchiveSession: ObservableObject {
                     placement = plan
                     phase = .conflict(plan.target.lastPathComponent)
                 } else {
+                    activeStaging = nil
                     finish(try Placement.commit(plan, resolution: nil))
                 }
             } catch {
+                activeStaging = nil
                 Placement.discard(staging)
                 phase = .problem(Self.problem(for: error, name: displayName))
             }
         case .failure(let e):
-            Placement.discard(staging)
+            activeStaging = nil
             guard let ee = e as? EngineError else {
                 phase = .problem(Self.problem(for: e, name: displayName))
                 return
@@ -311,6 +328,7 @@ final class ArchiveSession: ObservableObject {
     func resolveConflict(_ resolution: Placement.Resolution) {
         guard let plan = placement else { return }
         placement = nil
+        activeStaging = nil
         do {
             finish(try Placement.commit(plan, resolution: resolution))
         } catch {
@@ -328,7 +346,7 @@ final class ArchiveSession: ObservableObject {
         #else
         NSWorkspace.shared.activateFileViewerSelecting([result])
         #endif
-        if Preferences.afterExtract == .trash {
+        if trashAfter {
             do {
                 try FileManager.default.trashItem(at: archiveURL, resultingItemURL: nil)
             } catch {
@@ -343,6 +361,8 @@ final class ArchiveSession: ObservableObject {
     // MARK: - Password
 
     func submitPassword(_ pw: String) {
+        // Return can reach both the field and the default button; act once.
+        guard case .password = phase else { return }
         if case .openThenExtractAll = pending {
             phase = .loading
             let url = archiveURL
@@ -377,6 +397,7 @@ final class ArchiveSession: ObservableObject {
         case .conflict:
             if let plan = placement { Placement.discard(plan.staging) }
             placement = nil
+            activeStaging = nil
             phase = .browsing
         case .problem:
             if levels.isEmpty { close() } else { phase = .browsing }
@@ -386,8 +407,25 @@ final class ArchiveSession: ObservableObject {
     }
 
     func close() {
+        // Nothing half-done may stay next to the user's files: a waiting
+        // placement is discarded; a running extraction cleans up when its
+        // cancellation lands (see `didExtract`).
+        if let plan = placement {
+            Placement.discard(plan.staging)
+            placement = nil
+            activeStaging = nil
+        }
         sink?.cancel()
         onClose?()
+    }
+
+    /// True while the engine is still writing.
+    var isBusy: Bool { sink.map { !$0.isFinished } ?? false }
+
+    /// At quit: remove a staging folder whose result was never placed.
+    func abandonStaging() {
+        if let s = activeStaging { Placement.discard(s) }
+        activeStaging = nil
     }
 
     // MARK: - Temporary copies (open, Quick Look, drag out)
@@ -431,6 +469,10 @@ final class ArchiveSession: ObservableObject {
             case .failure(let e): self?.phase = .problem(Self.problem(for: e, name: node.name))
             }
         }
+    }
+
+    func show(_ problem: Problem) {
+        phase = .problem(problem)
     }
 
     // MARK: - Error copy

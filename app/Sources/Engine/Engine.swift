@@ -97,6 +97,18 @@ final class ProgressSink: @unchecked Sendable {
         lock.lock(); cancelled = true; lock.unlock()
     }
 
+    private var finished = false
+
+    /// Set from the worker thread once the engine call has returned.
+    func markFinished() {
+        lock.lock(); finished = true; lock.unlock()
+    }
+
+    var isFinished: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return finished
+    }
+
     var isCancelled: Bool {
         lock.lock(); defer { lock.unlock() }
         return cancelled

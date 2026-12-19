@@ -34,6 +34,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Quitting cancels running extractions and waits (up to 5 s) for the
+    /// engine to stop, then removes every staging folder, so no hidden
+    /// partial output is left next to the user's files.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let sessions = archiveWindows.map(\.session)
+        sessions.forEach { $0.close() }
+        if !sessions.contains(where: \.isBusy) {
+            sessions.forEach { $0.abandonStaging() }
+            return .terminateNow
+        }
+        // While termination is pending the main run loop is in a modal mode
+        // where the main dispatch queue is not drained; a timer in the common
+        // modes still fires.
+        let deadline = Date().addingTimeInterval(5)
+        let timer = Timer(timeInterval: 0.1, repeats: true) { t in
+            MainActor.assumeIsolated {
+                guard !sessions.contains(where: \.isBusy) || Date() > deadline else { return }
+                t.invalidate()
+                sessions.forEach { $0.abandonStaging() }
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        return .terminateLater
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { showOpenPanel() }
         return true
@@ -131,7 +157,8 @@ extension TempFiles {
         }
         let cutoff = Date().addingTimeInterval(-86_400)
         for item in items {
-            let date = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            // An item whose date cannot be read is left alone.
+            guard let date = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { continue }
             if date < cutoff {
                 do {
                     try fm.removeItem(at: item)

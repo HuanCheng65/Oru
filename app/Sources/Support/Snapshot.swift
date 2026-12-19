@@ -81,12 +81,63 @@ enum Snapshot {
                    let i = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) {
                     menu.performActionForItem(at: i)
                 }
+            case "click", "cmdclick", "shiftclick", "dblclick":
+                // Real mouse events through the app's event queue. Rows are
+                // located from the prototype's metrics (header 56 pt, rows 38 pt).
+                if let w = window(), let i = Int(arg) {
+                    let top = w.contentView?.bounds.height ?? 0
+                    let y = top - (56 + 2 + CGFloat(i) * 38 + 18)
+                    let flags: NSEvent.ModifierFlags = parts[0] == "cmdclick" ? .command : parts[0] == "shiftclick" ? .shift : []
+                    let clicks = parts[0] == "dblclick" ? 2 : 1
+                    for c in 1...clicks { postMouse(w, at: NSPoint(x: 120, y: y), flags: flags, count: c) }
+                }
+            case "key":
+                if let w = window() { postKey(w, arg) }
+            case "type":
+                if let w = window() { for ch in arg { postKey(w, String(ch)) } }
+            case "state":
+                if let w = window() { logState(session, w, label: arg) }
             case "wait": break
             case "quit": NSApp.terminate(nil)
             default: NSLog("Snapshot: unknown step %@", step)
             }
             run(session: session, window: window)
         }
+    }
+
+    private static func postMouse(_ w: NSWindow, at p: NSPoint, flags: NSEvent.ModifierFlags, count: Int) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)
+            if let e { NSApp.postEvent(e, atStart: false) }
+        }
+    }
+
+    private static func postKey(_ w: NSWindow, _ key: String) {
+        let (chars, code, flags): (String, UInt16, NSEvent.ModifierFlags) = switch key {
+        case "return": ("\r", 36, [])
+        case "esc": ("\u{1b}", 53, [])
+        case "space": (" ", 49, [])
+        case "cmda": ("a", 0, .command)
+        default: (key, 0, [])
+        }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                     windowNumber: w.windowNumber, context: nil, characters: chars,
+                                     charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)
+            if let e { NSApp.postEvent(e, atStart: false) }
+        }
+    }
+
+    private static func logState(_ session: ArchiveSession?, _ w: NSWindow, label: String) {
+        guard let dir else { return }
+        let phase = session.map { String(describing: $0.phase) } ?? "-"
+        let sel = session.map { $0.selection.sorted().joined(separator: "|") } ?? "-"
+        let folder = session?.current?.folder ?? "-"
+        let line = "\(label)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tvisible=\(w.isVisible)\tframe=\(NSStringFromRect(w.frame))\n"
+        let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
+        let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
+        try? (old + line).write(to: f, atomically: true, encoding: .utf8)
     }
 
     static func write(_ window: NSWindow, name: String) {

@@ -95,6 +95,7 @@ enum Placement {
     static func discard(_ staging: URL) {
         // Leftovers would be hidden clutter next to the user's files; a failure
         // to delete them is reported, not ignored.
+        guard exists(staging) else { return }
         do {
             try FileManager.default.removeItem(at: staging)
         } catch {

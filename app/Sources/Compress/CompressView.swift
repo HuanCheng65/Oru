@@ -45,14 +45,17 @@ final class CompressModel: ObservableObject {
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
+        // The total is shown for orientation only; a file whose size cannot be
+        // read here will fail loudly when the engine reads it.
         if !isDir.boolValue {
             return ((try? fm.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.uint64Value ?? 0
         }
         var total: UInt64 = 0
         let e = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey])
         while let f = e?.nextObject() as? URL {
-            let v = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-            if v?.isRegularFile == true { total += UInt64(v?.fileSize ?? 0) }
+            guard let v = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+                  v.isRegularFile == true, let size = v.fileSize else { continue }
+            total += UInt64(size)
         }
         return total
     }

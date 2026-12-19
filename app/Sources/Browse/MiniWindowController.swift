@@ -126,7 +126,14 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         let nodes = session.selectedNodes.filter { !$0.isDir }
         guard !nodes.isEmpty else { return }
         session.materialize(nodes) { [weak self] r in
-            guard let self, case .success(let urls) = r else { return }
+            guard let self else { return }
+            let urls: [URL]
+            switch r {
+            case .success(let u): urls = u
+            case .failure(let e):
+                self.session.show(ArchiveSession.problem(for: e, name: nodes[0].name))
+                return
+            }
             self.previewItems = urls
             QLPreviewPanel.shared().makeKeyAndOrderFront(nil)
             QLPreviewPanel.shared().reloadData()

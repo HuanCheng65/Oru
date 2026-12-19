@@ -22,7 +22,6 @@ struct Node: Identifiable, Hashable {
 struct Tree {
     private(set) var children: [String: [Node]] = [:]
     private(set) var fileCount = 0
-    private var dirIndex: [String: UInt32] = [:]
     private var subtree: [String: [UInt32]] = [:]
 
     init(entries: [ArcEntry]) {
@@ -52,7 +51,6 @@ struct Tree {
             }
             if e.isDir {
                 ensureFolder(e.path)
-                dirIndex[e.path] = e.index
                 subtree[e.path, default: []].append(e.index)
                 continue
             }
