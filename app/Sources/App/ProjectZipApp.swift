@@ -16,6 +16,9 @@ struct ProjectZipApp: App {
                     .keyboardShortcut("c", modifiers: [.command, .shift])
             }
             EncodingCommands(state: AppState.shared)
+            // No sidebar and no help book: drop the default items that would do nothing.
+            CommandGroup(replacing: .sidebar) {}
+            CommandGroup(replacing: .help) {}
         }
     }
 }

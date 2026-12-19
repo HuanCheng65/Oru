@@ -25,6 +25,13 @@ enum Snapshot {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: break
         }
+        // Keep the window away from the pointer so no row shows a hover state.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard let w = window(), let vf = (w.screen ?? NSScreen.main)?.visibleFrame else { return }
+            let mouse = NSEvent.mouseLocation
+            let x = mouse.x < vf.midX ? vf.maxX - w.frame.width - 40 : vf.minX + 40
+            w.setFrameTopLeftPoint(NSPoint(x: x, y: vf.maxY - 40))
+        }
         steps = (ProcessInfo.processInfo.environment["PZ_SCRIPT"] ?? "snap,quit")
             .split(separator: ",").map(String.init)
         run(session: session, window: window)
@@ -97,6 +104,16 @@ enum Snapshot {
                 if let w = window() { for ch in arg { postKey(w, String(ch)) } }
             case "state":
                 if let w = window() { logState(session, w, label: arg) }
+            case "menus":
+                var out = ""
+                func dump(_ m: NSMenu, _ depth: Int) {
+                    for item in m.items where !item.isSeparatorItem {
+                        out += String(repeating: "  ", count: depth) + item.title + (item.isEnabled ? "" : " [disabled]") + "\n"
+                        if let sub = item.submenu, depth < 2 { m.update(); dump(sub, depth + 1) }
+                    }
+                }
+                if let main = NSApp.mainMenu { dump(main, 0) }
+                if let dir { try? out.write(toFile: dir + "/menus.txt", atomically: true, encoding: .utf8) }
             case "wait": break
             case "quit": NSApp.terminate(nil)
             default: NSLog("Snapshot: unknown step %@", step)
