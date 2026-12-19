@@ -1,0 +1,146 @@
+deflate.zip	libarchive	PASS	
+deflate.zip	7zz	PASS	
+deflate.zip	xad	PASS	4 passed, 0 failed.
+deflate.zip	rust	PASS	
+deflate.zip	ditto	PASS	
+deflate64.zip	libarchive	FAIL	FAIL dir/中文名.txt: Unsupported ZIP compression method (9: deflation-64-bit)
+deflate64.zip	7zz	PASS	
+deflate64.zip	xad	PASS	4 passed, 0 failed.
+deflate64.zip	rust	PASS	
+deflate64.zip	ditto	FAIL	
+bzip2.zip	libarchive	PASS	
+bzip2.zip	7zz	PASS	
+bzip2.zip	xad	PASS	4 passed, 0 failed.
+bzip2.zip	rust	PASS	
+bzip2.zip	ditto	FAIL	
+lzma.zip	libarchive	PASS	
+lzma.zip	7zz	PASS	
+lzma.zip	xad	PASS	4 passed, 0 failed.
+lzma.zip	rust	PASS	
+lzma.zip	ditto	FAIL	
+ppmd.zip	libarchive	PASS	
+ppmd.zip	7zz	PASS	
+ppmd.zip	xad	PASS	4 passed, 0 failed.
+ppmd.zip	rust	PASS	
+ppmd.zip	ditto	FAIL	
+zipcrypto.zip	libarchive	PASS	
+zipcrypto.zip	7zz	PASS	
+zipcrypto.zip	xad	PASS	4 passed, 0 failed.
+zipcrypto.zip	rust	PASS	
+zipcrypto.zip	ditto	FAIL	ditto: No password was provided and the client did not provide a callback for retrieving t
+aes256.zip	libarchive	PASS	
+aes256.zip	7zz	PASS	
+aes256.zip	xad	PASS	4 passed, 0 failed.
+aes256.zip	rust	PASS	
+aes256.zip	ditto	FAIL	
+ditto.zip	libarchive	PASS	
+ditto.zip	7zz	PASS	
+ditto.zip	xad	PASS	9 passed, 0 failed.
+ditto.zip	rust	PASS	
+ditto.zip	ditto	PASS	
+zip64_70k.zip	libarchive	PASS	
+zip64_70k.zip	7zz	PASS	
+zip64_70k.zip	xad	PASS	70000 passed, 0 failed.
+zip64_70k.zip	rust	PASS	
+zip64_70k.zip	ditto	PASS	
+spanned.zip	libarchive	PASS	
+spanned.zip	7zz	PASS	
+spanned.zip	xad	PASS	4 passed, 0 failed.
+spanned.zip	rust	FAIL	Error: InvalidArchive("Multi-disk ZIP files are not supported")
+spanned.zip	ditto	FAIL	
+split.zip.001	libarchive	PASS	
+split.zip.001	7zz	PASS	
+split.zip.001	xad	PASS	4 passed, 0 failed.
+split.zip.001	ditto	FAIL	
+solid.7z	libarchive	PASS	
+solid.7z	7zz	PASS	
+solid.7z	xad	PASS	4 passed, 0 failed.
+solid.7z	rust	PASS	
+bcj2.7z	libarchive	PASS	
+bcj2.7z	7zz	PASS	
+bcj2.7z	xad	PASS	4 passed, 0 failed.
+bcj2.7z	rust	PASS	
+enc_data.7z	libarchive	FAIL	FAIL dir/rand.bin: The file content is encrypted, but currently not supported
+enc_data.7z	7zz	PASS	
+enc_data.7z	xad	PASS	4 passed, 0 failed.
+enc_data.7z	rust	PASS	
+enc_header.7z	libarchive	FAIL	FAIL next_header: The archive header is encrypted, but currently not supported
+enc_header.7z	7zz	PASS	
+enc_header.7z	xad	PASS	4 passed, 0 failed.
+enc_header.7z	rust	PASS	
+split.7z.001	libarchive	PASS	
+split.7z.001	7zz	PASS	
+split.7z.001	xad	PASS	4 passed, 0 failed.
+split.7z.001	rust	FAIL	Error: Other("next header offset out of range")
+t.tar.gz	libarchive	PASS	
+t.tar.gz	7zz	PASS	
+t.tar.gz	xad	PASS	7 passed, 0 failed, 3 unknown. Container file checksum is correct.
+t.tar.bz2	libarchive	PASS	
+t.tar.bz2	7zz	PASS	
+t.tar.bz2	xad	PASS	7 passed, 0 failed, 3 unknown. Container file checksum is correct.
+t.tar.xz	libarchive	PASS	
+t.tar.xz	7zz	PASS	
+t.tar.xz	xad	PASS	7 passed, 0 failed, 3 unknown. Container file checksum is correct.
+t.tar.zst	libarchive	PASS	
+t.tar.zst	7zz	PASS	
+t.tar.zst	xad	FAIL	
+t.tar.lz4	libarchive	PASS	
+t.tar.lz4	7zz	FAIL	ERROR: /private/tmp/claude-501/s/179258878731/scratchpad/corpus/fmt/t.tar.lz4
+t.tar.lz4	xad	FAIL	
+rar/test_read_format_rar_compress_best.rar	libarchive	PASS	
+rar/test_read_format_rar_compress_best.rar	7zz	PASS	
+rar/test_read_format_rar_compress_best.rar	xad	PASS	6 passed, 0 failed.
+rar/test_read_format_rar_filter.rar	libarchive	PASS	
+rar/test_read_format_rar_filter.rar	7zz	PASS	
+rar/test_read_format_rar_filter.rar	xad	PASS	1 passed, 0 failed.
+rar/test_read_format_rar_multivolume.part0001.rar	libarchive	PASS	
+rar/test_read_format_rar_multivolume.part0001.rar	7zz	PASS	
+rar/test_read_format_rar_multivolume.part0001.rar	xad	PASS	7 passed, 0 failed.
+rar/test_read_format_rar_unicode.rar	libarchive	PASS	
+rar/test_read_format_rar_unicode.rar	7zz	PASS	
+rar/test_read_format_rar_unicode.rar	xad	PASS	6 passed, 0 failed.
+rar/test_read_format_rar.rar	libarchive	PASS	
+rar/test_read_format_rar.rar	7zz	PASS	
+rar/test_read_format_rar.rar	xad	PASS	5 passed, 0 failed.
+rar/test_read_format_rar4_encrypted_filenames.rar	libarchive	FAIL	FAIL next_header: RAR encryption support unavailable.
+rar/test_read_format_rar4_encrypted_filenames.rar	7zz	PASS	
+rar/test_read_format_rar4_encrypted_filenames.rar	xad	PASS	4 passed, 0 failed.
+rar/test_read_format_rar4_encrypted.rar	libarchive	FAIL	FAIL b.txt: Invalid PPMd sequence
+rar/test_read_format_rar4_encrypted.rar	7zz	FAIL	ERROR: Data Error in encrypted file. Wrong password? : d.txt
+rar/test_read_format_rar4_encrypted.rar	xad	FAIL	d.txt... Unpacking failed!
+rar/test_read_format_rar4_solid_encrypted.rar	libarchive	FAIL	FAIL a.txt: Invalid PPMd sequence
+rar/test_read_format_rar4_solid_encrypted.rar	7zz	PASS	
+rar/test_read_format_rar4_solid_encrypted.rar	xad	PASS	4 passed, 0 failed.
+rar/test_read_format_rar5_arm.rar	libarchive	PASS	
+rar/test_read_format_rar5_arm.rar	7zz	PASS	
+rar/test_read_format_rar5_arm.rar	xad	PASS	1 passed, 0 failed.
+rar/test_read_format_rar5_blake2.rar	libarchive	PASS	
+rar/test_read_format_rar5_blake2.rar	7zz	PASS	
+rar/test_read_format_rar5_blake2.rar	xad	PASS	0 passed, 0 failed, 1 unknown.
+rar/test_read_format_rar5_compressed.rar	libarchive	PASS	
+rar/test_read_format_rar5_compressed.rar	7zz	PASS	
+rar/test_read_format_rar5_compressed.rar	xad	PASS	1 passed, 0 failed.
+rar/test_read_format_rar5_encrypted_filenames.rar	libarchive	FAIL	FAIL next_header: Encryption is not supported
+rar/test_read_format_rar5_encrypted_filenames.rar	7zz	PASS	
+rar/test_read_format_rar5_encrypted_filenames.rar	xad	PASS	4 passed, 0 failed.
+rar/test_read_format_rar5_encrypted.rar	libarchive	FAIL	FAIL b.txt: Reading encrypted data is not currently supported
+rar/test_read_format_rar5_encrypted.rar	7zz	FAIL	ERROR: Wrong password : d.txt
+rar/test_read_format_rar5_encrypted.rar	xad	FAIL	d.txt... Unpacking failed!
+rar/test_read_format_rar5_hardlink.rar	libarchive	PASS	
+rar/test_read_format_rar5_hardlink.rar	7zz	PASS	
+rar/test_read_format_rar5_hardlink.rar	xad	PASS	2 passed, 0 failed.
+rar/test_read_format_rar5_multiarchive.part01.rar	libarchive	PASS	
+rar/test_read_format_rar5_multiarchive.part01.rar	7zz	PASS	
+rar/test_read_format_rar5_multiarchive.part01.rar	xad	PASS	2 passed, 0 failed.
+rar/test_read_format_rar5_multiple_files_solid.rar	libarchive	PASS	
+rar/test_read_format_rar5_multiple_files_solid.rar	7zz	PASS	
+rar/test_read_format_rar5_multiple_files_solid.rar	xad	PASS	4 passed, 0 failed.
+rar/test_read_format_rar5_solid.rar	libarchive	PASS	
+rar/test_read_format_rar5_solid.rar	7zz	PASS	
+rar/test_read_format_rar5_solid.rar	xad	PASS	7 passed, 0 failed.
+rar/test_read_format_rar5_symlink.rar	libarchive	PASS	
+rar/test_read_format_rar5_symlink.rar	7zz	PASS	
+rar/test_read_format_rar5_symlink.rar	xad	PASS	4 passed, 0 failed.
+rar/test_read_format_rar5_win32.rar	libarchive	PASS	
+rar/test_read_format_rar5_win32.rar	7zz	PASS	
+rar/test_read_format_rar5_win32.rar	xad	PASS	8 passed, 0 failed.

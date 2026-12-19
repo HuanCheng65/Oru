@@ -1,0 +1,83 @@
+# group	engine	median_seconds	output_bytes
+list small.zip	libarchive	0.565
+list small.zip	7zz	0.213
+list small.zip	xad	2.065
+list small.zip	rust-zip	0.139
+list small.7z	libarchive	0.424
+list small.7z	7zz	0.169
+list small.7z	xad	2.330
+list big.zip	libarchive	0.011
+list big.zip	7zz	0.008
+list big.zip	xad	0.013
+list big.zip	rust-zip	0.005
+list big.7z	libarchive	0.008
+list big.7z	7zz	0.007
+list big.7z	xad	0.016
+decode small.zip	libarchive	1.368
+decode small.zip	7zz(t,mt)	3.101
+decode small.zip	7zz(t,1thr)	3.103
+decode small.zip	rust-zip(1thr)	1.570
+decode small.zip	rust-zip(10thr)	0.318
+decode small.7z	libarchive	3.616
+decode small.7z	7zz(t,mt)	0.915
+decode small.7z	7zz(t,1thr)	3.297
+decode small.7z	rust-7z	0.963
+decode small.tar.gz	libarchive	1.079
+decode small.tar.gz	7zz(t,mt)	2.668
+decode small.tar.gz	7zz(t,1thr)	2.758
+decode small.tar.zst	libarchive	1.031
+decode small.tar.zst	7zz(t,mt)	0.663
+decode small.tar.zst	7zz(t,1thr)	0.641
+decode big.zip	libarchive	2.327
+decode big.zip	7zz(t,mt)	6.380
+decode big.zip	7zz(t,1thr)	6.407
+decode big.zip	rust-zip(1thr)	3.576
+decode big.zip	rust-zip(10thr)	3.688
+decode big.7z	libarchive	15.768
+decode big.7z	7zz(t,mt)	2.682
+decode big.7z	7zz(t,1thr)	14.885
+decode big.7z	rust-7z	3.302
+decode big.tar.gz	libarchive	2.244
+decode big.tar.gz	7zz(t,mt)	6.260
+decode big.tar.gz	7zz(t,1thr)	6.278
+decode big.tar.zst	libarchive	1.839
+decode big.tar.zst	7zz(t,mt)	1.492
+decode big.tar.zst	7zz(t,1thr)	1.611
+extract small.zip	ditto	17.026
+extract small.zip	bsdtar(libarchive)	11.784
+extract small.zip	7zz	9.990
+extract small.zip	unar(xad)	12.774
+extract small.zip	rust-zip(par)	16.301
+extract small.7z	bsdtar(libarchive)	13.546
+extract small.7z	7zz	7.497
+extract small.7z	unar(xad)	12.212
+extract small.tar.zst	bsdtar(libarchive)	4.449
+extract small.tar.zst	7zz(pipe)	7.303
+extract big.zip	ditto	1.304
+extract big.zip	bsdtar(libarchive)	2.137
+extract big.zip	7zz	5.280
+extract big.zip	unar(xad)	3.923
+extract big.zip	rust-zip(par)	3.714
+extract big.7z	bsdtar(libarchive)	7.034
+extract big.7z	7zz	1.515
+extract big.7z	unar(xad)	7.002
+extract big.tar.zst	bsdtar(libarchive)	1.061
+extract big.tar.zst	7zz(pipe)	2.314
+one small.zip	libarchive(scan)	0.126
+one small.zip	rust-zip(seek)	0.052
+one small.zip	7zz	0.047
+one small.zip	unar(xad)	0.486
+one small.7z	libarchive(scan)	0.780
+one small.7z	7zz	0.348
+compress small -> zip	ditto	24.238	163030751
+compress small -> zip	zip(Info-ZIP)	14.087	145766465
+compress small -> zip	bsdtar(libarchive)	23.884	146672185
+compress small -> zip	7zz(mt)	7.414	142961236
+compress small -> 7z	7zz(mt)	33.996	53327948
+compress small -> 7z	bsdtar(libarchive)	140.026	58136601
+compress big -> zip	ditto	23.338	358087998
+compress big -> zip	zip(Info-ZIP)	23.365	358131448
+compress big -> zip	bsdtar(libarchive)	NOT RUN	
+compress big -> zip	7zz(mt)	NOT RUN	
+compress big -> 7z	7zz(mt)	NOT RUN	
+compress big -> 7z	bsdtar(libarchive)	NOT RUN	
