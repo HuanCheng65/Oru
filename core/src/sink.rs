@@ -8,7 +8,7 @@
 //! - every created item carries the archive's quarantine attribute.
 use std::collections::HashSet;
 use std::ffi::CString;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -39,10 +39,6 @@ impl<'a> Progress<'a> {
             last: Mutex::new(Instant::now() - Duration::from_secs(1)),
             cb,
         }
-    }
-
-    pub fn set_total(&mut self, total: u64) {
-        self.total = total;
     }
 
     /// Record `n` more bytes. Calls back at most every 30 ms (and once at the end
@@ -310,9 +306,4 @@ pub fn walk(root: &Path, f: &mut dyn FnMut(&Path) -> Result<()>) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// Used by tests and the CLI: open a file read-only.
-pub fn open(p: &Path) -> Result<File> {
-    Ok(File::open(p)?)
 }

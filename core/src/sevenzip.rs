@@ -86,9 +86,14 @@ fn parse_time(s: &str) -> Option<i64> {
     (t != -1).then_some(t)
 }
 
-fn parse_listing(out: &str) -> (String, Vec<Entry>) {
+/// Parse `7zz l -slt`. The separator line is always printed (even for an
+/// empty archive), so its absence means output this parser does not know.
+fn parse_listing(out: &str) -> Result<(String, Vec<Entry>)> {
     let mut format = String::new();
-    let (head, body) = out.split_once("\n----------\n").unwrap_or((out, ""));
+    let (head, body) = out
+        .split_once("\n----------\n")
+        .or_else(|| out.strip_suffix("\n----------").map(|h| (h, "")))
+        .ok_or_else(|| ArcError::Other(format!("unrecognized 7zz listing: {}", out.chars().take(300).collect::<String>())))?;
     for line in head.lines() {
         if let Some(t) = line.strip_prefix("Type = ") {
             format = t.trim().to_lowercase();
@@ -114,8 +119,9 @@ fn parse_listing(out: &str) -> (String, Vec<Entry>) {
                     has_path = true;
                 }
                 "Folder" => e.is_dir = v == "+",
-                "Size" => e.size = v.parse().unwrap_or(0),
-                "Packed Size" => e.packed_size = v.parse().unwrap_or(0),
+                "Size" => e.size = parse_size(v)?,
+                // Empty for all but the first entry of a solid block.
+                "Packed Size" => e.packed_size = parse_size(v)?,
                 "Modified" => e.mtime = parse_time(v),
                 "Encrypted" => e.encrypted = v == "+",
                 "Attributes" => {
@@ -130,7 +136,16 @@ fn parse_listing(out: &str) -> (String, Vec<Entry>) {
             entries.push(e);
         }
     }
-    (format, entries)
+    Ok((format, entries))
+}
+
+/// An empty value means "not recorded" (0); anything else must be a number.
+fn parse_size(v: &str) -> Result<u64> {
+    let v = v.trim();
+    if v.is_empty() {
+        return Ok(0);
+    }
+    v.parse().map_err(|_| ArcError::Other(format!("unexpected size in 7zz listing: {v}")))
 }
 
 impl SevenBackend {
@@ -146,7 +161,7 @@ impl SevenBackend {
         if !out.status.success() {
             return Err(classify(&format!("{stderr}\n{stdout}"), password.is_some()));
         }
-        let (format, entries) = parse_listing(&stdout.replace("\r\n", "\n"));
+        let (format, entries) = parse_listing(&stdout.replace("\r\n", "\n"))?;
         Ok(SevenBackend {
             path: path.to_owned(),
             format,
@@ -306,12 +321,18 @@ mod tests {
         let out = "Path = a.7z\nType = 7z\n\n----------\nPath = dir\nFolder = +\nSize = 0\n\n\
                    Path = dir/中文.txt\nFolder = -\nSize = 12\nPacked Size = 5\n\
                    Modified = 2026-12-20 03:39:11.1234567\nEncrypted = +\n\n";
-        let (fmt, e) = parse_listing(out);
+        let (fmt, e) = parse_listing(out).expect("valid listing");
         assert_eq!(fmt, "7z");
         assert_eq!(e.len(), 2);
         assert!(e[0].is_dir);
         assert_eq!(e[1].path, "dir/中文.txt");
         assert!(e[1].encrypted && e[1].mtime.is_some());
+    }
+
+    #[test]
+    fn rejects_unknown_listing() {
+        assert!(parse_listing("no separator here").is_err());
+        assert!(parse_listing("Type = 7z\n----------\nPath = a\nSize = x\n\n").is_err());
     }
 
     #[test]
