@@ -1,0 +1,144 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor
+final class AppState: ObservableObject {
+    static let shared = AppState()
+    /// The archive window that has keyboard focus, for menu commands.
+    @Published var keySession: ArchiveSession?
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var archiveWindows: [MiniWindowController] = []
+    private var compressWindows: [CompressWindowController] = []
+    private var launchedWithFiles = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        Engine.configure()
+        TempFiles.removeStale()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                let w = n.object as? NSWindow
+                AppState.shared.keySession = self?.archiveWindows.first { $0.window === w }?.session
+            }
+        }
+        // Launched from the Dock or Finder without a file: ask for one.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, !self.launchedWithFiles, self.archiveWindows.isEmpty, self.compressWindows.isEmpty else { return }
+            self.showOpenPanel()
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { showOpenPanel() }
+        return true
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        launchedWithFiles = true
+        handle(urls)
+    }
+
+    func handle(_ urls: [URL]) {
+        let archives = urls.filter(Self.isArchive)
+        let others = urls.filter { !Self.isArchive($0) }
+        for a in archives { openArchive(a) }
+        if !others.isEmpty { openCompress(others) }
+    }
+
+    static func isArchive(_ url: URL) -> Bool {
+        let name = url.lastPathComponent.lowercased()
+        if name.range(of: #"\.(part\d+\.rar|z\d\d|\d{3})$"#, options: .regularExpression) != nil { return true }
+        if Icons.archiveExtensions.contains(url.pathExtension.lowercased()) { return true }
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .archive) && !type.conforms(to: .diskImage) && !type.conforms(to: .package)
+    }
+
+    func openArchive(_ url: URL) {
+        // The same archive twice: bring its window forward instead.
+        if let existing = archiveWindows.first(where: { $0.session.archiveURL == url }) {
+            existing.window?.makeKeyAndOrderFront(nil)
+            return
+        }
+        let direct = Preferences.doubleClick == .extract
+        let session = ArchiveSession(url: url, extractImmediately: direct)
+        let wc = MiniWindowController(session: session)
+        wc.onClosed = { [weak self] c in
+            self?.archiveWindows.removeAll { $0 === c }
+            if AppState.shared.keySession === c.session { AppState.shared.keySession = nil }
+        }
+        archiveWindows.append(wc)
+        session.load()
+        wc.showNearPointer()
+        NSApp.activate()
+        #if DEBUG
+        if archiveWindows.count == 1 { Snapshot.start(session: session) { [weak wc] in wc?.window } }
+        #endif
+    }
+
+    func openCompress(_ urls: [URL]) {
+        let wc = CompressWindowController(sources: urls)
+        wc.onClosed = { [weak self] c in self?.compressWindows.removeAll { $0 === c } }
+        compressWindows.append(wc)
+        wc.showCentered()
+        NSApp.activate()
+        #if DEBUG
+        if compressWindows.count == 1 {
+            Snapshot.compress = wc.model
+            Snapshot.start(session: nil) { [weak wc] in wc?.window }
+        }
+        #endif
+    }
+
+    func showOpenPanel() {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = true
+        p.canChooseDirectories = true
+        p.canChooseFiles = true
+        p.prompt = "打开"
+        p.message = "选择压缩包，或选择要压缩的文件"
+        NSApp.activate()
+        if p.runModal() == .OK {
+            handle(p.urls)
+        }
+    }
+
+    func showCompressPanel() {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = true
+        p.canChooseDirectories = true
+        p.canChooseFiles = true
+        p.prompt = "选择"
+        NSApp.activate()
+        if p.runModal() == .OK {
+            openCompress(p.urls)
+        }
+    }
+}
+
+extension TempFiles {
+    /// Temporary copies are kept while the app runs (an opened document may
+    /// still be in use); copies from earlier sessions older than a day go.
+    static func removeStale() {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey]) else {
+            return  // no folder yet: nothing to clean
+        }
+        let cutoff = Date().addingTimeInterval(-86_400)
+        for item in items {
+            let date = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if date < cutoff {
+                do {
+                    try fm.removeItem(at: item)
+                } catch {
+                    NSLog("ProjectZip: could not remove %@: %@", item.path, error.localizedDescription)
+                }
+            }
+        }
+    }
+}

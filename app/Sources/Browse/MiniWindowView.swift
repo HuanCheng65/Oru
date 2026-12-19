@@ -1,0 +1,605 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Layout constants from the prototype (Main.dc.html).
+enum Metrics {
+    static let width: CGFloat = 412
+    static let rowHeight: CGFloat = 36
+    static let maxVisibleRows: CGFloat = 8.5
+    static let corner: CGFloat = 8
+}
+
+extension Color {
+    /// Warning banner text and fill, adapted to light and dark appearance.
+    static let bannerText = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 1.0, green: 0.78, blue: 0.45, alpha: 1)
+            : NSColor(srgbRed: 0.48, green: 0.26, blue: 0.0, alpha: 1)
+    })
+    static let bannerFill = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 1.0, green: 0.62, blue: 0.1, alpha: 0.16)
+            : NSColor(srgbRed: 1.0, green: 0.957, blue: 0.878, alpha: 1)
+    })
+}
+
+struct MiniWindowView: View {
+    @ObservedObject var session: ArchiveSession
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // An error's title already names the archive; no header above it.
+            if !isProblem { Header(session: session) }
+            content
+            Divider().opacity(0.6)
+            Footer(session: session)
+        }
+        .frame(width: Metrics.width)
+        .background(.background)
+    }
+
+    private var isProblem: Bool {
+        if case .problem = session.phase { return true }
+        return false
+    }
+
+    @ViewBuilder private var content: some View {
+        switch session.phase {
+        case .loading:
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, minHeight: 96)
+        case .password(let wrong):
+            PasswordView(session: session, wrong: wrong)
+        case .conflict(let name):
+            MessageView(symbol: "doc.on.doc", tint: .secondary,
+                        title: "\(Format.quoted(name))已存在", message: nil, detail: nil)
+        case .problem(let p):
+            MessageView(symbol: "exclamationmark", tint: .orange,
+                        title: p.title, message: p.message, detail: p.detail)
+        case .browsing, .extracting:
+            Browser(session: session)
+        }
+    }
+}
+
+// MARK: - Header
+
+private struct Header: View {
+    @ObservedObject var session: ArchiveSession
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.12))
+                    .frame(width: 32, height: 32)
+                    .overlay(Image(systemName: "shippingbox")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Color.accentColor))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.displayName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(session.subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if showsBrowserControls {
+                    ViewModePicker(session: session)
+                }
+            }
+            .padding(EdgeInsets(top: 14, leading: 16, bottom: 10, trailing: 12))
+
+            if showsBrowserControls && !session.isAtRoot {
+                PathBar(session: session)
+            }
+            if showsBrowserControls, let enc = session.encoding, enc.unsure {
+                EncodingBanner(session: session, info: enc)
+            }
+        }
+    }
+
+    private var showsBrowserControls: Bool {
+        switch session.phase {
+        case .browsing, .extracting: return session.current != nil
+        default: return false
+        }
+    }
+}
+
+private struct ViewModePicker: View {
+    @ObservedObject var session: ArchiveSession
+
+    var body: some View {
+        HStack(spacing: 0) {
+            segment(.list, symbol: "list.bullet", label: "列表")
+            segment(.icons, symbol: "square.grid.2x2", label: "图标")
+        }
+        .padding(2)
+        .background(Capsule().fill(Color.primary.opacity(0.06)))
+    }
+
+    private func segment(_ mode: ArchiveSession.ViewMode, symbol: String, label: String) -> some View {
+        let on = session.viewMode == mode
+        return Button {
+            session.setViewMode(mode)
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .frame(width: 28, height: 22)
+                .background(Capsule().fill(on ? Color(nsColor: .controlBackgroundColor) : .clear)
+                    .shadow(color: .black.opacity(on ? 0.15 : 0), radius: 1, y: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(on ? .primary : .secondary)
+        .accessibilityLabel(label)
+        .help(label)
+    }
+}
+
+private struct PathBar: View {
+    @ObservedObject var session: ArchiveSession
+
+    var body: some View {
+        let crumbs = session.crumbs
+        HStack(spacing: 4) {
+            ForEach(Array(crumbs.enumerated()), id: \.offset) { i, c in
+                if i > 0 {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                if i == crumbs.count - 1 {
+                    Text(c.title).foregroundStyle(.primary)
+                } else {
+                    Button(c.title) { session.go(to: c) }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 12))
+        .lineLimit(1)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
+    }
+}
+
+// MARK: - Encoding
+
+private struct EncodingBanner: View {
+    @ObservedObject var session: ArchiveSession
+    let info: EncodingInfo
+    @State private var showing = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("文件名可能有乱码")
+                .font(.system(size: 12))
+            Spacer()
+            Button("更改编码…") { showing = true }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(Capsule().fill(Color.bannerText.opacity(0.12)))
+                .popover(isPresented: $showing, arrowEdge: .bottom) {
+                    EncodingMenu(info: info) { id in
+                        showing = false
+                        session.setEncoding(id)
+                    }
+                }
+        }
+        .foregroundStyle(Color.bannerText)
+        .onReceive(NotificationCenter.default.publisher(for: .showEncodingMenu)) { _ in showing = true }
+        .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 6))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.bannerFill))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
+    }
+}
+
+/// Each encoding shows how a file name from this archive reads in it.
+struct EncodingMenu: View {
+    let info: EncodingInfo
+    let pick: (String) -> Void
+    @State private var showAll = false
+
+    private static let primary = ["gbk", "big5", "shift_jis"]
+
+    var body: some View {
+        let shown = showAll ? info.choices : info.choices.filter {
+            Self.primary.contains($0.id) || $0.id == info.current
+        }
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(shown) { c in
+                EncodingRow(choice: c, current: c.id == info.current) { pick(c.id) }
+            }
+            if !showAll {
+                Divider().padding(.horizontal, 8).padding(.vertical, 3)
+                Button {
+                    showAll = true
+                } label: {
+                    Text("其他编码…")
+                        .font(.system(size: 13))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 32)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(MenuRowStyle())
+            }
+        }
+        .padding(6)
+        .frame(width: 260)
+        // The popover sits inside the banner's view tree; don't inherit its tint.
+        // (`.primary` is relative to the inherited style, so name the color.)
+        .foregroundStyle(Color.primary)
+    }
+}
+
+private struct EncodingRow: View {
+    let choice: EncodingChoice
+    let current: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .opacity(current ? 1 : 0)
+                    .frame(width: 14)
+                    .padding(.top, 2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(choice.label).font(.system(size: 13))
+                    Text(choice.sample)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuRowStyle())
+    }
+}
+
+/// Row highlight on hover, as in a menu.
+struct MenuRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        MenuRow(configuration: configuration)
+    }
+
+    private struct MenuRow: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hover = false
+
+        var body: some View {
+            configuration.label
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color.accentColor.opacity(hover || configuration.isPressed ? 0.12 : 0)))
+                .onHover { hover = $0 }
+        }
+    }
+}
+
+// MARK: - Browser
+
+private struct Browser: View {
+    @ObservedObject var session: ArchiveSession
+
+    var body: some View {
+        let items = session.items
+        let rows = CGFloat(max(items.count, 1))
+        Group {
+            if session.viewMode == .list {
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(items) { node in
+                            ListRow(session: session, node: node)
+                        }
+                    }
+                    .padding(EdgeInsets(top: 2, leading: 6, bottom: 8, trailing: 6))
+                }
+                .frame(height: min(rows, Metrics.maxVisibleRows) * (Metrics.rowHeight + 2) + 10)
+            } else {
+                let tileRows = ceil(rows / 4)
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 4) {
+                        ForEach(items) { node in
+                            IconTile(session: session, node: node)
+                        }
+                    }
+                    .padding(EdgeInsets(top: 4, leading: 10, bottom: 10, trailing: 10))
+                }
+                .frame(height: min(tileRows, 3.5) * 92 + 14)
+            }
+        }
+        .scrollIndicators(.automatic)
+        .disabled(isExtracting)
+        .opacity(isExtracting ? 0.55 : 1)
+        .animation(.easeOut(duration: 0.15), value: isExtracting)
+        .background(Color.clear.contentShape(Rectangle()).onTapGesture { session.selection = [] })
+    }
+
+    private var isExtracting: Bool {
+        if case .extracting = session.phase { return true }
+        return false
+    }
+}
+
+/// Click handling shared by rows and tiles: folders and archives open on a
+/// single click (as in the prototype), files select; a double click opens.
+@MainActor
+private func click(_ node: Node, in session: ArchiveSession) {
+    if node.isDir || node.isArchive {
+        session.open(node)
+        return
+    }
+    let event = NSApp.currentEvent
+    if event?.clickCount == 2 {
+        session.open(node)
+        return
+    }
+    let flags = event?.modifierFlags ?? []
+    if flags.contains(.command) {
+        if session.selection.contains(node.path) {
+            session.selection.remove(node.path)
+        } else {
+            session.selection.insert(node.path)
+        }
+    } else if flags.contains(.shift), let anchor = session.items.firstIndex(where: { session.selection.contains($0.path) }),
+              let here = session.items.firstIndex(of: node) {
+        let range = min(anchor, here)...max(anchor, here)
+        session.selection = Set(session.items[range].map(\.path))
+    } else {
+        session.selection = [node.path]
+    }
+}
+
+@MainActor
+private func meta(_ node: Node, _ session: ArchiveSession) -> String {
+    if node.isDir {
+        return Format.items(session.current?.tree.childCount(of: node.path) ?? 0)
+    }
+    return Format.size(node.size)
+}
+
+private struct ListRow: View {
+    @ObservedObject var session: ArchiveSession
+    let node: Node
+    @State private var hover = false
+
+    var body: some View {
+        let selected = session.selection.contains(node.path)
+        HStack(spacing: 10) {
+            Image(nsImage: Icons.forEntry(name: node.name, isDir: node.isDir))
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 18, height: 18)
+            Text(node.name)
+                .font(.system(size: 13))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 8)
+            Text(meta(node, session))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            if node.isDir || node.isArchive {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: Metrics.rowHeight)
+        .background(RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous)
+            .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(hover ? 0.05 : 0)))
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture { click(node, in: session) }
+        .onDrag { DragOut.provider(for: node, session: session) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
+private struct IconTile: View {
+    @ObservedObject var session: ArchiveSession
+    let node: Node
+    @State private var hover = false
+
+    var body: some View {
+        let selected = session.selection.contains(node.path)
+        VStack(spacing: 6) {
+            Image(nsImage: Icons.forEntry(name: node.name, isDir: node.isDir))
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 44, height: 44)
+            Text(node.name)
+                .font(.system(size: 11))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .frame(height: 28, alignment: .top)
+        }
+        .padding(EdgeInsets(top: 8, leading: 4, bottom: 6, trailing: 4))
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(hover ? 0.05 : 0)))
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture { click(node, in: session) }
+        .onDrag { DragOut.provider(for: node, session: session) }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Password
+
+private struct PasswordView: View {
+    @ObservedObject var session: ArchiveSession
+    let wrong: Bool
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Circle()
+                .fill(Color.primary.opacity(0.06))
+                .frame(width: 44, height: 44)
+                .overlay(Image(systemName: "lock").font(.system(size: 18, weight: .medium)))
+            Text(wrong ? "密码不正确" : "输入\(Format.quoted(session.displayName))的密码")
+                .font(.system(size: 15, weight: .semibold))
+                .multilineTextAlignment(.center)
+            SecureField("密码", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.large)
+                .focused($focused)
+                .onSubmit(submit)
+                .labelsHidden()
+        }
+        .padding(EdgeInsets(top: 22, leading: 32, bottom: 24, trailing: 32))
+        .frame(maxWidth: .infinity)
+        .onAppear { focused = true }
+        .onChange(of: wrong) { text = ""; focused = true }
+        .onReceive(NotificationCenter.default.publisher(for: .submitPassword)) { _ in submit() }
+    }
+
+    private func submit() {
+        guard !text.isEmpty else { return }
+        session.submitPassword(text)
+    }
+}
+
+extension Notification.Name {
+    /// The footer's primary button asks the password field to submit.
+    static let submitPassword = Notification.Name("ProjectZip.submitPassword")
+    /// Opens the encoding menu (menu command and debug snapshots).
+    static let showEncodingMenu = Notification.Name("ProjectZip.showEncodingMenu")
+}
+
+// MARK: - Message (problem / conflict)
+
+private struct MessageView: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    let message: String?
+    let detail: String?
+    @State private var showDetail = false
+
+    var body: some View {
+        // A title alone centers on the icon; with more text, both align at the top.
+        HStack(alignment: message == nil && detail == nil ? .center : .top, spacing: 14) {
+            Circle()
+                .fill(tint.opacity(0.14))
+                .frame(width: 36, height: 36)
+                .overlay(Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(tint))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let message {
+                    Text(message)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let detail, !detail.isEmpty {
+                    if showDetail {
+                        Text(detail)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .lineLimit(8)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Button("显示详细信息") { showDetail = true }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.top, 2)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(EdgeInsets(top: 18, leading: 22, bottom: 20, trailing: 22))
+    }
+}
+
+// MARK: - Footer
+
+private struct Footer: View {
+    @ObservedObject var session: ArchiveSession
+
+    var body: some View {
+        HStack(spacing: 8) {
+            switch session.phase {
+            case .loading:
+                Spacer()
+                Button("取消") { session.cancel() }
+                    .keyboardShortcut(.cancelAction)
+            case .browsing:
+                Spacer()
+                if session.selection.isEmpty {
+                    Button("全部解压") { session.extractAll() }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("全部解压") { session.extractAll() }
+                    Button("解压所选") { session.extractSelected() }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+            case .extracting(let p):
+                ProgressView(value: p)
+                    .progressViewStyle(.linear)
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                    .padding(.trailing, 6)
+                Button("取消") { session.cancel() }
+                    .keyboardShortcut(.cancelAction)
+            case .password(let wrong):
+                Spacer()
+                Button("取消") { session.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button(wrong ? "重试" : "解压") {
+                    NotificationCenter.default.post(name: .submitPassword, object: nil)
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+            case .conflict:
+                Spacer()
+                Button("替换") { session.resolveConflict(.replace) }
+                Button("保留两者") { session.resolveConflict(.keepBoth) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .problem:
+                Spacer()
+                Button { session.cancel() } label: { Text("好").frame(minWidth: 36) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+    }
+}

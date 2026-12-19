@@ -1,0 +1,155 @@
+import AppKit
+import Quartz
+import SwiftUI
+
+/// Borderless-looking panel that can take keyboard focus and grows downward.
+final class MiniPanel: NSPanel {
+    var onCancel: (() -> Void)?
+    var onKey: ((NSEvent) -> Bool)?
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+
+    override func cancelOperation(_ sender: Any?) {
+        onCancel?()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if onKey?(event) == true { return }
+        super.keyDown(with: event)
+    }
+
+    /// Keep the top edge fixed when the content changes height, so the
+    /// window stays where it appeared next to the pointer.
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        var r = frameRect
+        if isVisible, r.size.height != frame.size.height, r.origin.x == frame.origin.x {
+            r.origin.y = frame.maxY - r.size.height
+            if let screen = screen ?? NSScreen.main, r.minY < screen.visibleFrame.minY {
+                r.origin.y = screen.visibleFrame.minY
+            }
+        }
+        super.setFrame(r, display: flag)
+    }
+}
+
+@MainActor
+final class MiniWindowController: NSWindowController, NSWindowDelegate {
+    let session: ArchiveSession
+    private var previewItems: [URL] = []
+    var onClosed: ((MiniWindowController) -> Void)?
+
+    init(session: ArchiveSession) {
+        self.session = session
+        let panel = MiniPanel(contentRect: NSRect(x: 0, y: 0, width: Metrics.width, height: 200),
+                              styleMask: [.titled, .closable, .fullSizeContentView],
+                              backing: .buffered, defer: true)
+        panel.titlebarAppearsTransparent = true
+        panel.titleVisibility = .hidden
+        panel.title = session.displayName
+        panel.isMovableByWindowBackground = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.animationBehavior = .utilityWindow
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            panel.standardWindowButton(b)?.isHidden = true
+        }
+        let host = NSHostingController(rootView: MiniWindowView(session: session))
+        host.sizingOptions = [.preferredContentSize]
+        // The title bar is transparent and empty: no inset, content starts at the top.
+        host.safeAreaRegions = []
+        panel.contentViewController = host
+        super.init(window: panel)
+        panel.delegate = self
+        panel.onCancel = { [weak session] in session?.cancel() }
+        panel.onKey = { [weak self] e in self?.handleKey(e) ?? false }
+        session.onClose = { [weak self] in self?.close() }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Appear next to the pointer, kept on the pointer's screen.
+    func showNearPointer() {
+        guard let panel = window else { return }
+        panel.layoutIfNeeded()
+        let size = panel.frame.size
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        var origin = NSPoint(x: mouse.x + 14, y: mouse.y - 10 - size.height)
+        if let vf = screen?.visibleFrame {
+            origin.x = min(max(origin.x, vf.minX + 8), vf.maxX - size.width - 8)
+            origin.y = min(max(origin.y, vf.minY + 8), vf.maxY - size.height - 8)
+        }
+        panel.setFrameOrigin(origin)
+        panel.alphaValue = 0
+        panel.makeKeyAndOrderFront(nil)
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.14
+            panel.animator().alphaValue = 1
+        }
+    }
+
+    private func handleKey(_ e: NSEvent) -> Bool {
+        let flags = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard case .browsing = session.phase else { return false }
+        if e.keyCode == 49, flags.isEmpty {  // space
+            toggleQuickLook()
+            return true
+        }
+        if flags == .command, e.charactersIgnoringModifiers == "a" {
+            session.selection = Set(session.items.map(\.path))
+            return true
+        }
+        return false
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
+            QLPreviewPanel.shared().orderOut(nil)
+        }
+        onClosed?(self)
+    }
+
+    // MARK: Quick Look
+
+    #if DEBUG
+    func debugToggleQuickLook() { toggleQuickLook() }
+    #endif
+
+    private func toggleQuickLook() {
+        let panel = QLPreviewPanel.shared()!
+        if panel.isVisible {
+            panel.orderOut(nil)
+            return
+        }
+        let nodes = session.selectedNodes.filter { !$0.isDir }
+        guard !nodes.isEmpty else { return }
+        session.materialize(nodes) { [weak self] r in
+            guard let self, case .success(let urls) = r else { return }
+            self.previewItems = urls
+            QLPreviewPanel.shared().makeKeyAndOrderFront(nil)
+            QLPreviewPanel.shared().reloadData()
+        }
+    }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = self
+    }
+
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = nil
+    }
+}
+
+extension MiniWindowController: QLPreviewPanelDataSource {
+    nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        MainActor.assumeIsolated { previewItems.count }
+    }
+
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        MainActor.assumeIsolated { previewItems[index] as NSURL }
+    }
+}

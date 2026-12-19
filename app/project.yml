@@ -1,0 +1,81 @@
+name: ProjectZip
+options:
+  bundleIdPrefix: dev.projectzip
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    ARCHS: arm64
+targets:
+  ProjectZip:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+    info:
+      path: Sources/App/Info.plist
+      properties:
+        CFBundleDisplayName: ProjectZip
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        CFBundleDevelopmentRegion: zh_CN
+        LSApplicationCategoryType: public.app-category.utilities
+        LSMinimumSystemVersion: "26.0"
+        NSHumanReadableCopyright: ""
+        # Alternate rank: the app is offered in "Open With" but never becomes
+        # the default handler on its own.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: 压缩包
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.zip-archive
+              - org.7-zip.7-zip-archive
+              - com.rarlab.rar-archive
+              - public.tar-archive
+              - org.gnu.gnu-zip-archive
+              - org.gnu.gnu-zip-tar-archive
+              - public.bzip2-archive
+              - org.tukaani.xz-archive
+              - public.archive
+          - CFBundleTypeName: 文件
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            LSItemContentTypes:
+              - public.item
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.projectzip.app
+        PRODUCT_NAME: ProjectZip
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Engine/Bridging.h
+        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/release
+        OTHER_LDFLAGS: -larccore
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        DEAD_CODE_STRIPPING: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    preBuildScripts:
+      - name: Build arccore
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          "$HOME/.cargo/bin/cargo" build --release --manifest-path "$PROJECT_DIR/../core/Cargo.toml"
+          "$PROJECT_DIR/../vendor/7zip/fetch.sh"
+    postBuildScripts:
+      - name: Embed 7zz
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          HELPERS="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
+          RES="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          mkdir -p "$HELPERS" "$RES"
+          cp "$PROJECT_DIR/../vendor/7zip/bin/7zz" "$HELPERS/7zz"
+          cp "$PROJECT_DIR/../vendor/7zip/License.txt" "$RES/7-Zip-License.txt"
+          codesign --force --sign - "$HELPERS/7zz"

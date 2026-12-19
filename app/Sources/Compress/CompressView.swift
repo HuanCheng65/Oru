@@ -1,0 +1,407 @@
+import AppKit
+import SwiftUI
+
+/// The 压缩… panel (prototype Compress.dc.html), ZIP only in this build.
+@MainActor
+final class CompressModel: ObservableObject {
+    enum Phase: Equatable {
+        case editing
+        case compressing(Double)
+        case conflict(String)
+        case problem(ArchiveSession.Problem)
+    }
+
+    let sources: [URL]
+    let folder: URL
+    let totalSize: UInt64
+    @Published var name: String
+    @Published var usePassword = false
+    @Published var password = ""
+    @Published var encryption: CompressRequest.Encryption = .standard
+    @Published var level: CompressRequest.Level = .normal
+    @Published var trashOriginals = false
+    @Published var showMore = false
+    @Published private(set) var phase: Phase = .editing
+
+    var onClose: (() -> Void)?
+    private var sink: ProgressSink?
+
+    init(sources: [URL]) {
+        self.sources = sources
+        folder = sources[0].deletingLastPathComponent()
+        totalSize = sources.reduce(0) { $0 + Self.size(of: $1) }
+        let base: String
+        if sources.count == 1 {
+            let s = sources[0]
+            base = s.hasDirectoryPath ? s.lastPathComponent : s.deletingPathExtension().lastPathComponent
+        } else {
+            base = folder.lastPathComponent
+        }
+        let first = folder.appendingPathComponent(base + ".zip")
+        name = Placement.exists(first) ? Placement.uniqueTarget(first).deletingPathExtension().lastPathComponent : base
+    }
+
+    static func size(of url: URL) -> UInt64 {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
+        if !isDir.boolValue {
+            return ((try? fm.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.uint64Value ?? 0
+        }
+        var total: UInt64 = 0
+        let e = fm.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey])
+        while let f = e?.nextObject() as? URL {
+            let v = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            if v?.isRegularFile == true { total += UInt64(v?.fileSize ?? 0) }
+        }
+        return total
+    }
+
+    var title: String { "压缩 \(Format.items(sources.count))" }
+
+    var subtitle: String {
+        let names = sources.prefix(3).map(\.lastPathComponent).joined(separator: "、")
+        let more = sources.count > 3 ? " 等" : ""
+        return Format.joined(names + more, Format.size(totalSize))
+    }
+
+    var output: URL { folder.appendingPathComponent(name.trimmingCharacters(in: .whitespaces) + ".zip") }
+
+    var canSubmit: Bool {
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && !name.contains("/") && (!usePassword || !password.isEmpty)
+    }
+
+    func submit() {
+        guard canSubmit else { return }
+        if Placement.exists(output) {
+            phase = .conflict(output.lastPathComponent)
+            return
+        }
+        run(to: output)
+    }
+
+    func resolveConflict(_ r: Placement.Resolution) {
+        switch r {
+        case .keepBoth:
+            run(to: Placement.uniqueTarget(output))
+        case .replace:
+            do {
+                try FileManager.default.trashItem(at: output, resultingItemURL: nil)
+            } catch {
+                phase = .problem(.init(title: "无法压缩", message: nil, detail: error.localizedDescription))
+                return
+            }
+            run(to: output)
+        }
+    }
+
+    private func run(to out: URL) {
+        let req = CompressRequest(
+            sources: sources.map(\.path), output: out.path,
+            password: usePassword ? password : nil,
+            encryption: usePassword ? encryption : nil,
+            level: level)
+        let sink = ProgressSink { [weak self] p in
+            Task { @MainActor in
+                guard let self, case .compressing = self.phase else { return }
+                self.phase = .compressing(p)
+            }
+        }
+        self.sink = sink
+        phase = .compressing(0)
+        let trash = trashOriginals
+        let sources = self.sources
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Engine.compress(req, sink: sink) }
+            await MainActor.run { self.done(r, out: out, trash: trash, sources: sources) }
+        }
+    }
+
+    private func done(_ r: Result<CompressResult, Error>, out: URL, trash: Bool, sources: [URL]) {
+        sink = nil
+        switch r {
+        case .success:
+            if trash {
+                do {
+                    for s in sources { try FileManager.default.trashItem(at: s, resultingItemURL: nil) }
+                } catch {
+                    phase = .problem(.init(title: "无法将原文件移到废纸篓", message: nil, detail: error.localizedDescription))
+                    return
+                }
+            }
+            NSWorkspace.shared.activateFileViewerSelecting([out])
+            onClose?()
+        case .failure(let e as EngineError) where e.kind == .cancelled:
+            phase = .editing
+        case .failure(let e):
+            phase = .problem(Self.problem(for: e))
+        }
+    }
+
+    static func problem(for error: Error) -> ArchiveSession.Problem {
+        guard let e = error as? EngineError else {
+            return .init(title: "无法压缩", message: nil, detail: String(describing: error))
+        }
+        let detail = [e.kind.rawValue, e.detail].compactMap { $0 }.joined(separator: ": ")
+        switch e.kind {
+        case .nameCollision:
+            return .init(title: "无法压缩", message: "有两个文件改成 Windows 可用的名称后重名了。", detail: detail)
+        case .diskFull:
+            return .init(title: "无法压缩", message: "磁盘空间不足。", detail: detail)
+        default:
+            return .init(title: "无法压缩", message: nil, detail: detail)
+        }
+    }
+
+    func cancel() {
+        switch phase {
+        case .compressing: sink?.cancel()
+        case .conflict, .problem: phase = .editing
+        case .editing: onClose?()
+        }
+    }
+}
+
+struct CompressView: View {
+    @ObservedObject var model: CompressModel
+    @FocusState private var nameFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Group {
+                switch model.phase {
+                case .conflict(let n):
+                    message(symbol: "doc.on.doc", tint: .secondary, title: "\(Format.quoted(n))已存在", text: nil)
+                case .problem(let p):
+                    message(symbol: "exclamationmark", tint: .orange, title: p.title, text: p.message)
+                default:
+                    form
+                }
+            }
+            Divider().opacity(0.6)
+            footer
+        }
+        .frame(width: 520)
+        .background(.background)
+        .onAppear { nameFocused = true }
+    }
+
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                StackedIcons(urls: Array(model.sources.prefix(3)))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(model.title).font(.system(size: 15, weight: .semibold))
+                    Text(model.subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+
+            HStack(spacing: 0) {
+                TextField("名称", text: $model.name)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14))
+                    .focused($nameFocused)
+                    .onSubmit { model.submit() }
+                    .padding(.horizontal, 12)
+                Divider().frame(height: 20)
+                Text(".zip")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+            }
+            .frame(height: 36)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.045)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(nameFocused ? Color.accentColor.opacity(0.6) : Color.primary.opacity(0.08), lineWidth: nameFocused ? 1.5 : 0.5))
+            .disabled(isBusy)
+
+            Group {
+                VStack(spacing: 0) {
+                    row {
+                        Text("密码")
+                        Spacer()
+                        Toggle("密码", isOn: $model.usePassword.animation(.easeOut(duration: 0.15)))
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .labelsHidden()
+                    }
+                    if model.usePassword {
+                        Divider().padding(.leading, 12)
+                        row {
+                            SecureField("密码", text: $model.password)
+                                .textFieldStyle(.roundedBorder)
+                                .labelsHidden()
+                        }
+                        Divider().padding(.leading, 12)
+                        row {
+                            Text("加密方式")
+                            Spacer()
+                            Picker("加密方式", selection: $model.encryption) {
+                                Text("通用（Windows 自带工具可打开）").tag(CompressRequest.Encryption.standard)
+                                Text("AES-256（更安全）").tag(CompressRequest.Encryption.aes256)
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                        }
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
+
+                DisclosureGroup(isExpanded: $model.showMore.animation(.easeOut(duration: 0.15))) {
+                    VStack(spacing: 0) {
+                        row {
+                            Text("压缩程度")
+                            Spacer()
+                            Picker("压缩程度", selection: $model.level) {
+                                Text("较快").tag(CompressRequest.Level.fast)
+                                Text("标准").tag(CompressRequest.Level.normal)
+                                Text("较小").tag(CompressRequest.Level.small)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .fixedSize()
+                        }
+                        Divider().padding(.leading, 12)
+                        row {
+                            Toggle("压缩后将原文件移到废纸篓", isOn: $model.trashOriginals)
+                                .toggleStyle(.checkbox)
+                            Spacer()
+                        }
+                    }
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
+                    .padding(.top, 8)
+                } label: {
+                    Text("更多选项").font(.system(size: 13))
+                }
+            }
+            .disabled(isBusy)
+        }
+        .font(.system(size: 13))
+        .padding(EdgeInsets(top: 22, leading: 22, bottom: 18, trailing: 22))
+    }
+
+    private func row<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+        HStack(spacing: 10) { c() }
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .padding(.horizontal, 12)
+    }
+
+    private func message(symbol: String, tint: Color, title: String, text: String?) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Circle().fill(tint.opacity(0.14)).frame(width: 36, height: 36)
+                .overlay(Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(tint))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.system(size: 15, weight: .semibold))
+                if let text { Text(text).font(.system(size: 13)).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(EdgeInsets(top: 20, leading: 22, bottom: 20, trailing: 22))
+    }
+
+    private var isBusy: Bool {
+        if case .compressing = model.phase { return true }
+        return false
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            switch model.phase {
+            case .editing:
+                Spacer()
+                Button("取消") { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button("压缩") { model.submit() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!model.canSubmit)
+            case .compressing(let p):
+                ProgressView(value: p).progressViewStyle(.linear).controlSize(.small)
+                    .frame(maxWidth: .infinity).padding(.trailing, 6)
+                Button("取消") { model.cancel() }.keyboardShortcut(.cancelAction)
+            case .conflict:
+                Spacer()
+                Button("取消") { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button("替换") { model.resolveConflict(.replace) }
+                Button("保留两者") { model.resolveConflict(.keepBoth) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .problem:
+                Spacer()
+                Button("好") { model.cancel() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+    }
+}
+
+/// Up to three Finder icons fanned out, as in the prototype's header.
+private struct StackedIcons: View {
+    let urls: [URL]
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            ForEach(Array(urls.enumerated().reversed()), id: \.offset) { i, url in
+                Image(nsImage: Icons.forFile(url))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 40, height: 40)
+                    .rotationEffect(.degrees(urls.count == 1 ? 0 : [-8.0, 4.0, 0][i]))
+                    .offset(x: CGFloat(i) * 9, y: CGFloat(-i) * 3)
+                    .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+            }
+        }
+        .frame(width: 58, height: 48, alignment: .bottomLeading)
+    }
+}
+
+@MainActor
+final class CompressWindowController: NSWindowController, NSWindowDelegate {
+    let model: CompressModel
+    var onClosed: ((CompressWindowController) -> Void)?
+
+    init(sources: [URL]) {
+        model = CompressModel(sources: sources)
+        let panel = MiniPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 300),
+                              styleMask: [.titled, .closable, .fullSizeContentView],
+                              backing: .buffered, defer: true)
+        panel.titlebarAppearsTransparent = true
+        panel.titleVisibility = .hidden
+        panel.title = "压缩"
+        panel.isMovableByWindowBackground = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            panel.standardWindowButton(b)?.isHidden = true
+        }
+        let host = NSHostingController(rootView: CompressView(model: model))
+        host.sizingOptions = [.preferredContentSize]
+        // The title bar is transparent and empty: no inset, content starts at the top.
+        host.safeAreaRegions = []
+        panel.contentViewController = host
+        super.init(window: panel)
+        panel.delegate = self
+        panel.onCancel = { [weak model] in model?.cancel() }
+        model.onClose = { [weak self] in self?.close() }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func showCentered() {
+        window?.layoutIfNeeded()
+        window?.center()
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        onClosed?(self)
+    }
+}

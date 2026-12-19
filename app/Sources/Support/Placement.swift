@@ -1,0 +1,104 @@
+import AppKit
+
+/// Staging and final placement of extracted files.
+///
+/// Extraction always writes into a hidden folder next to the destination
+/// (same volume, so the final move is a rename). Then:
+/// - one top-level item: it is moved out as is;
+/// - several: the staging folder becomes a folder named after the archive.
+enum Placement {
+    struct Pending {
+        let staging: URL
+        /// What will be moved, and where to.
+        let source: URL
+        let target: URL
+    }
+
+    static func makeStaging(in dest: URL, for archive: URL) throws -> URL {
+        let url = dest.appendingPathComponent(".\(archive.lastPathComponent).\(UUID().uuidString.prefix(8)).extracting")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        return url
+    }
+
+    /// Name for a folder holding the contents of `archive`: its name without
+    /// archive extensions ("资料.tar.gz" → "资料", "资料.part1.rar" → "资料").
+    static func baseName(of archive: URL) -> String {
+        var name = archive.lastPathComponent
+        let suffixes = [".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tgz", ".tbz2", ".txz",
+                        ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst", ".001"]
+        var changed = true
+        while changed {
+            changed = false
+            for s in suffixes where name.lowercased().hasSuffix(s) && name.count > s.count {
+                name = String(name.dropLast(s.count))
+                changed = true
+            }
+            if let r = name.range(of: #"\.(part\d+|z\d\d)$"#, options: [.regularExpression, .caseInsensitive]) {
+                name.removeSubrange(r)
+                changed = true
+            }
+        }
+        return name
+    }
+
+    static func plan(staging: URL, archive: URL, dest: URL) throws -> Pending {
+        let items = try FileManager.default.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)
+        if items.count == 1 {
+            return Pending(staging: staging, source: items[0], target: dest.appendingPathComponent(items[0].lastPathComponent))
+        }
+        return Pending(staging: staging, source: staging, target: dest.appendingPathComponent(baseName(of: archive)))
+    }
+
+    /// lstat-based, so a dangling symlink also counts as taken.
+    static func exists(_ url: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
+    }
+
+    /// "名称 2", "名称 3"… as Finder names copies.
+    static func uniqueTarget(_ url: URL) -> URL {
+        let dir = url.deletingLastPathComponent()
+        let ext = url.pathExtension
+        let stem = ext.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
+        var n = 2
+        while true {
+            let name = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
+            let candidate = dir.appendingPathComponent(name)
+            if !exists(candidate) { return candidate }
+            n += 1
+        }
+    }
+
+    enum Resolution { case keepBoth, replace }
+
+    /// Move into place. `resolution` is required when the target exists.
+    @discardableResult
+    static func commit(_ p: Pending, resolution: Resolution?) throws -> URL {
+        var target = p.target
+        if exists(target) {
+            switch resolution {
+            case .keepBoth:
+                target = uniqueTarget(target)
+            case .replace:
+                // The replaced item goes to the Trash, recoverable like in Finder.
+                try FileManager.default.trashItem(at: target, resultingItemURL: nil)
+            case nil:
+                preconditionFailure("commit called on an existing target without a resolution")
+            }
+        }
+        try FileManager.default.moveItem(at: p.source, to: target)
+        if p.source != p.staging {
+            try FileManager.default.removeItem(at: p.staging)
+        }
+        return target
+    }
+
+    static func discard(_ staging: URL) {
+        // Leftovers would be hidden clutter next to the user's files; a failure
+        // to delete them is reported, not ignored.
+        do {
+            try FileManager.default.removeItem(at: staging)
+        } catch {
+            NSLog("ProjectZip: could not remove %@: %@", staging.path, error.localizedDescription)
+        }
+    }
+}

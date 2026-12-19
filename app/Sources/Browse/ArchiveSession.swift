@@ -1,0 +1,488 @@
+import AppKit
+import UniformTypeIdentifiers
+
+/// State of one archive window: what is shown, and the extract flow.
+@MainActor
+final class ArchiveSession: ObservableObject {
+    /// One archive in the navigation stack (the opened file, then any
+    /// nested archives entered like folders).
+    struct Level {
+        let url: URL
+        let title: String
+        let handle: ArchiveHandle
+        var info: ArchiveInfo
+        var tree: Tree
+        var password: String?
+        var folder: String = ""
+    }
+
+    enum ViewMode: String { case list, icons }
+
+    struct Problem: Equatable {
+        var title: String
+        var message: String?
+        var detail: String?
+    }
+
+    enum Phase: Equatable {
+        case loading
+        case browsing
+        /// `wrong`: the last password was rejected.
+        case password(wrong: Bool)
+        case extracting(Double)
+        /// The extracted item's name already exists at the destination.
+        case conflict(String)
+        case problem(Problem)
+    }
+
+    struct Crumb: Hashable {
+        let title: String
+        let level: Int
+        let folder: String
+    }
+
+    let archiveURL: URL
+    @Published private(set) var levels: [Level] = []
+    @Published private(set) var phase: Phase = .loading
+    @Published var selection: Set<String> = []
+    @Published private(set) var viewMode: ViewMode = .list
+    /// Size of the opened file, shown before its contents are known.
+    let fileSize: UInt64
+
+    var onClose: (() -> Void)?
+
+    private enum Pending {
+        case extract(indices: [UInt32]?, strip: String)
+        /// The archive hides its file names until a password is given.
+        case openThenExtractAll
+    }
+
+    private var pending: Pending?
+    private var sink: ProgressSink?
+    private var placement: Placement.Pending?
+    private let extractImmediately: Bool
+
+    init(url: URL, extractImmediately: Bool) {
+        archiveURL = url
+        self.extractImmediately = extractImmediately
+        fileSize = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.uint64Value ?? 0
+    }
+
+    // MARK: - Derived state
+
+    var current: Level? { levels.last }
+
+    var items: [Node] {
+        guard let l = current else { return [] }
+        return l.tree.items(in: l.folder)
+    }
+
+    var displayName: String { archiveURL.lastPathComponent }
+
+    var subtitle: String {
+        guard let root = levels.first else { return Format.size(fileSize) }
+        return Format.joined(Format.files(root.tree.fileCount), Format.size(root.info.totalSize))
+    }
+
+    var crumbs: [Crumb] {
+        var out: [Crumb] = []
+        for (i, l) in levels.enumerated() {
+            out.append(Crumb(title: i == 0 ? Placement.baseName(of: archiveURL) : l.title, level: i, folder: ""))
+            var path = ""
+            for comp in l.folder.split(separator: "/") {
+                path = path.isEmpty ? String(comp) : path + "/" + comp
+                out.append(Crumb(title: String(comp), level: i, folder: path))
+            }
+        }
+        return out
+    }
+
+    var isAtRoot: Bool { levels.count <= 1 && (current?.folder ?? "").isEmpty }
+
+    var encoding: EncodingInfo? { current?.info.encoding }
+
+    var selectedNodes: [Node] { items.filter { selection.contains($0.path) } }
+
+    // MARK: - Opening
+
+    func load() {
+        let url = archiveURL
+        Task.detached(priority: .userInitiated) {
+            let result = Result { try Engine.open(url, password: nil) }
+            await MainActor.run { self.didOpen(result, title: url.lastPathComponent, url: url, password: nil) }
+        }
+    }
+
+    private func didOpen(_ result: Result<(ArchiveHandle, ArchiveInfo), Error>, title: String, url: URL, password: String?) {
+        switch result {
+        case .success(let (handle, info)):
+            let level = Level(url: url, title: title, handle: handle, info: info, tree: Tree(entries: info.entries), password: password)
+            levels.append(level)
+            selection = []
+            if levels.count == 1 {
+                if let saved = Preferences.viewMode(for: archiveURL), let m = ViewMode(rawValue: saved) {
+                    viewMode = m
+                } else {
+                    viewMode = level.tree.isMostlyImages ? .icons : .list
+                }
+            }
+            phase = .browsing
+            if case .openThenExtractAll = pending {
+                pending = nil
+                extract(indices: nil, strip: "")
+            } else if levels.count == 1 && extractImmediately && info.encoding?.unsure != true {
+                extractAll()
+            }
+        case .failure(let error as EngineError) where error.kind == .needPassword && levels.isEmpty:
+            pending = .openThenExtractAll
+            phase = .password(wrong: false)
+        case .failure(let error as EngineError) where error.kind == .wrongPassword && levels.isEmpty:
+            pending = .openThenExtractAll
+            phase = .password(wrong: true)
+        case .failure(let error):
+            phase = .problem(Self.problem(for: error, name: title))
+        }
+    }
+
+    // MARK: - Navigation
+
+    func open(_ node: Node) {
+        if node.isDir {
+            guard var l = levels.popLast() else { return }
+            l.folder = node.path
+            levels.append(l)
+            selection = []
+        } else if node.isArchive {
+            enterNested(node)
+        } else {
+            openWithDefaultApp(node)
+        }
+    }
+
+    func go(to crumb: Crumb) {
+        guard crumb.level < levels.count else { return }
+        levels.removeLast(levels.count - 1 - crumb.level)
+        levels[crumb.level].folder = crumb.folder
+        selection = []
+    }
+
+    func setViewMode(_ m: ViewMode) {
+        viewMode = m
+        Preferences.setViewMode(m.rawValue, for: archiveURL)
+    }
+
+    private func enterNested(_ node: Node) {
+        guard let l = current else { return }
+        phase = .loading
+        materialize([node], from: l) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let urls):
+                let url = urls[0]
+                Task.detached(priority: .userInitiated) {
+                    let r = Result { try Engine.open(url, password: nil) }
+                    await MainActor.run { self.didOpenNested(r, node: node, url: url) }
+                }
+            case .failure(let e):
+                self.phase = .problem(Self.problem(for: e, name: node.name))
+            }
+        }
+    }
+
+    private func didOpenNested(_ r: Result<(ArchiveHandle, ArchiveInfo), Error>, node: Node, url: URL) {
+        switch r {
+        case .success(let (h, info)):
+            levels.append(Level(url: url, title: node.name, handle: h, info: info, tree: Tree(entries: info.entries)))
+            selection = []
+            phase = .browsing
+        case .failure(let e):
+            phase = .problem(Self.problem(for: e, name: node.name))
+        }
+    }
+
+    // MARK: - Encoding
+
+    func setEncoding(_ id: String) {
+        guard var l = levels.popLast() else { return }
+        do {
+            l.info = try Engine.setEncoding(l.handle, id: id)
+            l.tree = Tree(entries: l.info.entries)
+            l.folder = ""
+        } catch {
+            phase = .problem(Self.problem(for: error, name: l.title))
+        }
+        levels.append(l)
+        selection = []
+    }
+
+    // MARK: - Extracting
+
+    func extractAll() {
+        extract(indices: nil, strip: "")
+    }
+
+    func extractSelected() {
+        guard let l = current else { return }
+        extract(indices: l.tree.indices(for: selectedNodes), strip: l.folder)
+    }
+
+    private func needsPassword(_ indices: [UInt32]?) -> Bool {
+        guard let l = current, l.password == nil, l.info.needsPassword else { return false }
+        guard let indices else { return true }
+        let set = Set(indices)
+        return l.info.entries.contains { set.contains($0.index) && $0.encrypted }
+    }
+
+    private func extract(indices: [UInt32]?, strip: String) {
+        guard let l = current else { return }
+        if needsPassword(indices) {
+            pending = .extract(indices: indices, strip: strip)
+            phase = .password(wrong: false)
+            return
+        }
+        let dest = Preferences.destination(for: archiveURL)
+        let staging: URL
+        do {
+            staging = try Placement.makeStaging(in: dest, for: archiveURL)
+        } catch {
+            phase = .problem(Self.problem(for: error, name: displayName))
+            return
+        }
+        let req = ExtractRequest(indices: indices, dest: staging.path, stripPrefix: strip,
+                                 password: l.password, quarantineFrom: archiveURL.path)
+        let sink = ProgressSink { [weak self] p in
+            Task { @MainActor in
+                guard let self, case .extracting = self.phase else { return }
+                self.phase = .extracting(p)
+            }
+        }
+        self.sink = sink
+        phase = .extracting(0)
+        let handle = l.handle
+        let name = l.title
+        // Folder for several items is named after what is being extracted.
+        let nameSource = levels.count > 1 ? URL(fileURLWithPath: name) : archiveURL
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Engine.extract(handle, req, sink: sink) }
+            await MainActor.run {
+                self.didExtract(r, staging: staging, dest: dest, nameSource: nameSource, retry: .extract(indices: indices, strip: strip))
+            }
+        }
+    }
+
+    private func didExtract(_ r: Result<Void, Error>, staging: URL, dest: URL, nameSource: URL, retry: Pending) {
+        sink = nil
+        switch r {
+        case .success:
+            do {
+                let plan = try Placement.plan(staging: staging, archive: nameSource, dest: dest)
+                if Placement.exists(plan.target) {
+                    placement = plan
+                    phase = .conflict(plan.target.lastPathComponent)
+                } else {
+                    finish(try Placement.commit(plan, resolution: nil))
+                }
+            } catch {
+                Placement.discard(staging)
+                phase = .problem(Self.problem(for: error, name: displayName))
+            }
+        case .failure(let e):
+            Placement.discard(staging)
+            guard let ee = e as? EngineError else {
+                phase = .problem(Self.problem(for: e, name: displayName))
+                return
+            }
+            switch ee.kind {
+            case .cancelled:
+                phase = .browsing
+            case .wrongPassword, .needPassword:
+                if var l = levels.popLast() {
+                    l.password = nil
+                    levels.append(l)
+                }
+                pending = retry
+                phase = .password(wrong: ee.kind == .wrongPassword)
+            default:
+                phase = .problem(Self.problem(for: ee, name: displayName))
+            }
+        }
+    }
+
+    func resolveConflict(_ resolution: Placement.Resolution) {
+        guard let plan = placement else { return }
+        placement = nil
+        do {
+            finish(try Placement.commit(plan, resolution: resolution))
+        } catch {
+            Placement.discard(plan.staging)
+            phase = .problem(Self.problem(for: error, name: displayName))
+        }
+    }
+
+    private func finish(_ result: URL) {
+        // The result itself is the feedback: select it in Finder.
+        #if DEBUG
+        if Snapshot.enabled { NSLog("ProjectZip: extracted to %@", result.path) } else {
+            NSWorkspace.shared.activateFileViewerSelecting([result])
+        }
+        #else
+        NSWorkspace.shared.activateFileViewerSelecting([result])
+        #endif
+        if Preferences.afterExtract == .trash {
+            do {
+                try FileManager.default.trashItem(at: archiveURL, resultingItemURL: nil)
+            } catch {
+                phase = .problem(Problem(title: "无法将\(Format.quoted(displayName))移到废纸篓",
+                                         message: nil, detail: error.localizedDescription))
+                return
+            }
+        }
+        close()
+    }
+
+    // MARK: - Password
+
+    func submitPassword(_ pw: String) {
+        if case .openThenExtractAll = pending {
+            phase = .loading
+            let url = archiveURL
+            Task.detached(priority: .userInitiated) {
+                let r = Result { try Engine.open(url, password: pw) }
+                await MainActor.run { self.didOpen(r, title: url.lastPathComponent, url: url, password: pw) }
+            }
+            return
+        }
+        guard var l = levels.popLast() else { return }
+        l.password = pw
+        levels.append(l)
+        let p = pending
+        pending = nil
+        if case .extract(let indices, let strip) = p {
+            extract(indices: indices, strip: strip)
+        } else {
+            phase = .browsing
+        }
+    }
+
+    // MARK: - Cancel / close
+
+    /// Esc and 取消: stop what is running, or step back, or close.
+    func cancel() {
+        switch phase {
+        case .extracting:
+            sink?.cancel()
+        case .password:
+            pending = nil
+            if levels.isEmpty { close() } else { phase = .browsing }
+        case .conflict:
+            if let plan = placement { Placement.discard(plan.staging) }
+            placement = nil
+            phase = .browsing
+        case .problem:
+            if levels.isEmpty { close() } else { phase = .browsing }
+        case .loading, .browsing:
+            close()
+        }
+    }
+
+    func close() {
+        sink?.cancel()
+        onClose?()
+    }
+
+    // MARK: - Temporary copies (open, Quick Look, drag out)
+
+    /// Extract `nodes` to a fresh temporary folder; returns their URLs.
+    func materialize(_ nodes: [Node], from level: Level? = nil, completion: @escaping (Result<[URL], Error>) -> Void) {
+        guard let l = level ?? current else { return }
+        let dir = TempFiles.newFolder()
+        let req = ExtractRequest(indices: l.tree.indices(for: nodes), dest: dir.path,
+                                 stripPrefix: l.folder, password: l.password, quarantineFrom: archiveURL.path)
+        let handle = l.handle
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Engine.extract(handle, req, sink: ProgressSink { _ in }) }
+                .map { nodes.map { dir.appendingPathComponent($0.name) } }
+            await MainActor.run { completion(r) }
+        }
+    }
+
+    /// Synchronous variant for drag-and-drop providers (called off the main thread).
+    nonisolated static func materializeBlocking(handle: ArchiveHandle, indices: [UInt32], strip: String,
+                                                password: String?, quarantineFrom: String, name: String) throws -> URL {
+        let dir = TempFiles.newFolder()
+        let req = ExtractRequest(indices: indices, dest: dir.path, stripPrefix: strip,
+                                 password: password, quarantineFrom: quarantineFrom)
+        try Engine.extract(handle, req, sink: ProgressSink { _ in })
+        return dir.appendingPathComponent(name)
+    }
+
+    private func openWithDefaultApp(_ node: Node) {
+        guard let l = current else { return }
+        // An encrypted file opens only after the password is known; once it
+        // is entered the window returns to the list (nothing is extracted).
+        if needsPassword(l.tree.indices(for: [node])) {
+            pending = nil
+            phase = .password(wrong: false)
+            return
+        }
+        materialize([node]) { [weak self] r in
+            switch r {
+            case .success(let urls): NSWorkspace.shared.open(urls[0])
+            case .failure(let e): self?.phase = .problem(Self.problem(for: e, name: node.name))
+            }
+        }
+    }
+
+    // MARK: - Error copy
+
+    /// Title says what happened; the message gives the cause in one sentence
+    /// when it is known; technical detail goes under "显示详细信息".
+    static func problem(for error: Error, name: String) -> Problem {
+        let title = "无法解压\(Format.quoted(name))"
+        guard let e = error as? EngineError else {
+            return Problem(title: title, message: nil, detail: String(describing: error))
+        }
+        let detail = [e.kind.rawValue, e.detail].compactMap { $0 }.joined(separator: ": ")
+        switch e.kind {
+        case .truncated:
+            return Problem(title: title, message: "压缩包不完整，可能还没有下载完。", detail: detail)
+        case .missingVolume:
+            let vol = (e.detail?.isEmpty == false) ? Format.quoted((e.detail! as NSString).lastPathComponent) : ""
+            return Problem(title: "缺少分卷\(vol)", message: "把它放到其他分卷所在的文件夹后再试。", detail: detail)
+        case .unsupported:
+            return Problem(title: title, message: "无法识别这个文件的格式。", detail: detail)
+        case .unsafePath:
+            return Problem(title: title, message: "压缩包里有文件会被写到目标文件夹以外。", detail: detail)
+        case .nameCollision:
+            return Problem(title: title, message: "压缩包里有两个文件的名称只差大小写，无法放在同一个文件夹里。", detail: detail)
+        case .diskFull:
+            return Problem(title: title, message: "磁盘空间不足。", detail: detail)
+        case .needPassword, .wrongPassword, .cancelled, .other:
+            return Problem(title: title, message: nil, detail: detail)
+        }
+    }
+}
+
+/// Temporary copies live under one folder that is removed at quit.
+enum TempFiles {
+    static let root: URL = FileManager.default.temporaryDirectory.appendingPathComponent("ProjectZip", isDirectory: true)
+
+    static func newFolder() -> URL {
+        let url = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        } catch {
+            fatalError("cannot create temporary folder \(url.path): \(error)")
+        }
+        return url
+    }
+
+    static func removeAll() {
+        guard FileManager.default.fileExists(atPath: root.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: root)
+        } catch {
+            NSLog("ProjectZip: could not remove %@: %@", root.path, error.localizedDescription)
+        }
+    }
+}
