@@ -18,6 +18,8 @@ HERE = Path(__file__).resolve().parent
 LA = HERE / "build/la_probe"
 RS = HERE / "probes/rs_probe/target/release/rs_probe"
 BSDTAR = "/opt/homebrew/opt/libarchive/bin/bsdtar"
+# The app's engine (core/examples/arc.rs); needs ARC_7ZZ in the environment.
+ARC = HERE.parent.parent / "core/target/release/examples/arc"
 
 corpus, SZ = Path(sys.argv[1]), sys.argv[2]
 flt = sys.argv[3] if len(sys.argv) > 3 else ""
@@ -92,6 +94,7 @@ def main():
         case(g, "7zz", [SZ, "x", "-y", f"-o{OUT}", z], needs_clean=True)
         case(g, "unar(xad)", ["unar", "-q", "-o", OUT, z], needs_clean=True)
         case(g, f"rust-zip(par)", [RS, "zip-x", z, OUT], needs_clean=True)
+        case(g, "arccore(app engine)", [ARC, "x", z, OUT], needs_clean=True)
         for ext in ("7z", "tar.zst"):
             a = P / f"{name}.{ext}"
             g = f"extract {name}.{ext}"
