@@ -344,12 +344,19 @@ private struct Browser: View {
 /// single click (as in the prototype), files select; a double click opens.
 @MainActor
 private func click(_ node: Node, in session: ArchiveSession) {
+    let event = NSApp.currentEvent
+    let count = event?.clickCount ?? 1
+    // A double click counts only when both clicks hit the same row: the first
+    // click on a folder already opened it, so the second lands on a row of
+    // the new listing and must not act on it.
+    let sameRow = session.lastClicked == node.path
+    session.lastClicked = node.path
+    if count >= 2 && !sameRow { return }
     if node.isDir || node.isArchive {
-        session.open(node)
+        if count == 1 { session.open(node) }
         return
     }
-    let event = NSApp.currentEvent
-    if event?.clickCount == 2 {
+    if count == 2 {
         session.open(node)
         return
     }

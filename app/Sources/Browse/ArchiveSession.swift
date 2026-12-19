@@ -45,6 +45,8 @@ final class ArchiveSession: ObservableObject {
     @Published private(set) var levels: [Level] = []
     @Published private(set) var phase: Phase = .loading
     @Published var selection: Set<String> = []
+    /// Row hit by the previous click, to tell a real double click apart.
+    var lastClicked: String?
     @Published private(set) var viewMode: ViewMode = .list
     /// Size of the opened file, shown before its contents are known;
     /// nil if the file cannot be inspected (opening it will then report why).

@@ -92,8 +92,7 @@ enum Snapshot {
                 // Real mouse events through the app's event queue. Rows are
                 // located from the prototype's metrics (header 56 pt, rows 38 pt).
                 if let w = window(), let i = Int(arg) {
-                    let top = w.contentView?.bounds.height ?? 0
-                    let y = top - (56 + 2 + CGFloat(i) * 38 + 18)
+                    let y = rowY(w, session, i)
                     let flags: NSEvent.ModifierFlags = parts[0] == "cmdclick" ? .command : parts[0] == "shiftclick" ? .shift : []
                     let clicks = parts[0] == "dblclick" ? 2 : 1
                     for c in 1...clicks { postMouse(w, at: NSPoint(x: 120, y: y), flags: flags, count: c) }
@@ -104,6 +103,20 @@ enum Snapshot {
                 if let w = window() { for ch in arg { postKey(w, String(ch)) } }
             case "state":
                 if let w = window() { logState(session, w, label: arg) }
+            case "click2":
+                // The second click of a double click, posted as its own step.
+                if let w = window(), let i = Int(arg) {
+                    postMouse(w, at: NSPoint(x: 120, y: rowY(w, session, i)), flags: [], count: 2)
+                }
+            case "menu":
+                // Trigger a menu item by title path, e.g. menu:显示/文件名编码/繁体中文（Big5）
+                var menu = NSApp.mainMenu
+                let titles = arg.split(separator: "/").map(String.init)
+                for (k, t) in titles.enumerated() {
+                    guard let m = menu, let idx = m.items.firstIndex(where: { $0.title == t }) else { break }
+                    m.update()
+                    if k == titles.count - 1 { m.performActionForItem(at: idx) } else { menu = m.items[idx].submenu }
+                }
             case "menus":
                 var out = ""
                 func dump(_ m: NSMenu, _ depth: Int) {
@@ -120,6 +133,14 @@ enum Snapshot {
             }
             run(session: session, window: window)
         }
+    }
+
+    /// Window y of row `i`, accounting for the path bar and encoding banner.
+    private static func rowY(_ w: NSWindow, _ session: ArchiveSession?, _ i: Int) -> CGFloat {
+        var top: CGFloat = 56 + 2
+        if session?.isAtRoot == false { top += 21 }
+        if session?.encoding?.unsure == true { top += 42 }
+        return (w.contentView?.bounds.height ?? 0) - (top + CGFloat(i) * 38 + 18)
     }
 
     private static func postMouse(_ w: NSWindow, at p: NSPoint, flags: NSEvent.ModifierFlags, count: Int) {

@@ -6,6 +6,12 @@ import SwiftUI
 final class MiniPanel: NSPanel {
     var onCancel: (() -> Void)?
     var onKey: ((NSEvent) -> Bool)?
+    var onSelectAll: (() -> Void)?
+
+    /// 编辑 › 全选 (⌘A) arrives here through the responder chain.
+    override func selectAll(_ sender: Any?) {
+        if let onSelectAll { onSelectAll() } else { super.selectAll(sender) }
+    }
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
@@ -63,6 +69,10 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         panel.delegate = self
         panel.onCancel = { [weak session] in session?.cancel() }
         panel.onKey = { [weak self] e in self?.handleKey(e) ?? false }
+        panel.onSelectAll = { [weak session] in
+            guard let session, case .browsing = session.phase else { return }
+            session.selection = Set(session.items.map(\.path))
+        }
         session.onClose = { [weak self] in self?.close() }
     }
 
@@ -95,10 +105,6 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         guard case .browsing = session.phase else { return false }
         if e.keyCode == 49, flags.isEmpty {  // space
             toggleQuickLook()
-            return true
-        }
-        if flags == .command, e.charactersIgnoringModifiers == "a" {
-            session.selection = Set(session.items.map(\.path))
             return true
         }
         return false
