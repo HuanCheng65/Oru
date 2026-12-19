@@ -134,6 +134,8 @@ def main():
              needs_clean=True, size_of=OUT / "a.zip")
         case(g, "7zz(mt)", [SZ, "a", "-tzip", "-mx=5", OUT / "a.zip", "."], cwd=src,
              needs_clean=True, size_of=OUT / "a.zip")
+        case(g, "arccore(app engine)", [ARC, "c", OUT / "a.zip", src], needs_clean=True,
+             size_of=OUT / "a.zip")
         g = f"compress {name} -> 7z"
         case(g, "7zz(mt)", [SZ, "a", "-t7z", "-mx=5", OUT / "a.7z", "."], cwd=src,
              needs_clean=True, size_of=OUT / "a.7z")

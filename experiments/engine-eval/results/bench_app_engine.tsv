@@ -1,4 +1,4 @@
-# group	engine	median_seconds
+# group	engine	median_seconds	output_bytes
 extract small.zip	ditto	6.900
 extract small.zip	bsdtar(libarchive)	4.438
 extract small.zip	7zz	4.702
@@ -11,3 +11,8 @@ extract big.zip	7zz	3.536
 extract big.zip	unar(xad)	1.694
 extract big.zip	rust-zip(par)	3.024
 extract big.zip	arccore(app engine)	2.513
+compress small -> zip	ditto	24.106	163030751
+compress small -> zip	zip(Info-ZIP)	13.949	145766465
+compress small -> zip	bsdtar(libarchive)	23.503	146672185
+compress small -> zip	7zz(mt)	6.109	142961236
+compress small -> zip	arccore(app engine)	2.982	144121796
