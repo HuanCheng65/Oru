@@ -1,0 +1,95 @@
+//! Types shared by every format backend and serialized across the C ABI.
+use serde::{Deserialize, Serialize};
+
+/// One file or folder inside an archive.
+#[derive(Debug, Clone, Serialize)]
+pub struct Entry {
+    /// Backend-specific stable identifier; extraction selects by this, never by name.
+    pub index: u32,
+    /// Decoded path with `/` separators, NFC, no leading `/`, no trailing `/`.
+    pub path: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub packed_size: u64,
+    /// Modification time, seconds since the Unix epoch, when the archive records one.
+    pub mtime: Option<i64>,
+    pub encrypted: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EncodingChoice {
+    pub id: String,
+    pub label: String,
+    /// A file name from this archive as it reads under this encoding.
+    pub sample: String,
+}
+
+/// Filename-encoding state; only present when names are stored as legacy bytes.
+#[derive(Debug, Clone, Serialize)]
+pub struct EncodingInfo {
+    pub current: String,
+    /// True when the detector could not settle on one reading.
+    pub unsure: bool,
+    pub choices: Vec<EncodingChoice>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ArchiveInfo {
+    pub format: String,
+    pub entries: Vec<Entry>,
+    pub encoding: Option<EncodingInfo>,
+    /// Some entries are encrypted; extraction will need a password.
+    pub needs_password: bool,
+    /// Sum of uncompressed sizes of all files.
+    pub total_size: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ExtractRequest {
+    /// Entries to extract; `None` means all. Exactly these entries are written:
+    /// the caller expands a folder into its descendants (folders may be implicit,
+    /// with no entry of their own).
+    pub indices: Option<Vec<u32>>,
+    /// Existing, empty directory on the destination volume. The caller owns it.
+    pub dest: String,
+    /// Path prefix (folder inside the archive) to strip from extracted paths.
+    #[serde(default)]
+    pub strip_prefix: String,
+    pub password: Option<String>,
+    /// File whose quarantine attribute is copied onto every extracted file.
+    pub quarantine_from: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ZipEncryption {
+    /// ZipCrypto: opens in Windows Explorer, weak.
+    Standard,
+    Aes256,
+}
+
+#[derive(Debug, Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum Level {
+    Fast,
+    Normal,
+    Small,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CompressRequest {
+    /// Files and folders to add; each becomes a top-level item in the archive.
+    pub sources: Vec<String>,
+    /// Final archive path. Written via a temporary file in the same folder.
+    pub output: String,
+    pub password: Option<String>,
+    pub encryption: Option<ZipEncryption>,
+    pub level: Level,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CompressResult {
+    /// Names changed so Windows can use them: (original, written).
+    pub renamed: Vec<(String, String)>,
+    pub files: u64,
+}

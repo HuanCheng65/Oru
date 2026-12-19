@@ -1,0 +1,318 @@
+//! Writing extracted entries safely into a destination folder.
+//!
+//! Invariants enforced here, for every backend that writes through `Sink`:
+//! - no entry is written outside `root` (no `..`, no absolute paths, symlinks
+//!   are created last and only when their target stays inside `root`);
+//! - no existing file is overwritten: `root` is a fresh folder owned by the
+//!   caller, and two entries mapping to the same name is an error;
+//! - every created item carries the archive's quarantine attribute.
+use std::collections::HashSet;
+use std::ffi::CString;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use crate::error::{ArcError, Result};
+
+const QUARANTINE: &str = "com.apple.quarantine";
+
+/// Progress reporting with cancellation. The callback returns `false` to cancel.
+pub struct Progress<'a> {
+    total: u64,
+    done: AtomicU64,
+    cancelled: AtomicBool,
+    last: Mutex<Instant>,
+    cb: &'a (dyn Fn(u64, u64) -> bool + Sync),
+}
+
+impl<'a> Progress<'a> {
+    pub fn new(total: u64, cb: &'a (dyn Fn(u64, u64) -> bool + Sync)) -> Self {
+        Progress {
+            total,
+            done: AtomicU64::new(0),
+            cancelled: AtomicBool::new(false),
+            last: Mutex::new(Instant::now() - Duration::from_secs(1)),
+            cb,
+        }
+    }
+
+    pub fn set_total(&mut self, total: u64) {
+        self.total = total;
+    }
+
+    /// Record `n` more bytes. Calls back at most every 30 ms (and once at the end
+    /// via `finish`); fails with `Cancelled` once the callback has asked to stop.
+    pub fn add(&self, n: u64) -> Result<()> {
+        let done = self.done.fetch_add(n, Ordering::Relaxed) + n;
+        self.tick(done, false)
+    }
+
+    /// Report an absolute position (used by backends that only know a fraction).
+    pub fn set(&self, done: u64) -> Result<()> {
+        self.done.store(done, Ordering::Relaxed);
+        self.tick(done, false)
+    }
+
+    pub fn finish(&self) -> Result<()> {
+        self.tick(self.total, true)
+    }
+
+    pub fn check(&self) -> Result<()> {
+        if self.cancelled.load(Ordering::Relaxed) { Err(ArcError::Cancelled) } else { Ok(()) }
+    }
+
+    fn tick(&self, done: u64, force: bool) -> Result<()> {
+        self.check()?;
+        let call = {
+            let mut last = self.last.lock().expect("progress lock");
+            if force || last.elapsed() >= Duration::from_millis(30) {
+                *last = Instant::now();
+                true
+            } else {
+                false
+            }
+        };
+        if call && !(self.cb)(done.min(self.total), self.total) {
+            self.cancelled.store(true, Ordering::Relaxed);
+            return Err(ArcError::Cancelled);
+        }
+        Ok(())
+    }
+}
+
+/// Turn an archive path into a relative path below the root, or refuse it.
+pub fn safe_relative(path: &str) -> Result<PathBuf> {
+    if path.starts_with('/') || path.contains('\0') {
+        return Err(ArcError::UnsafePath(path.to_owned()));
+    }
+    let mut out = PathBuf::new();
+    for c in Path::new(path).components() {
+        match c {
+            Component::Normal(p) => out.push(p),
+            Component::CurDir => {}
+            _ => return Err(ArcError::UnsafePath(path.to_owned())),
+        }
+    }
+    if out.as_os_str().is_empty() {
+        return Err(ArcError::UnsafePath(path.to_owned()));
+    }
+    Ok(out)
+}
+
+pub struct Sink {
+    root: PathBuf,
+    quarantine: Option<Vec<u8>>,
+    /// Lower-cased relative paths already created (APFS is case-insensitive).
+    seen: Mutex<HashSet<String>>,
+    symlinks: Mutex<Vec<(PathBuf, String)>>,
+}
+
+impl Sink {
+    pub fn new(root: &Path, quarantine_from: Option<&str>) -> Result<Self> {
+        let quarantine = match quarantine_from {
+            Some(p) => get_xattr(Path::new(p), QUARANTINE)?,
+            None => None,
+        };
+        Ok(Sink {
+            root: root.to_owned(),
+            quarantine,
+            seen: Mutex::new(HashSet::new()),
+            symlinks: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn claim(&self, rel: &Path, allow_existing_dir: bool) -> Result<PathBuf> {
+        let key = rel.to_string_lossy().to_lowercase();
+        let fresh = self.seen.lock().expect("seen lock").insert(key);
+        if !fresh && !allow_existing_dir {
+            return Err(ArcError::NameCollision(rel.to_string_lossy().into_owned()));
+        }
+        Ok(self.root.join(rel))
+    }
+
+    fn mark(&self, p: &Path) -> Result<()> {
+        if let Some(q) = &self.quarantine {
+            set_xattr(p, QUARANTINE, q)?;
+        }
+        Ok(())
+    }
+
+    pub fn dir(&self, rel: &Path, mtime: Option<i64>) -> Result<()> {
+        let p = self.claim(rel, true)?;
+        fs::create_dir_all(&p)?;
+        self.mark(&p)?;
+        if let Some(t) = mtime {
+            filetime::set_file_mtime(&p, filetime::FileTime::from_unix_time(t, 0))?;
+        }
+        Ok(())
+    }
+
+    /// Write one file from `data`, which must yield exactly `size` bytes.
+    pub fn file(
+        &self,
+        rel: &Path,
+        data: &mut dyn Read,
+        size: u64,
+        mode: Option<u32>,
+        mtime: Option<i64>,
+        progress: &Progress,
+    ) -> Result<()> {
+        let p = self.claim(rel, false)?;
+        if let Some(parent) = p.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut f = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&p)?;
+        let mut buf = vec![0u8; 256 * 1024];
+        let mut written = 0u64;
+        loop {
+            let n = data.read(&mut buf).map_err(read_error)?;
+            if n == 0 {
+                break;
+            }
+            written += n as u64;
+            // Declared size bounds the output: guards against decompression bombs
+            // whose headers understate the real size.
+            if written > size {
+                return Err(ArcError::Other(format!(
+                    "{}: more data than the declared {size} bytes", rel.display())));
+            }
+            f.write_all(&buf[..n])?;
+            progress.add(n as u64)?;
+        }
+        if written != size {
+            return Err(ArcError::Truncated(format!(
+                "{}: {written} of {size} bytes", rel.display())));
+        }
+        if let Some(m) = mode {
+            // Keep permission bits only; never setuid/setgid/sticky from an archive.
+            f.set_permissions(fs::Permissions::from_mode(m & 0o777))?;
+        }
+        drop(f);
+        self.mark(&p)?;
+        if let Some(t) = mtime {
+            filetime::set_file_mtime(&p, filetime::FileTime::from_unix_time(t, 0))?;
+        }
+        Ok(())
+    }
+
+    /// Record a symlink; it is created by `finish` after every regular file.
+    pub fn symlink(&self, rel: &Path, target: String) -> Result<()> {
+        let rel = self.claim(rel, false)?.strip_prefix(&self.root).expect("under root").to_owned();
+        let escapes = target.starts_with('/') || {
+            let mut depth: i64 = rel.components().count() as i64 - 1;
+            let mut out = false;
+            for c in Path::new(&target).components() {
+                match c {
+                    Component::ParentDir => depth -= 1,
+                    Component::Normal(_) => depth += 1,
+                    _ => {}
+                }
+                if depth < 0 {
+                    out = true;
+                    break;
+                }
+            }
+            out
+        };
+        if escapes {
+            return Err(ArcError::UnsafePath(format!("{} -> {target}", rel.display())));
+        }
+        self.symlinks.lock().expect("symlink lock").push((rel, target));
+        Ok(())
+    }
+
+    pub fn finish(self) -> Result<()> {
+        for (rel, target) in self.symlinks.into_inner().expect("symlink lock") {
+            let p = self.root.join(&rel);
+            if let Some(parent) = p.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            std::os::unix::fs::symlink(&target, &p)?;
+        }
+        Ok(())
+    }
+}
+
+fn read_error(e: io::Error) -> ArcError {
+    if e.kind() == io::ErrorKind::UnexpectedEof {
+        ArcError::Truncated(e.to_string())
+    } else {
+        ArcError::Other(e.to_string())
+    }
+}
+
+pub fn get_xattr(p: &Path, name: &str) -> Result<Option<Vec<u8>>> {
+    let cp = CString::new(p.as_os_str().as_bytes()).map_err(ArcError::other)?;
+    let cn = CString::new(name).expect("static name");
+    // SAFETY: valid NUL-terminated strings; buffer length matches the pointer.
+    let len = unsafe { libc::getxattr(cp.as_ptr(), cn.as_ptr(), std::ptr::null_mut(), 0, 0, 0) };
+    if len < 0 {
+        let e = io::Error::last_os_error();
+        return if e.raw_os_error() == Some(libc::ENOATTR) { Ok(None) } else { Err(e.into()) };
+    }
+    let mut buf = vec![0u8; len as usize];
+    let got = unsafe {
+        libc::getxattr(cp.as_ptr(), cn.as_ptr(), buf.as_mut_ptr().cast(), buf.len(), 0, 0)
+    };
+    if got < 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    buf.truncate(got as usize);
+    Ok(Some(buf))
+}
+
+pub fn set_xattr(p: &Path, name: &str, value: &[u8]) -> Result<()> {
+    let cp = CString::new(p.as_os_str().as_bytes()).map_err(ArcError::other)?;
+    let cn = CString::new(name).expect("static name");
+    // SAFETY: valid NUL-terminated strings; value pointer/length pair is valid.
+    let r = unsafe {
+        libc::setxattr(cp.as_ptr(), cn.as_ptr(), value.as_ptr().cast(), value.len(), 0,
+                       libc::XATTR_NOFOLLOW)
+    };
+    if r < 0 { Err(io::Error::last_os_error().into()) } else { Ok(()) }
+}
+
+/// Fail early when the destination volume cannot hold `needed` bytes.
+pub fn ensure_space(dir: &Path, needed: u64) -> Result<()> {
+    let cp = CString::new(dir.as_os_str().as_bytes()).map_err(ArcError::other)?;
+    // SAFETY: statfs fills the zeroed struct; path is NUL-terminated.
+    let mut st: libc::statfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statfs(cp.as_ptr(), &mut st) } != 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    let free = st.f_bavail as u64 * st.f_bsize as u64;
+    if needed > free { Err(ArcError::DiskFull) } else { Ok(()) }
+}
+
+/// Apply the quarantine attribute to everything below `root` (for backends
+/// that write through an external tool instead of `Sink`).
+pub fn quarantine_tree(root: &Path, from: &str) -> Result<()> {
+    let Some(q) = get_xattr(Path::new(from), QUARANTINE)? else { return Ok(()) };
+    walk(root, &mut |p| set_xattr(p, QUARANTINE, &q))
+}
+
+pub fn walk(root: &Path, f: &mut dyn FnMut(&Path) -> Result<()>) -> Result<()> {
+    for e in fs::read_dir(root)? {
+        let p = e?.path();
+        f(&p)?;
+        let md = fs::symlink_metadata(&p)?;
+        if md.is_dir() {
+            walk(&p, f)?;
+        }
+    }
+    Ok(())
+}
+
+/// Used by tests and the CLI: open a file read-only.
+pub fn open(p: &Path) -> Result<File> {
+    Ok(File::open(p)?)
+}

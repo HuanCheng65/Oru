@@ -1,0 +1,33 @@
+/* C interface of arccore (see core/src/lib.rs).
+ *
+ * Calls that can fail return a heap JSON string: {"ok": ...} or
+ * {"err": {"kind": ..., "detail": ...}}. Free it with arc_string_free.
+ * Progress callbacks run on worker threads; return false to cancel. */
+#ifndef ARCCORE_H
+#define ARCCORE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct ArcHandle ArcHandle;
+typedef bool (*ArcProgressFn)(void *ctx, uint64_t done, uint64_t total);
+
+/* Path of the bundled 7zz. Call once at startup. */
+void arc_set_sevenzip_path(const char *path);
+
+/* password may be NULL. On failure *out_handle is NULL. Result: ArchiveInfo. */
+char *arc_open(const char *path, const char *password, ArcHandle **out_handle);
+
+/* Re-read names with another encoding id. Result: ArchiveInfo. */
+char *arc_set_encoding(ArcHandle *h, const char *encoding_id);
+
+/* request_json: ExtractRequest. Result: null. */
+char *arc_extract(ArcHandle *h, const char *request_json, ArcProgressFn cb, void *ctx);
+
+/* request_json: CompressRequest. Result: CompressResult. */
+char *arc_compress(const char *request_json, ArcProgressFn cb, void *ctx);
+
+void arc_close(ArcHandle *h);
+void arc_string_free(char *s);
+
+#endif

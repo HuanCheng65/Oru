@@ -1,0 +1,85 @@
+//! Format routing. Each format has exactly one backend; the choice is made
+//! from the file's leading bytes and never retried on another engine.
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+
+use crate::error::{ArcError, Result};
+use crate::model::{ArchiveInfo, ExtractRequest};
+use crate::sevenzip::SevenBackend;
+use crate::tarfmt::{self, Codec, TarBackend};
+use crate::zipfmt::{self, ZipBackend};
+
+pub enum Archive {
+    Zip(ZipBackend),
+    Seven(SevenBackend),
+    Tar(TarBackend),
+}
+
+fn head(path: &Path) -> Result<Vec<u8>> {
+    let mut f = File::open(path)?;
+    let mut buf = vec![0u8; 1024];
+    let mut got = 0;
+    while got < buf.len() {
+        let n = f.read(&mut buf[got..])?;
+        if n == 0 {
+            break;
+        }
+        got += n;
+    }
+    buf.truncate(got);
+    Ok(buf)
+}
+
+impl Archive {
+    pub fn open(path: &Path, password: Option<&str>) -> Result<Archive> {
+        let h = head(path)?;
+        let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        // Byte-split volumes (.001) and multi-disk ZIPs: only 7-Zip joins them.
+        if name.ends_with(".001") {
+            return Ok(Archive::Seven(SevenBackend::open(path, password)?));
+        }
+        if h.starts_with(b"PK\x03\x04") || h.starts_with(b"PK\x05\x06") || h.starts_with(b"PK\x07\x08") {
+            if zipfmt::is_multi_disk(path) {
+                return Ok(Archive::Seven(SevenBackend::open(path, password)?));
+            }
+            return Ok(Archive::Zip(ZipBackend::open(path)?));
+        }
+        if h.len() >= 262 && &h[257..262] == b"ustar" {
+            return Ok(Archive::Tar(TarBackend::open(path, Codec::None)?));
+        }
+        let codec = Codec::sniff(&h);
+        if codec != Codec::None && tarfmt::is_tar(path, codec)? {
+            return Ok(Archive::Tar(TarBackend::open(path, codec)?));
+        }
+        if h.is_empty() {
+            return Err(ArcError::Truncated("empty file".into()));
+        }
+        // 7z, RAR, single compressed files, ISO, CAB and anything else 7-Zip reads.
+        Ok(Archive::Seven(SevenBackend::open(path, password)?))
+    }
+
+    pub fn info(&self) -> ArchiveInfo {
+        match self {
+            Archive::Zip(z) => z.info(),
+            Archive::Seven(s) => s.info(),
+            Archive::Tar(t) => t.info(),
+        }
+    }
+
+    pub fn set_encoding(&mut self, id: &str) -> Result<()> {
+        match self {
+            Archive::Zip(z) => z.set_encoding(id),
+            Archive::Tar(t) => t.set_encoding(id),
+            Archive::Seven(_) => Err(ArcError::Other("this format stores Unicode names".into())),
+        }
+    }
+
+    pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {
+        match self {
+            Archive::Zip(z) => z.extract(req, cb),
+            Archive::Seven(s) => s.extract(req, cb),
+            Archive::Tar(t) => t.extract(req, cb),
+        }
+    }
+}
