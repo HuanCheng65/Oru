@@ -22,6 +22,9 @@ final class ArchiveSession: ObservableObject {
         var title: String
         var message: String?
         var detail: String?
+        /// The open archive died with the engine service: dismissing closes
+        /// the window, since every action in it would fail the same way.
+        var closesWindow = false
     }
 
     enum Phase: Equatable {
@@ -404,8 +407,8 @@ final class ArchiveSession: ObservableObject {
             placement = nil
             activeStaging = nil
             phase = .browsing
-        case .problem:
-            if levels.isEmpty { close() } else { phase = .browsing }
+        case .problem(let p):
+            if levels.isEmpty || p.closesWindow { close() } else { phase = .browsing }
         case .loading, .browsing:
             close()
         }
@@ -516,14 +519,14 @@ final class ArchiveSession: ObservableObject {
             // killed. Damage alone yields an engine error, not a crash, so
             // only a repeat on the same archive points at the archive.
             if crashedOn.contains(archive) {
-                return Problem(title: title, message: "这个压缩包无法处理。", detail: detail)
+                return Problem(title: title, message: "这个压缩包无法处理。", detail: detail, closesWindow: true)
             }
             crashedOn.insert(archive)
-            return Problem(title: title, message: "解压时出了意外，重新打开这个压缩包可以再试一次。", detail: detail)
+            return Problem(title: title, message: "解压时出了意外，重新打开这个压缩包可以再试一次。", detail: detail, closesWindow: true)
         case .handleLost:
             // The engine crashed on another archive; this one is intact but
             // its handle died with that process.
-            return Problem(title: title, message: "需要重新打开这个压缩包。", detail: detail)
+            return Problem(title: title, message: "需要重新打开这个压缩包。", detail: detail, closesWindow: true)
         case .needPassword, .wrongPassword, .cancelled, .other:
             return Problem(title: title, message: nil, detail: detail)
         }
