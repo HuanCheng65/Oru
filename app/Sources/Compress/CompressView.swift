@@ -99,8 +99,15 @@ final class CompressModel: ObservableObject {
     }
 
     private func run(to out: URL) {
+        let staging: URL
+        do {
+            staging = try Placement.makeCompressStaging(for: out)
+        } catch {
+            phase = .problem(.init(title: "无法压缩", message: nil, detail: error.localizedDescription))
+            return
+        }
         let req = CompressRequest(
-            sources: sources.map(\.path), output: out.path,
+            sources: sources.map(\.path), output: staging.appendingPathComponent(out.lastPathComponent).path,
             password: usePassword ? password : nil,
             encryption: usePassword ? encryption : nil,
             level: level)
@@ -115,8 +122,23 @@ final class CompressModel: ObservableObject {
         let trash = trashOriginals
         let sources = self.sources
         Task.detached(priority: .userInitiated) {
-            let r = Result { try Engine.compress(req, sink: sink) }
+            let r = Result { () throws -> CompressResult in
+                // Whatever happens, the staging folder goes; on success its
+                // archive is moved out first.
+                defer { Self.removeStaging(staging) }
+                let result = try Engine.compress(req, sink: sink)
+                try FileManager.default.moveItem(at: staging.appendingPathComponent(out.lastPathComponent), to: out)
+                return result
+            }
             await MainActor.run { self.done(r, out: out, trash: trash, sources: sources) }
+        }
+    }
+
+    nonisolated private static func removeStaging(_ staging: URL) {
+        do {
+            try FileManager.default.removeItem(at: staging)
+        } catch {
+            NSLog("ProjectZip: could not remove compress staging folder %@: %@", staging.path, error.localizedDescription)
         }
     }
 

@@ -14,6 +14,17 @@ enum Placement {
         let target: URL
     }
 
+    /// A hidden folder next to `output` that a compression writes into, so a
+    /// failed or interrupted run leaves nothing beside the user's files once
+    /// the folder is removed. The engine service also removes it, by this
+    /// suffix, when the app is gone mid-run.
+    static func makeCompressStaging(for output: URL) throws -> URL {
+        let url = output.deletingLastPathComponent()
+            .appendingPathComponent(".\(output.lastPathComponent).\(UUID().uuidString.prefix(8)).compressing")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        return url
+    }
+
     static func makeStaging(in dest: URL, for archive: URL) throws -> URL {
         let url = dest.appendingPathComponent(".\(archive.lastPathComponent).\(UUID().uuidString.prefix(8)).extracting")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)

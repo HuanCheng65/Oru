@@ -77,11 +77,12 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
             let op = Unmanaged.passRetained(Operation(id: operation, server: self))
             defer { op.release() }
             self.start(operation)
-            // A cancelled compression removes its own temporary output.
             let raw = String(decoding: request, as: UTF8.self).withCString {
                 arc_compress($0, progressCallback, op.toOpaque())
             }
-            _ = self.finish(operation)
+            if self.finish(operation) {
+                Self.removeOrphanedCompressStaging(request)
+            }
             reply(Self.take(raw))
         }
     }
@@ -178,6 +179,27 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
         guard let raw else { fatalError("arccore returned no result") }
         defer { arc_string_free(raw) }
         return Data(bytes: raw, count: strlen(raw))
+    }
+
+    /// The app writes compressions into a hidden ".compressing" folder and
+    /// removes it afterwards; with the app gone the service does. Only a
+    /// folder with that suffix is removed, never a folder of the user's.
+    private static func removeOrphanedCompressStaging(_ request: Data) {
+        guard let obj = try? JSONSerialization.jsonObject(with: request) as? [String: Any],
+              let output = obj["output"] as? String else {
+            NSLog("ArcEngine: compress request without output; nothing to clean up")
+            return
+        }
+        let staging = URL(fileURLWithPath: output).deletingLastPathComponent()
+        guard staging.lastPathComponent.hasSuffix(".compressing") else {
+            NSLog("ArcEngine: %@ is not a compress staging folder; left in place", staging.path)
+            return
+        }
+        do {
+            try FileManager.default.removeItem(at: staging)
+        } catch {
+            NSLog("ArcEngine: could not remove orphaned staging folder %@: %@", staging.path, error.localizedDescription)
+        }
     }
 
     private static func unknownHandle(_ id: Int64) -> Data {
