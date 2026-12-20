@@ -109,7 +109,13 @@ targets:
           mkdir -p "$FRAMEWORKS" "$RES"
           cp "$PROJECT_DIR/../vendor/7zip/lib/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
           cp "$PROJECT_DIR/../vendor/7zip/lib/License.txt" "$RES/7-Zip-License.txt"
-          codesign --force --sign - "$FRAMEWORKS/lib7zarc.dylib"
+          # Signed as the target is: ad hoc for local builds, the release
+          # identity with a secure timestamp for distribution (scripts/release.sh).
+          if [ "${EXPANDED_CODE_SIGN_IDENTITY:?}" = "-" ]; then
+            codesign --force --sign - "$FRAMEWORKS/lib7zarc.dylib"
+          else
+            codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime --timestamp "$FRAMEWORKS/lib7zarc.dylib"
+          fi
 
   # Finder's right-click menu. Sandboxed, as Finder requires of its
   # extensions; it only forwards commands to the app (AppShared/Request).
@@ -208,7 +214,13 @@ targets:
           FRAMEWORKS="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
           mkdir -p "$FRAMEWORKS"
           cp "$PROJECT_DIR/../vendor/7zip/lib/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
-          codesign --force --sign - "$FRAMEWORKS/lib7zarc.dylib"
+          # Signed as the target is: ad hoc for local builds, the release
+          # identity with a secure timestamp for distribution (scripts/release.sh).
+          if [ "${EXPANDED_CODE_SIGN_IDENTITY:?}" = "-" ]; then
+            codesign --force --sign - "$FRAMEWORKS/lib7zarc.dylib"
+          else
+            codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime --timestamp "$FRAMEWORKS/lib7zarc.dylib"
+          fi
 
   # Parses untrusted archives in its own process: a decoder crash ends this
   # service, not the app. Loads lib7zarc.dylib from the app's Frameworks.

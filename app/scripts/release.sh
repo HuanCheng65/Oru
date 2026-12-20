@@ -1,0 +1,78 @@
+#!/bin/zsh
+# Builds Oru for installing outside the App Store: signed with a Developer
+# ID Application certificate, hardened runtime and secure timestamps on
+# every executable, packed in a disk image, notarized by Apple and stapled,
+# so Gatekeeper opens it on any Mac.
+#
+# Once per Mac:
+#   1. A Developer ID Application certificate in the login keychain
+#      (Xcode › Settings › Accounts › Manage Certificates › + ›
+#      Developer ID Application; only the account holder can create one).
+#   2. Notarization credentials in the keychain under the profile "oru-notary":
+#        xcrun notarytool store-credentials oru-notary --apple-id <Apple ID> --team-id <team ID>
+#      It asks for an app-specific password (account.apple.com ›
+#      Sign-In and Security › App-Specific Passwords).
+#
+# Usage: scripts/release.sh   → build/release/Oru-<version>.dmg
+set -euo pipefail
+setopt extended_glob
+cd "${0:A:h}/.."
+PROFILE=oru-notary
+OUT=build/release
+
+ids=(${(f)"$(security find-identity -v -p codesigning)"})
+dev=(${(M)ids:#*\"Developer ID Application: *})
+(( ${#dev} == 1 )) || { print -u2 "need exactly one Developer ID Application certificate in the keychain; found ${#dev}"; exit 1 }
+IDENTITY=${${dev[1]#*\"}%\"*}
+# The team is the certificate's organizational unit.
+TEAM=$(security find-certificate -c "$IDENTITY" -p | openssl x509 -noout -subject -nameopt multiline | awk -F' = ' '/organizationalUnitName/ {print $2}')
+[[ $TEAM == [A-Z0-9](#c10) ]] || { print -u2 "cannot read the team ID from the certificate: '$TEAM'"; exit 1 }
+print "Signing as: $IDENTITY"
+
+rm -rf "${OUT:?}"
+mkdir -p "$OUT"
+xcodegen -q
+# Debug-only entitlements (get-task-allow) are not injected; notarization refuses them.
+if ! xcodebuild -project Oru.xcodeproj -scheme Oru -configuration Release -derivedDataPath "$OUT/DD" \
+    CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" DEVELOPMENT_TEAM="$TEAM" \
+    ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS=--timestamp CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+    build >"$OUT/build.log" 2>&1; then
+  grep -E "error:" "$OUT/build.log" >&2 || tail -30 "$OUT/build.log" >&2
+  exit 1
+fi
+APP="$OUT/DD/Build/Products/Release/Oru.app"
+VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
+
+# What notarization checks, checked here first with a clearer message.
+codesign --verify --deep --strict "$APP"
+for code in "$APP" "$APP"/Contents/PlugIns/*.appex "$APP"/Contents/XPCServices/*.xpc ${(f)"$(find "$APP" -name '*.dylib')"}; do
+  info=$(codesign -dv --verbose=2 "$code" 2>&1)
+  [[ $info == *"TeamIdentifier=$TEAM"* ]] || { print -u2 "$code: not signed by team $TEAM"; exit 1 }
+  [[ $info == *"Timestamp="* ]] || { print -u2 "$code: no secure timestamp"; exit 1 }
+  if [[ $code != *.dylib ]]; then
+    [[ $info == *"(runtime)"* ]] || { print -u2 "$code: hardened runtime is off"; exit 1 }
+  fi
+  if codesign -d --entitlements - --xml "$code" 2>/dev/null | grep -q get-task-allow; then
+    print -u2 "$code: carries get-task-allow"; exit 1
+  fi
+done
+
+DMG="$OUT/Oru-$VERSION.dmg"
+mkdir -p "$OUT/dmg"
+ditto "$APP" "$OUT/dmg/Oru.app"
+ln -s /Applications "$OUT/dmg/Applications"
+hdiutil create -quiet -volname Oru -srcfolder "$OUT/dmg" -fs HFS+ -format UDZO -ov "$DMG"
+codesign --sign "$IDENTITY" --timestamp "$DMG"
+
+print "Notarizing (usually a few minutes)…"
+xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait --output-format json >"$OUT/notary.json"
+outcome=$(plutil -extract status raw "$OUT/notary.json")
+if [[ $outcome != Accepted ]]; then
+  id=$(plutil -extract id raw "$OUT/notary.json")
+  xcrun notarytool log "$id" --keychain-profile "$PROFILE" "$OUT/notary-log.json"
+  print -u2 "notarization: $outcome; Apple's report is in $OUT/notary-log.json"
+  exit 1
+fi
+xcrun stapler staple -q "$DMG"
+spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+print "Ready: $DMG"
