@@ -3,3 +3,5 @@ Sources/App/Info.plist
 Service/Info.plist
 FinderExtension/Info.plist
 FinderExtension/FinderExtension.entitlements
+QuickLookExtension/Info.plist
+QuickLookExtension/QuickLookExtension.entitlements

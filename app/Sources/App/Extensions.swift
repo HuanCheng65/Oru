@@ -1,13 +1,14 @@
 import Foundation
 
 /// macOS adds a new Finder or Quick Look extension switched off. Like other
-/// archive tools, the app switches its own on once, at the first launch
-/// that finds them; one the user turns off later stays off.
+/// archive tools, the app switches each of its own on once, at the first
+/// launch that finds it; one the user turns off later stays off. Recorded
+/// per extension, so one added in a later version is switched on too.
 enum Extensions {
     private static let doneKey = "extensionsEnabled"
 
     static func enableOnce() {
-        guard !UserDefaults.standard.bool(forKey: doneKey) else { return }
+        let done = Set(UserDefaults.standard.stringArray(forKey: doneKey) ?? [])
         let plugIns = Bundle.main.builtInPlugInsURL!
         let appexes: [URL]
         do {
@@ -17,20 +18,24 @@ enum Extensions {
             NSLog("ProjectZip: cannot list %@: %@", plugIns.path, error.localizedDescription)
             return
         }
-        DispatchQueue.global(qos: .utility).async {
-            var allDone = true
-            for appex in appexes {
-                guard let id = Bundle(url: appex)?.bundleIdentifier else {
-                    NSLog("ProjectZip: %@ has no bundle identifier", appex.path)
-                    allDone = false
-                    continue
-                }
-                // Register first: on the first launch the system may not
-                // have found the extension yet.
-                allDone = pluginkit(["-a", appex.path]) && pluginkit(["-e", "use", "-i", id]) && allDone
+        let pending: [(URL, String)] = appexes.compactMap { appex in
+            guard let id = Bundle(url: appex)?.bundleIdentifier else {
+                NSLog("ProjectZip: %@ has no bundle identifier", appex.path)
+                return nil
             }
-            if allDone {
-                DispatchQueue.main.async { UserDefaults.standard.set(true, forKey: doneKey) }
+            return done.contains(id) ? nil : (appex, id)
+        }
+        guard !pending.isEmpty else { return }
+        DispatchQueue.global(qos: .utility).async {
+            // Register first: on the first launch the system may not have
+            // found the extension yet.
+            let enabled = pending.filter { appex, id in
+                pluginkit(["-a", appex.path]) && pluginkit(["-e", "use", "-i", id])
+            }.map(\.1)
+            guard !enabled.isEmpty else { return }
+            DispatchQueue.main.async {
+                let now = Set(UserDefaults.standard.stringArray(forKey: doneKey) ?? []).union(enabled)
+                UserDefaults.standard.set(now.sorted(), forKey: doneKey)
             }
         }
     }

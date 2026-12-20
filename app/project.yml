@@ -22,6 +22,8 @@ targets:
         embed: true
       - target: FinderExtension
         embed: true
+      - target: QuickLookExtension
+        embed: true
     info:
       path: Sources/App/Info.plist
       properties:
@@ -128,6 +130,69 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         DEAD_CODE_STRIPPING: YES
+
+  # Space-bar preview. Runs the engine in its own (sandboxed) process. The
+  # sandbox does not let it read the app's Frameworks wherever the app is
+  # installed, so it carries its own copy of lib7zarc.dylib.
+  QuickLookExtension:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: QuickLookExtension
+      - path: AppShared
+    dependencies:
+      # Builds arccore and the 7-Zip library first.
+      - target: ArcEngine
+        embed: false
+        link: false
+    info:
+      path: QuickLookExtension/Info.plist
+      properties:
+        CFBundleDisplayName: ProjectZip
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "26.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.quicklook.preview
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PreviewViewController
+          NSExtensionAttributes:
+            QLIsDataBasedPreview: false
+            QLSupportsSearchableItems: false
+            QLSupportedContentTypes:
+              - public.zip-archive
+              - org.7-zip.7-zip-archive
+              - com.rarlab.rar-archive
+              - public.tar-archive
+              - org.gnu.gnu-zip-archive
+              - org.gnu.gnu-zip-tar-archive
+              - public.bzip2-archive
+              - org.tukaani.xz-archive
+    entitlements:
+      path: QuickLookExtension/QuickLookExtension.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.projectzip.app.quicklook
+        PRODUCT_NAME: QuickLookExtension
+        SWIFT_OBJC_BRIDGING_HEADER: QuickLookExtension/Bridging.h
+        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/release
+        OTHER_LDFLAGS: -larccore
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        DEAD_CODE_STRIPPING: YES
+    postBuildScripts:
+      - name: Embed 7-Zip library
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          FRAMEWORKS="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
+          mkdir -p "$FRAMEWORKS"
+          cp "$PROJECT_DIR/../vendor/7zip/lib/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
+          codesign --force --sign - "$FRAMEWORKS/lib7zarc.dylib"
 
   # Parses untrusted archives in its own process: a decoder crash ends this
   # service, not the app. Loads lib7zarc.dylib from the app's Frameworks.
