@@ -67,15 +67,15 @@ targets:
         script: |
           set -euo pipefail
           "$HOME/.cargo/bin/cargo" build --release --manifest-path "$PROJECT_DIR/../core/Cargo.toml"
-          "$PROJECT_DIR/../vendor/7zip/fetch.sh"
+          "$PROJECT_DIR/../vendor/7zip/build-lib.sh"
     postBuildScripts:
-      - name: Embed 7zz
+      - name: Embed 7-Zip library
         basedOnDependencyAnalysis: false
         script: |
           set -euo pipefail
-          HELPERS="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
+          FRAMEWORKS="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
           RES="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-          mkdir -p "$HELPERS" "$RES"
-          cp "$PROJECT_DIR/../vendor/7zip/bin/7zz" "$HELPERS/7zz"
-          cp "$PROJECT_DIR/../vendor/7zip/License.txt" "$RES/7-Zip-License.txt"
-          codesign --force --sign - "$HELPERS/7zz"
+          mkdir -p "$FRAMEWORKS" "$RES"
+          cp "$PROJECT_DIR/../vendor/7zip/lib/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
+          cp "$PROJECT_DIR/../vendor/7zip/lib/License.txt" "$RES/7-Zip-License.txt"
+          codesign --force --sign - "$FRAMEWORKS/lib7zarc.dylib"

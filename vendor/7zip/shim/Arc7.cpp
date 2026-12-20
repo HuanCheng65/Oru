@@ -1,0 +1,630 @@
+// arc7: flat C interface to 7-Zip's archive handlers. See arc7.h.
+// Licensed under the GNU LGPL v2.1 or later, like the 7-Zip code it is
+// linked with.
+
+#include <string.h>
+
+#include <mutex>
+#include <new>
+#include <string>
+#include <vector>
+#include <algorithm>
+
+#include "../../../Common/MyWindows.h"
+#include "../../../Common/MyCom.h"
+#include "../../../Common/MyString.h"
+#include "../../../Common/StringConvert.h"
+#include "../../../Common/UTFConvert.h"
+#include "../../../Windows/PropVariant.h"
+#include "../../Common/FileStreams.h"
+#include "../../Archive/IArchive.h"
+#include "../../IPassword.h"
+#include "../../PropID.h"
+
+#include "arc7.h"
+
+STDAPI GetNumberOfFormats(UINT32 *numFormats);
+STDAPI GetHandlerProperty2(UInt32 formatIndex, PROPID propID, PROPVARIANT *value);
+STDAPI CreateObject(const GUID *clsid, const GUID *iid, void **outObject);
+
+using NWindows::NCOM::CPropVariant;
+
+// Names cross this interface as UTF-8, and macOS file names are UTF-8.
+// When the library loads, 7-Zip picks how to convert multibyte names from
+// the C locale; a process that never called setlocale() is in "C", which
+// would turn every non-ASCII name into Latin-1 mojibake.
+static void ForceUtf8()
+{
+  static std::once_flag once;
+  std::call_once(once, [] { g_ForceToUTF8 = true; });
+}
+
+static std::string ToUtf8(const UString &u)
+{
+  AString a;
+  ConvertUnicodeToUTF8(u, a);
+  return std::string(a.Ptr(), a.Len());
+}
+
+static UString FromUtf8(const char *s)
+{
+  UString u;
+  ConvertUTF8ToUnicode(AString(s), u);
+  return u;
+}
+
+static void CopyOut(char *dst, size_t cap, const std::string &s)
+{
+  const size_t n = std::min(s.size(), cap - 1);
+  memcpy(dst, s.data(), n);
+  dst[n] = 0;
+}
+
+static std::string Lower(const std::string &s)
+{
+  std::string r(s);
+  for (char &c : r)
+    if (c >= 'A' && c <= 'Z')
+      c = (char)(c - 'A' + 'a');
+  return r;
+}
+
+// ---------------------------------------------------------------------------
+// Format table
+
+struct CFormat
+{
+  std::string Name;
+  GUID ClassId;
+  std::vector<std::string> Exts;
+  std::vector<std::string> Sigs;
+  UInt32 SigOffset;
+};
+
+static std::string BstrBytes(const CPropVariant &p)
+{
+  if (p.vt != VT_BSTR || !p.bstrVal)
+    return std::string();
+  return std::string((const char *)p.bstrVal, ::SysStringByteLen(p.bstrVal));
+}
+
+static HRESULT LoadFormats(std::vector<CFormat> &out)
+{
+  UInt32 n = 0;
+  RINOK(GetNumberOfFormats(&n))
+  for (UInt32 i = 0; i < n; i++)
+  {
+    CFormat f;
+    CPropVariant name, cls, ext, sig, msig, off;
+    GetHandlerProperty2(i, NArchive::NHandlerPropID::kName, &name);
+    GetHandlerProperty2(i, NArchive::NHandlerPropID::kClassID, &cls);
+    GetHandlerProperty2(i, NArchive::NHandlerPropID::kExtension, &ext);
+    GetHandlerProperty2(i, NArchive::NHandlerPropID::kSignature, &sig);
+    GetHandlerProperty2(i, NArchive::NHandlerPropID::kMultiSignature, &msig);
+    GetHandlerProperty2(i, NArchive::NHandlerPropID::kSignatureOffset, &off);
+    const std::string clsBytes = BstrBytes(cls);
+    if (name.vt != VT_BSTR || clsBytes.size() != sizeof(GUID))
+      continue;
+    f.Name = ToUtf8(UString(name.bstrVal));
+    memcpy(&f.ClassId, clsBytes.data(), sizeof(GUID));
+    if (ext.vt == VT_BSTR)
+    {
+      const std::string all = Lower(ToUtf8(UString(ext.bstrVal)));
+      size_t start = 0;
+      while (start <= all.size())
+      {
+        const size_t sp = all.find(' ', start);
+        const std::string e = all.substr(start, sp == std::string::npos ? std::string::npos : sp - start);
+        if (!e.empty())
+          f.Exts.push_back(e);
+        if (sp == std::string::npos)
+          break;
+        start = sp + 1;
+      }
+    }
+    const std::string s = BstrBytes(sig);
+    if (!s.empty())
+      f.Sigs.push_back(s);
+    // A multi-signature is a run of length-prefixed byte strings.
+    const std::string m = BstrBytes(msig);
+    for (size_t p = 0; p < m.size();)
+    {
+      const size_t len = (unsigned char)m[p++];
+      if (len > m.size() - p)
+        break;
+      f.Sigs.push_back(m.substr(p, len));
+      p += len;
+    }
+    f.SigOffset = off.vt == VT_UI4 ? off.ulVal : 0;
+    out.push_back(f);
+  }
+  return S_OK;
+}
+
+// ---------------------------------------------------------------------------
+// Open
+
+class COpenCallback Z7_final:
+  public IArchiveOpenCallback,
+  public IArchiveOpenVolumeCallback,
+  public ICryptoGetTextPassword,
+  public CMyUnknownImp
+{
+  Z7_IFACES_IMP_UNK_3(IArchiveOpenCallback, IArchiveOpenVolumeCallback, ICryptoGetTextPassword)
+public:
+  AString Dir;          // folder of the first volume, with a trailing '/'
+  UString FirstName;    // file name of the first volume
+  bool HasPassword;
+  UString Password;
+  bool PasswordAsked;
+  std::string Missing;  // first volume that was looked for and not found
+
+  COpenCallback(): HasPassword(false), PasswordAsked(false) {}
+};
+
+Z7_COM7F_IMF(COpenCallback::SetTotal(const UInt64 *, const UInt64 *)) { return S_OK; }
+Z7_COM7F_IMF(COpenCallback::SetCompleted(const UInt64 *, const UInt64 *)) { return S_OK; }
+
+Z7_COM7F_IMF(COpenCallback::GetProperty(PROPID propID, PROPVARIANT *value))
+{
+  CPropVariant prop;
+  if (propID == kpidName)
+    prop = FirstName;
+  prop.Detach(value);
+  return S_OK;
+}
+
+Z7_COM7F_IMF(COpenCallback::GetStream(const wchar_t *name, IInStream **inStream))
+{
+  *inStream = NULL;
+  const std::string n = ToUtf8(UString(name));
+  AString path = Dir;
+  path += n.c_str();
+  CInFileStream *spec = new CInFileStream;
+  CMyComPtr<IInStream> s(spec);
+  if (!spec->Open(path))
+  {
+    if (Missing.empty())
+      Missing = n;
+    return S_FALSE;
+  }
+  *inStream = s.Detach();
+  return S_OK;
+}
+
+Z7_COM7F_IMF(COpenCallback::CryptoGetTextPassword(BSTR *password))
+{
+  PasswordAsked = true;
+  if (!HasPassword)
+    return E_ABORT;
+  return StringToBstr(Password, password);
+}
+
+struct arc7_archive
+{
+  CMyComPtr<IInStream> File;
+  CMyComPtr<IInArchive> Outer;  // the Split handler, when the file is a .001
+  CMyComPtr<IInArchive> Arc;
+  std::vector<std::string> Paths, Links, Hards;
+  std::vector<arc7_item> Items;
+};
+
+static UInt32 ReadErrorFlags(IInArchive *a)
+{
+  CPropVariant p;
+  if (a->GetArchiveProperty(kpidErrorFlags, &p) == S_OK && p.vt == VT_UI4)
+    return p.ulVal;
+  return 0;
+}
+
+static HRESULT ReadHead(IInStream *s, size_t want, std::string &head)
+{
+  head.assign(want, '\0');
+  size_t got = 0;
+  RINOK(s->Seek(0, STREAM_SEEK_SET, NULL))
+  while (got < want)
+  {
+    UInt32 n = 0;
+    RINOK(s->Read(&head[got], (UInt32)(want - got), &n))
+    if (n == 0)
+      break;
+    got += n;
+  }
+  head.resize(got);
+  return S_OK;
+}
+
+static bool SignatureMatches(const CFormat &f, const std::string &head)
+{
+  for (const std::string &sig : f.Sigs)
+    if (head.size() >= f.SigOffset + sig.size() && head.compare(f.SigOffset, sig.size(), sig) == 0)
+      return true;
+  return false;
+}
+
+// Opens `stream` with the first handler that claims it: handlers whose
+// signature matches come first, then handlers registered for `ext`. A
+// handler that rejects the data as "not my format" passes it on; any
+// other failure (bad password, damage) is that format's answer and ends
+// the search.
+static HRESULT Detect(const std::vector<CFormat> &formats, IInStream *stream, const std::string &ext,
+                      COpenCallback *cb, CMyComPtr<IInArchive> &out, arc7_status *st, char *formatOut)
+{
+  std::string head;
+  RINOK(ReadHead(stream, 1 << 16, head))
+  std::vector<size_t> order;
+  for (size_t i = 0; i < formats.size(); i++)
+    if (SignatureMatches(formats[i], head))
+      order.push_back(i);
+  for (size_t i = 0; i < formats.size(); i++)
+    if (std::find(order.begin(), order.end(), i) == order.end()
+        && std::find(formats[i].Exts.begin(), formats[i].Exts.end(), ext) != formats[i].Exts.end())
+      order.push_back(i);
+
+  for (size_t i : order)
+  {
+    const CFormat &f = formats[i];
+    CMyComPtr<IInArchive> a;
+    const HRESULT cr = CreateObject(&f.ClassId, &IID_IInArchive, (void **)&a);
+    if (cr != S_OK)
+      return cr;
+    RINOK(stream->Seek(0, STREAM_SEEK_SET, NULL))
+    cb->PasswordAsked = false;
+    const UInt64 maxCheckStart = 0;
+    const HRESULT r = a->Open(stream, &maxCheckStart, cb);
+    CopyOut(formatOut, sizeof(st->format), f.Name);
+    st->error_flags = ReadErrorFlags(a);
+    st->password_asked = cb->PasswordAsked ? 1 : 0;
+    if (r == S_OK)
+    {
+      out = a;
+      return S_OK;
+    }
+    const bool notMine = r == S_FALSE && !cb->PasswordAsked
+        && (st->error_flags & ~kpv_ErrorFlags_IsNotArc) == 0;
+    if (!notMine)
+      return r;
+  }
+  formatOut[0] = 0;
+  st->error_flags = kpv_ErrorFlags_IsNotArc;
+  return S_FALSE;
+}
+
+static std::string ExtOf(const std::string &name)
+{
+  const size_t dot = name.rfind('.');
+  return dot == std::string::npos ? std::string() : Lower(name.substr(dot + 1));
+}
+
+static HRESULT ReadItems(arc7_archive *a)
+{
+  UInt32 n = 0;
+  RINOK(a->Arc->GetNumberOfItems(&n))
+  a->Paths.resize(n);
+  a->Links.resize(n);
+  a->Hards.resize(n);
+  a->Items.resize(n);
+  for (UInt32 i = 0; i < n; i++)
+  {
+    arc7_item &it = a->Items[i];
+    memset(&it, 0, sizeof(it));
+    CPropVariant path, isDir, size, pack, mtime, attrib, posix, enc, sym, hard;
+    a->Arc->GetProperty(i, kpidPath, &path);
+    a->Arc->GetProperty(i, kpidIsDir, &isDir);
+    a->Arc->GetProperty(i, kpidSize, &size);
+    a->Arc->GetProperty(i, kpidPackSize, &pack);
+    a->Arc->GetProperty(i, kpidMTime, &mtime);
+    a->Arc->GetProperty(i, kpidAttrib, &attrib);
+    a->Arc->GetProperty(i, kpidPosixAttrib, &posix);
+    a->Arc->GetProperty(i, kpidEncrypted, &enc);
+    a->Arc->GetProperty(i, kpidSymLink, &sym);
+    a->Arc->GetProperty(i, kpidHardLink, &hard);
+    if (path.vt == VT_BSTR)
+      a->Paths[i] = ToUtf8(UString(path.bstrVal));
+    it.path = a->Paths[i].c_str();
+    if (sym.vt == VT_BSTR)
+    {
+      a->Links[i] = ToUtf8(UString(sym.bstrVal));
+      it.symlink = a->Links[i].c_str();
+    }
+    if (hard.vt == VT_BSTR)
+    {
+      a->Hards[i] = ToUtf8(UString(hard.bstrVal));
+      it.hardlink = a->Hards[i].c_str();
+    }
+    it.is_dir = isDir.vt == VT_BOOL && isDir.boolVal != VARIANT_FALSE;
+    it.encrypted = enc.vt == VT_BOOL && enc.boolVal != VARIANT_FALSE;
+    if (size.vt == VT_UI8) { it.size = size.uhVal.QuadPart; it.size_defined = 1; }
+    else if (size.vt == VT_UI4) { it.size = size.ulVal; it.size_defined = 1; }
+    if (pack.vt == VT_UI8) { it.pack_size = pack.uhVal.QuadPart; it.pack_size_defined = 1; }
+    else if (pack.vt == VT_UI4) { it.pack_size = pack.ulVal; it.pack_size_defined = 1; }
+    if (mtime.vt == VT_FILETIME)
+    {
+      const UInt64 ft = ((UInt64)mtime.filetime.dwHighDateTime << 32) | mtime.filetime.dwLowDateTime;
+      if (ft != 0)
+      {
+        // FILETIME counts 100 ns ticks from 1601-01-01 UTC.
+        it.mtime = (Int64)(ft / 10000000) - (Int64)11644473600;
+        it.mtime_defined = 1;
+      }
+    }
+    if (posix.vt == VT_UI4)
+    {
+      it.posix_mode = posix.ulVal;
+      it.posix_mode_defined = 1;
+    }
+    else if (attrib.vt == VT_UI4 && (attrib.ulVal & 0x8000) != 0)
+    {
+      // FILE_ATTRIBUTE_UNIX_EXTENSION: st_mode lives in the high 16 bits.
+      it.posix_mode = attrib.ulVal >> 16;
+      it.posix_mode_defined = 1;
+    }
+  }
+  return S_OK;
+}
+
+static int32_t OpenImpl(const char *path, const char *password, arc7_archive **out, arc7_status *st)
+{
+  std::vector<CFormat> formats;
+  const HRESULT fr = LoadFormats(formats);
+  if (fr != S_OK)
+  {
+    st->hresult = (int32_t)fr;
+    CopyOut(st->message, sizeof(st->message), "cannot read 7-Zip's format table");
+    return 1;
+  }
+  const std::string full(path);
+  const size_t slash = full.rfind('/');
+  const std::string dir = slash == std::string::npos ? std::string() : full.substr(0, slash + 1);
+  const std::string name = slash == std::string::npos ? full : full.substr(slash + 1);
+
+  CInFileStream *fileSpec = new CInFileStream;
+  CMyComPtr<IInStream> file(fileSpec);
+  if (!fileSpec->Open(AString(path)))
+  {
+    st->hresult = (int32_t)E_FAIL;
+    CopyOut(st->message, sizeof(st->message), "cannot open file: " + full);
+    return 1;
+  }
+
+  COpenCallback *cbSpec = new COpenCallback;
+  CMyComPtr<IArchiveOpenCallback> cb(cbSpec);
+  cbSpec->Dir = AString(dir.c_str());
+  cbSpec->FirstName = FromUtf8(name.c_str());
+  if (password)
+  {
+    cbSpec->HasPassword = true;
+    cbSpec->Password = FromUtf8(password);
+  }
+
+  arc7_archive *a = new arc7_archive;
+  a->File = file;
+  HRESULT r;
+  if (ExtOf(name) == "001")
+  {
+    // A byte split: join the parts with the Split handler, then detect the
+    // archive inside by the extension before ".001".
+    std::vector<CFormat> split;
+    for (const CFormat &f : formats)
+      if (f.Name == "Split")
+        split.push_back(f);
+    r = Detect(split, file, "001", cbSpec, a->Outer, st, st->format);
+    if (r == S_OK)
+    {
+      CMyComPtr<IInArchiveGetStream> getStream;
+      a->Outer.QueryInterface(IID_IInArchiveGetStream, (void **)&getStream);
+      CMyComPtr<ISequentialInStream> seq;
+      if (getStream)
+        r = getStream->GetStream(0, &seq);
+      else
+        r = E_NOINTERFACE;
+      CMyComPtr<IInStream> joined;
+      if (r == S_OK && seq)
+        seq.QueryInterface(IID_IInStream, (void **)&joined);
+      if (r == S_OK && !joined)
+        r = E_NOINTERFACE;
+      if (r == S_OK)
+        r = Detect(formats, joined, ExtOf(name.substr(0, name.size() - 4)), cbSpec, a->Arc, st, st->inner_format);
+    }
+  }
+  else
+    r = Detect(formats, file, ExtOf(name), cbSpec, a->Arc, st, st->format);
+
+  st->hresult = (int32_t)r;
+  CopyOut(st->missing_volume, sizeof(st->missing_volume), cbSpec->Missing);
+  if (r != S_OK)
+  {
+    delete a;
+    return 1;
+  }
+  const HRESULT ir = ReadItems(a);
+  if (ir != S_OK)
+  {
+    st->hresult = (int32_t)ir;
+    CopyOut(st->message, sizeof(st->message), "cannot read the archive's item list");
+    delete a;
+    return 1;
+  }
+  *out = a;
+  return 0;
+}
+
+int32_t arc7_open(const char *path, const char *password, arc7_archive **out, arc7_status *st)
+{
+  *out = NULL;
+  memset(st, 0, sizeof(*st));
+  try
+  {
+    ForceUtf8();
+    return OpenImpl(path, password, out, st);
+  }
+  catch (const std::bad_alloc &)
+  {
+    CopyOut(st->message, sizeof(st->message), "out of memory");
+  }
+  catch (...)
+  {
+    CopyOut(st->message, sizeof(st->message), "exception inside 7-Zip while opening");
+  }
+  st->hresult = (int32_t)E_FAIL;
+  return 1;
+}
+
+uint32_t arc7_count(const arc7_archive *a)
+{
+  return (uint32_t)a->Items.size();
+}
+
+int32_t arc7_item_info(const arc7_archive *a, uint32_t index, arc7_item *out)
+{
+  if (index >= a->Items.size())
+    return 1;
+  *out = a->Items[index];
+  return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Extract
+
+class COutStream Z7_final:
+  public ISequentialOutStream,
+  public CMyUnknownImp
+{
+  Z7_IFACES_IMP_UNK_1(ISequentialOutStream)
+public:
+  const arc7_extract_callbacks *Cb;
+};
+
+Z7_COM7F_IMF(COutStream::Write(const void *data, UInt32 size, UInt32 *processedSize))
+{
+  if (processedSize)
+    *processedSize = 0;
+  if (size == 0)
+    return S_OK;
+  if (Cb->write(Cb->ctx, (const uint8_t *)data, size) != 0)
+    return E_ABORT;
+  if (processedSize)
+    *processedSize = size;
+  return S_OK;
+}
+
+class CExtractCallback Z7_final:
+  public IArchiveExtractCallback,
+  public ICryptoGetTextPassword,
+  public CMyUnknownImp
+{
+  Z7_IFACES_IMP_UNK_2(IArchiveExtractCallback, ICryptoGetTextPassword)
+  Z7_IFACE_COM7_IMP(IProgress)
+public:
+  const arc7_extract_callbacks *Cb;
+  UInt64 Total;
+  bool HasPassword;
+  UString Password;
+  bool PasswordAsked;
+  UInt32 Index;
+  Int32 AskMode;
+
+  CExtractCallback(): Cb(NULL), Total(0), HasPassword(false), PasswordAsked(false), Index(0), AskMode(0) {}
+};
+
+Z7_COM7F_IMF(CExtractCallback::SetTotal(UInt64 size))
+{
+  Total = size;
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CExtractCallback::SetCompleted(const UInt64 *completeValue))
+{
+  return Cb->progress(Cb->ctx, completeValue ? *completeValue : 0, Total) != 0 ? E_ABORT : S_OK;
+}
+
+Z7_COM7F_IMF(CExtractCallback::GetStream(UInt32 index, ISequentialOutStream **outStream, Int32 askExtractMode))
+{
+  *outStream = NULL;
+  Index = index;
+  AskMode = askExtractMode;
+  if (askExtractMode != NArchive::NExtract::NAskMode::kExtract)
+    return S_OK;
+  const int32_t rc = Cb->begin(Cb->ctx, index);
+  if (rc == ARC7_NO_DATA)
+    return S_OK;
+  if (rc != 0)
+    return E_ABORT;
+  COutStream *spec = new COutStream;
+  spec->Cb = Cb;
+  CMyComPtr<ISequentialOutStream> s(spec);
+  *outStream = s.Detach();
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CExtractCallback::PrepareOperation(Int32 /* askExtractMode */))
+{
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CExtractCallback::SetOperationResult(Int32 opRes))
+{
+  return Cb->end(Cb->ctx, Index, opRes, AskMode) != 0 ? E_ABORT : S_OK;
+}
+
+Z7_COM7F_IMF(CExtractCallback::CryptoGetTextPassword(BSTR *password))
+{
+  PasswordAsked = true;
+  if (!HasPassword)
+    return E_ABORT;
+  return StringToBstr(Password, password);
+}
+
+static int32_t ExtractImpl(arc7_archive *a, const uint32_t *indices, uint32_t count, const char *password,
+                           const arc7_extract_callbacks *cb, arc7_status *st)
+{
+  // IInArchive::Extract requires sorted indices.
+  std::vector<UInt32> sorted;
+  if (indices && count != 0)
+  {
+    sorted.assign(indices, indices + count);
+    std::sort(sorted.begin(), sorted.end());
+    sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
+  }
+  CExtractCallback *spec = new CExtractCallback;
+  CMyComPtr<IArchiveExtractCallback> ecb(spec);
+  spec->Cb = cb;
+  if (password)
+  {
+    spec->HasPassword = true;
+    spec->Password = FromUtf8(password);
+  }
+  const HRESULT r = sorted.empty()
+      ? a->Arc->Extract(NULL, (UInt32)(Int32)-1, 0, ecb)
+      : a->Arc->Extract(sorted.data(), (UInt32)sorted.size(), 0, ecb);
+  st->hresult = (int32_t)r;
+  st->password_asked = spec->PasswordAsked ? 1 : 0;
+  st->error_flags = ReadErrorFlags(a->Arc);
+  return r == S_OK ? 0 : 1;
+}
+
+int32_t arc7_extract(arc7_archive *a, const uint32_t *indices, uint32_t count, const char *password,
+                     const arc7_extract_callbacks *cb, arc7_status *st)
+{
+  memset(st, 0, sizeof(*st));
+  try
+  {
+    return ExtractImpl(a, indices, count, password, cb, st);
+  }
+  catch (const std::bad_alloc &)
+  {
+    CopyOut(st->message, sizeof(st->message), "out of memory");
+  }
+  catch (...)
+  {
+    CopyOut(st->message, sizeof(st->message), "exception inside 7-Zip while extracting");
+  }
+  st->hresult = (int32_t)E_FAIL;
+  return 1;
+}
+
+void arc7_close(arc7_archive *a)
+{
+  // Releasing the handlers closes them.
+  delete a;
+}

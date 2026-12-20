@@ -158,46 +158,34 @@ impl Sink {
         mtime: Option<i64>,
         progress: &Progress,
     ) -> Result<()> {
-        let p = self.claim(rel, false)?;
-        if let Some(parent) = p.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(&p)?;
+        let mut out = self.create(rel, Some(size), mode, mtime)?;
         let mut buf = vec![0u8; 256 * 1024];
-        let mut written = 0u64;
         loop {
             let n = data.read(&mut buf).map_err(read_error)?;
             if n == 0 {
                 break;
             }
-            written += n as u64;
-            // Declared size bounds the output: guards against decompression bombs
-            // whose headers understate the real size.
-            if written > size {
-                return Err(ArcError::Other(format!(
-                    "{}: more data than the declared {size} bytes", rel.display())));
-            }
-            f.write_all(&buf[..n])?;
+            out.write(&buf[..n])?;
             progress.add(n as u64)?;
         }
-        if written != size {
-            return Err(ArcError::Truncated(format!(
-                "{}: {written} of {size} bytes", rel.display())));
+        out.finish()
+    }
+
+    /// Start a file whose data the backend pushes in with `FileOut::write`.
+    /// `size` is the size the archive declares; `None` when the format does
+    /// not record it (a bare .bz2 or .zst stream), which leaves the output
+    /// unbounded.
+    pub fn create(&self, rel: &Path, size: Option<u64>, mode: Option<u32>, mtime: Option<i64>) -> Result<FileOut<'_>> {
+        let path = self.claim(rel, false)?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
         }
-        if let Some(m) = mode {
-            // Keep permission bits only; never setuid/setgid/sticky from an archive.
-            f.set_permissions(fs::Permissions::from_mode(m & 0o777))?;
-        }
-        drop(f);
-        self.mark(&p)?;
-        if let Some(t) = mtime {
-            filetime::set_file_mtime(&p, filetime::FileTime::from_unix_time(t, 0))?;
-        }
-        Ok(())
+        let f = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&path)?;
+        Ok(FileOut { sink: self, f, path, rel: rel.to_owned(), size, written: 0, mode, mtime })
     }
 
     /// Record a symlink; it is created by `finish` after every regular file.
@@ -233,6 +221,55 @@ impl Sink {
                 fs::create_dir_all(parent)?;
             }
             std::os::unix::fs::symlink(&target, &p)?;
+        }
+        Ok(())
+    }
+}
+
+/// A file being written through `Sink::create`. Dropping it without
+/// `finish` leaves a partial file, which the caller's staging folder
+/// cleanup removes.
+pub struct FileOut<'s> {
+    sink: &'s Sink,
+    f: fs::File,
+    path: PathBuf,
+    rel: PathBuf,
+    size: Option<u64>,
+    written: u64,
+    mode: Option<u32>,
+    mtime: Option<i64>,
+}
+
+impl FileOut<'_> {
+    pub fn write(&mut self, data: &[u8]) -> Result<()> {
+        self.written += data.len() as u64;
+        // Declared size bounds the output: guards against decompression bombs
+        // whose headers understate the real size.
+        if let Some(size) = self.size {
+            if self.written > size {
+                return Err(ArcError::Other(format!(
+                    "{}: more data than the declared {size} bytes", self.rel.display())));
+            }
+        }
+        self.f.write_all(data)?;
+        Ok(())
+    }
+
+    pub fn finish(self) -> Result<()> {
+        if let Some(size) = self.size {
+            if self.written != size {
+                return Err(ArcError::Truncated(format!(
+                    "{}: {} of {size} bytes", self.rel.display(), self.written)));
+            }
+        }
+        if let Some(m) = self.mode {
+            // Keep permission bits only; never setuid/setgid/sticky from an archive.
+            self.f.set_permissions(fs::Permissions::from_mode(m & 0o777))?;
+        }
+        drop(self.f);
+        self.sink.mark(&self.path)?;
+        if let Some(t) = self.mtime {
+            filetime::set_file_mtime(&self.path, filetime::FileTime::from_unix_time(t, 0))?;
         }
         Ok(())
     }

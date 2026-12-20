@@ -12,8 +12,8 @@
 typedef struct ArcHandle ArcHandle;
 typedef bool (*ArcProgressFn)(void *ctx, uint64_t done, uint64_t total);
 
-/* Path of the bundled 7zz. Call once at startup. */
-void arc_set_sevenzip_path(const char *path);
+/* Load the bundled lib7zarc.dylib. Call once at startup. Result: null. */
+char *arc_load_sevenzip(const char *path);
 
 /* password may be NULL. On failure *out_handle is NULL. Result: ArchiveInfo. */
 char *arc_open(const char *path, const char *password, ArcHandle **out_handle);

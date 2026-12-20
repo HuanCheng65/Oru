@@ -9,7 +9,9 @@ pub struct Entry {
     /// Decoded path with `/` separators, NFC, no leading `/`, no trailing `/`.
     pub path: String,
     pub is_dir: bool,
-    pub size: u64,
+    /// Uncompressed size; `None` when the format does not record it (a bare
+    /// .bz2 or .zst stream).
+    pub size: Option<u64>,
     pub packed_size: u64,
     /// Modification time, seconds since the Unix epoch, when the archive records one.
     pub mtime: Option<i64>,
@@ -40,8 +42,8 @@ pub struct ArchiveInfo {
     pub encoding: Option<EncodingInfo>,
     /// Some entries are encrypted; extraction will need a password.
     pub needs_password: bool,
-    /// Sum of uncompressed sizes of all files.
-    pub total_size: u64,
+    /// Sum of uncompressed sizes of all files; `None` when any is unknown.
+    pub total_size: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]

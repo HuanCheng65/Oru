@@ -169,7 +169,7 @@ impl TarBackend {
                 index: i as u32,
                 path: encoding::decode_name(&m.raw, id).trim_start_matches("./").trim_matches('/').to_owned(),
                 is_dir: m.kind == Kind::Dir,
-                size: if m.kind == Kind::File { m.size } else { 0 },
+                size: Some(if m.kind == Kind::File { m.size } else { 0 }),
                 packed_size: 0,
                 mtime: m.mtime,
                 encrypted: false,
@@ -179,7 +179,7 @@ impl TarBackend {
         ArchiveInfo {
             format: self.codec.name().into(),
             needs_password: false,
-            total_size: entries.iter().map(|e| e.size).sum(),
+            total_size: Some(entries.iter().filter_map(|e| e.size).sum()),
             entries,
             encoding: self.encoding.clone(),
         }

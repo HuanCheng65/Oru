@@ -81,3 +81,24 @@ library exposes 60 formats through `GetNumberOfFormats` and
 `GetHandlerProperty2`, each with name, extensions, signature (or
 multi-signature) and signature offset, in a fixed order. Rar (`03`) and
 Rar5 (`CC`) share `.rar` but differ in signature.
+
+## Migration result
+
+`parity-cli.jsonl` is the 7zz backend, `parity-lib.jsonl` the library
+backend, both from `parity.py`; `parity_diff.py` compares them. 42 of 46
+cases match. The four that differ are deliberate:
+
+- `missing/split7z`: a `.001` set without its second part was Truncated
+  and is now MissingVolume, naming the part.
+- `stream/xz`, `stream/bz2`, `stream/zst`: the 7zz listing had no entry
+  for a bare compressed stream (the app showed an empty archive while
+  extraction produced a file). The entry is now listed, named after the
+  archive; `.bz2` and `.zst` do not record the size, so it is `None`.
+
+`parity.py` extracts everything. `selective.py` covers what the app
+extracts piecemeal (解压所选, subfolders, drag-out, Quick Look): single
+entries from solid 7z and RAR blocks, a subfolder with its prefix
+stripped, a split, and a hard link or symlink alone. Two things the full
+run could not show came out of it: solid blocks report the entries they
+decode but were not asked for (ask mode skip), and a hard link alone
+needs its target's data, which is then written under the link's name.

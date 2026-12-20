@@ -90,7 +90,8 @@ final class ArchiveSession: ObservableObject {
 
     var subtitle: String {
         guard let root = levels.first else { return fileSize.map(Format.size) ?? "" }
-        return Format.joined(Format.files(root.tree.fileCount), Format.size(root.info.totalSize))
+        guard let total = root.info.totalSize else { return Format.files(root.tree.fileCount) }
+        return Format.joined(Format.files(root.tree.fileCount), Format.size(total))
     }
 
     var crumbs: [Crumb] {

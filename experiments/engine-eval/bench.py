@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 LA = HERE / "build/la_probe"
 RS = HERE / "probes/rs_probe/target/release/rs_probe"
 BSDTAR = "/opt/homebrew/opt/libarchive/bin/bsdtar"
-# The app's engine (core/examples/arc.rs); needs ARC_7ZZ in the environment.
+# The app's engine (core/examples/arc.rs); needs ARC_7Z_LIB in the environment.
 ARC = HERE.parent.parent / "core/target/release/examples/arc"
 
 corpus, SZ = Path(sys.argv[1]), sys.argv[2]

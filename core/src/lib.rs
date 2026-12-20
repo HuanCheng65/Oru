@@ -64,11 +64,11 @@ unsafe fn opt_str_arg<'a>(p: *const c_char) -> Result<Option<&'a str>> {
     if p.is_null() { Ok(None) } else { unsafe { str_arg(p) }.map(Some) }
 }
 
-/// Path of the bundled `7zz`. Call once before opening archives.
+/// Load the bundled 7-Zip library (`lib7zarc.dylib`). Call once before
+/// opening archives.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn arc_set_sevenzip_path(path: *const c_char) {
-    let p = unsafe { str_arg(path) }.expect("7zz path must be valid UTF-8");
-    sevenzip::set_binary(Path::new(p));
+pub unsafe extern "C" fn arc_load_sevenzip(path: *const c_char) -> *mut c_char {
+    guarded(|| sevenzip::load_library(Path::new(unsafe { str_arg(path) }?)))
 }
 
 /// Open an archive. On success `*out_handle` is set and the result carries

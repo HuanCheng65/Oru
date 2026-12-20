@@ -397,7 +397,8 @@ private func meta(_ node: Node, _ session: ArchiveSession) -> String {
     if node.isDir {
         return Format.items(session.current?.tree.childCount(of: node.path) ?? 0)
     }
-    return Format.size(node.size)
+    // A size the archive does not record is left blank rather than guessed.
+    return node.size.map(Format.size) ?? ""
 }
 
 private struct ListRow: View {

@@ -7,7 +7,8 @@ struct Node: Identifiable, Hashable {
     let path: String
     let name: String
     let isDir: Bool
-    let size: UInt64
+    /// nil for folders and for files whose size the archive does not record.
+    let size: UInt64?
     let mtime: Int64?
     /// The archive entry; nil for implicit folders.
     let entryIndex: UInt32?
@@ -34,7 +35,7 @@ struct Tree {
             let parent = (path as NSString).deletingLastPathComponent
             ensureFolder(parent)
             let name = (path as NSString).lastPathComponent
-            folders[parent, default: [:]][name] = Node(path: path, name: name, isDir: true, size: 0, mtime: nil, entryIndex: nil)
+            folders[parent, default: [:]][name] = Node(path: path, name: name, isDir: true, size: nil, mtime: nil, entryIndex: nil)
             folders[path, default: [:]] = folders[path] ?? [:]
         }
 

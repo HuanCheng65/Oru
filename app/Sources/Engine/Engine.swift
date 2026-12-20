@@ -7,7 +7,8 @@ struct ArcEntry: Decodable, Hashable {
     let index: UInt32
     let path: String
     let isDir: Bool
-    let size: UInt64
+    /// nil when the format does not record it (a bare .bz2 or .zst stream).
+    let size: UInt64?
     let packedSize: UInt64
     let mtime: Int64?
     let encrypted: Bool
@@ -30,7 +31,8 @@ struct ArchiveInfo: Decodable {
     let entries: [ArcEntry]
     let encoding: EncodingInfo?
     let needsPassword: Bool
-    let totalSize: UInt64
+    /// nil when any entry's size is unknown.
+    let totalSize: UInt64?
 }
 
 struct CompressResult: Decodable {
@@ -168,12 +170,15 @@ private let encoder: JSONEncoder = {
 
 enum Engine {
     static func configure() {
-        // Embedded by the "Embed 7zz" build phase.
-        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/7zz")
-        guard FileManager.default.isExecutableFile(atPath: url.path) else {
-            fatalError("7zz is missing from the app bundle at \(url.path)")
+        // Embedded by the "Embed 7-Zip library" build phase.
+        guard let url = Bundle.main.privateFrameworksURL?.appendingPathComponent("lib7zarc.dylib") else {
+            fatalError("the app bundle has no Frameworks folder")
         }
-        arc_set_sevenzip_path(url.path)
+        do {
+            _ = try take(arc_load_sevenzip(url.path), as: Nothing.self)
+        } catch {
+            fatalError("cannot load the 7-Zip library at \(url.path): \(error)")
+        }
     }
 
     static func open(_ url: URL, password: String?) throws -> (ArchiveHandle, ArchiveInfo) {

@@ -1,0 +1,26 @@
+# 7-Zip's format library (Bundles/Format7zF) plus the arc7 shim, as one
+# shared library. build-lib.sh copies this folder to CPP/7zip/Bundles/Arc7
+# in the 7-Zip source tree, so the relative paths are 7-Zip's own.
+
+PROG = 7zarc
+DEF_FILE = ../../Archive/Archive2.def
+
+include ../Format7zF/Arc_gcc.mak
+
+LOCAL_FLAGS = \
+  -DZ7_EXTERNAL_CODECS \
+  $(LOCAL_FLAGS_ST) \
+
+OBJS = \
+  $(ARC_OBJS) \
+  $O/ArchiveExports.o \
+  $O/DllExports2.o \
+  $O/CodecExports.o \
+  $O/MyWindows.o \
+  $O/FileStreams.o \
+  $O/Arc7.o \
+
+include ../../7zip_gcc.mak
+
+$O/Arc7.o: Arc7.cpp arc7.h
+	$(CXX) $(CXXFLAGS) $<

@@ -136,7 +136,7 @@ impl ZipBackend {
                 index: i as u32,
                 path: encoding::decode_name(&m.raw, id).trim_matches('/').to_owned(),
                 is_dir: m.is_dir,
-                size: m.size,
+                size: Some(m.size),
                 packed_size: m.packed,
                 mtime: m.mtime,
                 encrypted: m.encrypted,
@@ -145,7 +145,7 @@ impl ZipBackend {
         ArchiveInfo {
             format: "zip".into(),
             needs_password: entries.iter().any(|e| e.encrypted),
-            total_size: entries.iter().filter(|e| !e.is_dir).map(|e| e.size).sum(),
+            total_size: Some(entries.iter().filter(|e| !e.is_dir).filter_map(|e| e.size).sum()),
             entries,
             encoding: self.encoding.clone(),
         }
