@@ -200,11 +200,14 @@ enum Snapshot {
             case "click", "cmdclick", "shiftclick", "dblclick":
                 // Real mouse events through the app's event queue. Rows are
                 // located from the prototype's metrics (header 56 pt, rows 38 pt).
-                if let w = window(), let i = Int(arg) {
+                // "N@x" clicks row N at x points from the left (a triangle).
+                let spec = arg.split(separator: "@")
+                if let w = window(), let i = Int(spec.first ?? "") {
                     let y = rowY(w, session, i)
+                    let x = spec.count > 1 ? Double(spec[1]) ?? 120 : 120
                     let flags: NSEvent.ModifierFlags = parts[0] == "cmdclick" ? .command : parts[0] == "shiftclick" ? .shift : []
                     let clicks = parts[0] == "dblclick" ? 2 : 1
-                    for c in 1...clicks { postMouse(w, at: NSPoint(x: 120, y: y), flags: flags, count: c) }
+                    for c in 1...clicks { postMouse(w, at: NSPoint(x: x, y: y), flags: flags, count: c) }
                 }
             case "key":
                 if let w = window() { postKey(w, arg) }
@@ -341,7 +344,7 @@ enum Snapshot {
         let sel = session.map { $0.selection.sorted().joined(separator: "|") } ?? "-"
         let folder = session.map { ($0.location.nested + [$0.location.folder]).joined(separator: " > ") } ?? "-"
         let thumbs = session.map { "\($0.thumbnails.loaded)/\($0.thumbnails.failures)" } ?? "-"
-        let rows = session.map { String($0.listRows.count) } ?? "-"
+        let rows = session.map { "\($0.listRows.count) trail=\($0.columnTrail.joined(separator: "|"))" } ?? "-"
         let line = "\(label)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\trows=\(rows)\tfocus=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "-")\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\n"
         let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
         let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""

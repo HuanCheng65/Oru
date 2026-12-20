@@ -496,19 +496,22 @@ extension ListRow {
     @ViewBuilder private var disclosure: some View {
         if node.isDir && !session.isSearching {
             let open = session.isExpanded(node)
-            Button {
-                let all = NSApp.currentEvent?.modifierFlags.contains(.option) == true
-                session.setExpanded(node, !open, all: all)
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(open ? 90 : 0))
-                    .frame(width: 14, height: Metrics.rowHeight)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(open ? Text("Collapse") : Text("Expand"))
+            // A gesture of its own, like the row's: it takes the click
+            // before the row's tap, which would enter the folder.
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(open ? 90 : 0))
+                .frame(width: 14, height: Metrics.rowHeight)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    let all = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+                    session.setExpanded(node, !open, all: all)
+                }
+                .accessibilityElement()
+                .accessibilityLabel(open ? Text("Collapse") : Text("Expand"))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { session.setExpanded(node, !open) }
         } else {
             Color.clear.frame(width: 14, height: 1)
         }
