@@ -170,7 +170,11 @@ struct InspectorView: View {
 
     private func icon(_ nodes: [Node]) -> NSImage {
         switch nodes.count {
-        case 0: return Icons.forFile(session.archiveURL)
+        case 0:
+            // What the list shows: a folder, a nested archive, or the file opened.
+            guard let l = session.current else { return Icons.forFile(session.archiveURL) }
+            if !l.folder.isEmpty { return Icons.forEntry(name: l.folder, isDir: true) }
+            return session.levels.count > 1 ? Icons.forEntry(name: l.title, isDir: false) : Icons.forFile(session.archiveURL)
         case 1: return Icons.forEntry(name: nodes[0].name, isDir: nodes[0].isDir)
         default: return NSImage(systemSymbolName: "square.stack", accessibilityDescription: nil)!
         }
@@ -192,7 +196,14 @@ struct InspectorView: View {
     private func meta(_ nodes: [Node]) -> String {
         switch nodes.count {
         case 0:
-            return session.subtitle
+            guard let l = session.current else { return session.subtitle }
+            if !l.folder.isEmpty {
+                return Format.joined("文件夹", Format.items(l.tree.childCount(of: l.folder)))
+            }
+            guard session.levels.count > 1 else { return session.subtitle }
+            // A nested archive: its own contents.
+            let files = Format.files(l.tree.fileCount)
+            return l.info.totalSize.map { Format.joined(files, Format.size($0)) } ?? files
         case 1:
             let n = nodes[0]
             if n.isDir {
