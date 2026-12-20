@@ -275,17 +275,33 @@ final class ArchiveSession: ObservableObject {
 
     // MARK: - Encoding
 
+    /// Re-reads the names off the main thread: the engine may first finish
+    /// another call on this archive (a drag-out or a Quick Look copy).
     func setEncoding(_ id: String) {
-        guard canChangeEncoding, var l = levels.popLast() else { return }
-        do {
-            l.info = try Engine.setEncoding(l.handle, id: id)
-            l.tree = Tree(entries: l.info.entries)
+        guard canChangeEncoding, let l = current else { return }
+        phase = .loading
+        let handle = l.handle
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Engine.setEncoding(handle, id: id) }
+            await MainActor.run { self.didSetEncoding(r) }
+        }
+    }
+
+    private func didSetEncoding(_ r: Result<ArchiveInfo, Error>) {
+        // The window closed while the names were re-read.
+        guard case .loading = phase, var l = levels.popLast() else { return }
+        switch r {
+        case .success(let info):
+            l.info = info
+            l.tree = Tree(entries: info.entries)
             l.folder = ""
-        } catch {
+            levels.append(l)
+            selection = []
+            phase = .browsing
+        case .failure(let error):
+            levels.append(l)
             phase = .problem(Self.problem(for: error, name: l.title, archive: self.archiveURL))
         }
-        levels.append(l)
-        selection = []
     }
 
     // MARK: - Extracting
