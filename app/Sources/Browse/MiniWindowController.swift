@@ -137,7 +137,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
             switch r {
             case .success(let u): urls = u
             case .failure(let e):
-                self.session.show(ArchiveSession.problem(for: e, name: nodes[0].name))
+                self.session.show(ArchiveSession.problem(for: e, name: nodes[0].name, archive: self.session.archiveURL))
                 return
             }
             self.previewItems = urls

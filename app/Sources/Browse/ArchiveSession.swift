@@ -150,7 +150,7 @@ final class ArchiveSession: ObservableObject {
             pending = .openThenExtractAll
             phase = .password(wrong: true)
         case .failure(let error):
-            phase = .problem(Self.problem(for: error, name: title))
+            phase = .problem(Self.problem(for: error, name: title, archive: self.archiveURL))
         }
     }
 
@@ -194,7 +194,7 @@ final class ArchiveSession: ObservableObject {
                     await MainActor.run { self.didOpenNested(r, node: node, url: url) }
                 }
             case .failure(let e):
-                self.phase = .problem(Self.problem(for: e, name: node.name))
+                self.phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
             }
         }
     }
@@ -206,7 +206,7 @@ final class ArchiveSession: ObservableObject {
             selection = []
             phase = .browsing
         case .failure(let e):
-            phase = .problem(Self.problem(for: e, name: node.name))
+            phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
         }
     }
 
@@ -219,7 +219,7 @@ final class ArchiveSession: ObservableObject {
             l.tree = Tree(entries: l.info.entries)
             l.folder = ""
         } catch {
-            phase = .problem(Self.problem(for: error, name: l.title))
+            phase = .problem(Self.problem(for: error, name: l.title, archive: self.archiveURL))
         }
         levels.append(l)
         selection = []
@@ -257,7 +257,7 @@ final class ArchiveSession: ObservableObject {
         do {
             staging = try Placement.makeStaging(in: dest, for: archiveURL)
         } catch {
-            phase = .problem(Self.problem(for: error, name: displayName))
+            phase = .problem(Self.problem(for: error, name: displayName, archive: self.archiveURL))
             return
         }
         let req = ExtractRequest(indices: indices, dest: staging.path, stripPrefix: strip,
@@ -306,12 +306,12 @@ final class ArchiveSession: ObservableObject {
             } catch {
                 activeStaging = nil
                 Placement.discard(staging)
-                phase = .problem(Self.problem(for: error, name: displayName))
+                phase = .problem(Self.problem(for: error, name: displayName, archive: self.archiveURL))
             }
         case .failure(let e):
             activeStaging = nil
             guard let ee = e as? EngineError else {
-                phase = .problem(Self.problem(for: e, name: displayName))
+                phase = .problem(Self.problem(for: e, name: displayName, archive: self.archiveURL))
                 return
             }
             switch ee.kind {
@@ -325,7 +325,7 @@ final class ArchiveSession: ObservableObject {
                 pending = retry
                 phase = .password(wrong: ee.kind == .wrongPassword)
             default:
-                phase = .problem(Self.problem(for: ee, name: displayName))
+                phase = .problem(Self.problem(for: ee, name: displayName, archive: self.archiveURL))
             }
         }
     }
@@ -338,7 +338,7 @@ final class ArchiveSession: ObservableObject {
             finish(try Placement.commit(plan, resolution: resolution))
         } catch {
             Placement.discard(plan.staging)
-            phase = .problem(Self.problem(for: error, name: displayName))
+            phase = .problem(Self.problem(for: error, name: displayName, archive: self.archiveURL))
         }
     }
 
@@ -471,7 +471,9 @@ final class ArchiveSession: ObservableObject {
         materialize([node]) { [weak self] r in
             switch r {
             case .success(let urls): NSWorkspace.shared.open(urls[0])
-            case .failure(let e): self?.phase = .problem(Self.problem(for: e, name: node.name))
+            case .failure(let e):
+                guard let self else { return }
+                self.phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
             }
         }
     }
@@ -484,7 +486,12 @@ final class ArchiveSession: ObservableObject {
 
     /// Title says what happened; the message gives the cause in one sentence
     /// when it is known; technical detail goes under "显示详细信息".
-    static func problem(for error: Error, name: String) -> Problem {
+    /// Archives the engine service has already crashed on in this run.
+    private static var crashedOn: Set<URL> = []
+
+    /// `archive` is the archive the user opened (not a nested one), to tell
+    /// a first engine crash from a repeat.
+    static func problem(for error: Error, name: String, archive: URL) -> Problem {
         let title = "无法解压\(Format.quoted(name))"
         guard let e = error as? EngineError else {
             return Problem(title: title, message: nil, detail: String(describing: error))
@@ -505,8 +512,14 @@ final class ArchiveSession: ObservableObject {
         case .diskFull:
             return Problem(title: title, message: "磁盘空间不足。", detail: detail)
         case .serviceLost:
-            // The engine process crashed on this archive's data.
-            return Problem(title: title, message: "压缩包可能已损坏。", detail: detail)
+            // The service ended mid-call: a decoder bug, or the process was
+            // killed. Damage alone yields an engine error, not a crash, so
+            // only a repeat on the same archive points at the archive.
+            if crashedOn.contains(archive) {
+                return Problem(title: title, message: "这个压缩包无法处理。", detail: detail)
+            }
+            crashedOn.insert(archive)
+            return Problem(title: title, message: "解压时出了意外，重新打开这个压缩包可以再试一次。", detail: detail)
         case .handleLost:
             // The engine crashed on another archive; this one is intact but
             // its handle died with that process.

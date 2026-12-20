@@ -151,6 +151,9 @@ final class CompressModel: ObservableObject {
             return .init(title: "无法压缩", message: "有两个文件改成 Windows 可用的名称后重名了。", detail: detail)
         case .diskFull:
             return .init(title: "无法压缩", message: "磁盘空间不足。", detail: detail)
+        case .serviceLost:
+            // The engine service ended mid-call; a fresh one starts on retry.
+            return .init(title: "无法压缩", message: "压缩时出了意外，可以再试一次。", detail: detail)
         default:
             return .init(title: "无法压缩", message: nil, detail: detail)
         }
