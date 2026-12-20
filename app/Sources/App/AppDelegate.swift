@@ -238,6 +238,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
+    private var aboutWindow: NSWindow?
+    private var licensesWindow: NSWindow?
+
+    /// 关于 Oru: one window, brought forward when open already.
+    func showAbout() {
+        let w = aboutWindow ?? {
+            let w = NSWindow(contentViewController: NSHostingController(rootView: AboutView { [weak self] in self?.showLicenses() }))
+            w.styleMask = [.titled, .closable]
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.isReleasedWhenClosed = false
+            w.center()
+            aboutWindow = w
+            return w
+        }()
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    private func showLicenses() {
+        let w = licensesWindow ?? {
+            let w = NSWindow(contentViewController: NSHostingController(rootView: LicensesView()))
+            w.styleMask = [.titled, .closable, .miniaturizable]
+            w.title = String(localized: "Third-Party Licenses")
+            w.isReleasedWhenClosed = false
+            w.center()
+            licensesWindow = w
+            return w
+        }()
+        w.makeKeyAndOrderFront(nil)
+    }
+
     private func archiveWindowClosed(_ c: any ArchiveWindow) {
         archiveWindows.removeAll { $0 === c }
         // A handed-over session lives on in its workspace.

@@ -1,0 +1,103 @@
+"""Writes the third-party license list the About window shows.
+
+Usage: python3 -I licenses.py <repository root> <output .json> <cargo>
+
+Every Rust package the engine ships on Apple silicon (normal dependencies,
+not build tools or macros), the C libraries those packages compile in,
+and 7-Zip. Each entry carries the license text read from the package
+itself. A package without a license file, or under a license outside
+ALLOWED, stops the build: the list is never incomplete or wrong in silence.
+"""
+import json, re, subprocess, sys
+from pathlib import Path
+
+root, out, cargo = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+
+# Licenses the app may ship under. One of an "A OR B" choice is taken in
+# this order of preference; "A AND B" needs both.
+ALLOWED = ["MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "0BSD", "ISC", "Zlib",
+           "MIT-0", "CC0-1.0", "Unicode-3.0", "Apache-2.0 WITH LLVM-exception", "bzip2-1.0.6"]
+
+# C libraries that Rust packages compile into the engine, with their own
+# license files inside those packages.
+BUNDLED_C = {
+    "zstd-sys": ("Zstandard", lambda v: v.split("+zstd.")[1], "BSD-3-Clause", ["zstd/LICENSE"]),
+    "lzma-sys": ("XZ Utils (liblzma)", lambda v: "5.2", "Public domain", ["xz-5.2/COPYING"]),
+}
+
+LICENSE_FILES = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE)", re.IGNORECASE)
+
+
+def choose(expr):
+    """The licenses taken from an SPDX expression (old "A/B" means OR)."""
+    expr = expr.replace("/", " OR ").strip()
+    if expr.startswith("(") and expr.endswith(")") and expr.count("(") == 1:
+        expr = expr[1:-1]
+    parts = [p.strip() for p in re.split(r"\s+AND\s+", expr)]
+    taken = []
+    for part in parts:
+        options = [o.strip("() ") for o in re.split(r"\s+OR\s+", part)]
+        ok = [o for o in ALLOWED if o in options]
+        if not ok:
+            raise SystemExit(f"license '{expr}': none of {options} is allowed")
+        taken.append(ok[0])
+    return taken
+
+
+def texts(directory, licenses):
+    """License text for the chosen licenses, from the package's own files."""
+    files = sorted(p for p in directory.iterdir() if p.is_file() and LICENSE_FILES.match(p.name))
+    picked = []
+    for lic in licenses:
+        key = {"Apache-2.0": "APACHE", "Apache-2.0 WITH LLVM-exception": "APACHE"}.get(lic, lic.split("-")[0].upper())
+        specific = [p for p in files if key in p.name.upper()]
+        picked += specific or [p for p in files if p.stem.upper() in ("LICENSE", "LICENCE", "COPYING")]
+    picked = list(dict.fromkeys(picked))
+    if not picked:
+        raise SystemExit(f"{directory.name}: no license file for {licenses}")
+    return "\n\n".join(p.read_text(errors="strict") for p in picked)
+
+
+meta = json.loads(subprocess.run(
+    [cargo, "metadata", "--format-version", "1", "--locked", "--offline",
+     "--filter-platform", "aarch64-apple-darwin", "--manifest-path", str(root / "core/Cargo.toml")],
+    capture_output=True, text=True, check=True).stdout)
+packages = {p["id"]: p for p in meta["packages"]}
+nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+engine = next(p["id"] for p in meta["packages"] if p["id"] in meta["workspace_members"])
+
+shipped, stack = set(), [engine]
+while stack:
+    for dep in nodes[stack.pop()]["deps"]:
+        normal = any(k["kind"] is None for k in dep["dep_kinds"])
+        macro = any("proc-macro" in t["kind"] for t in packages[dep["pkg"]]["targets"])
+        if normal and not macro and dep["pkg"] not in shipped:
+            shipped.add(dep["pkg"])
+            stack.append(dep["pkg"])
+
+entries = []
+for pid in shipped:
+    p = packages[pid]
+    if not p["license"]:
+        raise SystemExit(f"{p['name']}: no license declared")
+    directory = Path(p["manifest_path"]).parent
+    entries.append({"name": p["name"], "version": p["version"], "license": p["license"],
+                    "text": texts(directory, choose(p["license"]))})
+    if p["name"] in BUNDLED_C:
+        name, version, lic, files = BUNDLED_C[p["name"]]
+        entries.append({"name": name, "version": version(p["version"]), "license": lic,
+                        "text": "\n\n".join((directory / f).read_text() for f in files)})
+
+seven = (root / "vendor/7zip/build-lib.sh").read_text()
+version = re.search(r"^VERSION=(\S+)$", seven, re.M).group(1)
+tarball = re.search(r"^TARBALL=(\S+)$", seven, re.M).group(1)
+entries.append({
+    "name": "7-Zip", "version": version, "license": "LGPL-2.1-or-later AND unRAR",
+    "text": (root / "vendor/7zip/License.txt").read_text(errors="strict"),
+    # LGPL: the library's source, ours included (shim/, built into it).
+    "source": f"https://github.com/ip7z/7zip/releases/download/{version}/{tarball}",
+})
+
+entries.sort(key=lambda e: e["name"].lower())
+out.write_text(json.dumps(entries, ensure_ascii=False, indent=1))
+print(f"{len(entries)} third-party components")

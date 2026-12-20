@@ -45,7 +45,7 @@ targets:
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         LSApplicationCategoryType: public.app-category.utilities
         LSMinimumSystemVersion: "26.0"
-        NSHumanReadableCopyright: ""
+        NSHumanReadableCopyright: "© 2026 Astral Studio"
         CFBundleURLTypes:
           - CFBundleURLName: moe.rion.oru.request
             CFBundleURLSchemes: [oru]
@@ -141,6 +141,12 @@ targets:
           else
             codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime --timestamp "$FRAMEWORKS/lib7zarc.dylib"
           fi
+      - name: Third-party licenses
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          /usr/bin/python3 -I "$PROJECT_DIR/scripts/licenses.py" "$PROJECT_DIR/.." \
+            "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/ThirdPartyLicenses.json" "$HOME/.cargo/bin/cargo"
 
   # Finder's right-click menu. Sandboxed, as Finder requires of its
   # extensions; it only forwards commands to the app (AppShared/Request).

@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import SwiftUI
 import Combine
 
 /// Debug-only visual check: with PZ_SNAPSHOT=<dir> the app runs the steps in
@@ -8,7 +9,7 @@ import Combine
 /// replaces Engine.spaceFloor, so a small file can raise the low-space question.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · front:<bundle id> · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · front:<bundle id> · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -156,6 +157,13 @@ enum Snapshot {
                 }
             case "ql":
                 if let w = window(), let wc = w.windowController as? MiniWindowController { wc.debugToggleQuickLook() }
+            case "about":
+                // 关于 Oru is the first item of the app menu.
+                NSApp.mainMenu?.items.first?.submenu?.performActionForItem(at: 0)
+            case "licenses":
+                // Shown directly: the window opens from SwiftUI's openWindow, out of reach here.
+                let w = NSWindow(contentViewController: NSHostingController(rootView: LicensesView()))
+                w.makeKeyAndOrderFront(nil)
             case "settings":
                 // The SwiftUI Settings scene is reached through its menu item (⌘,).
                 if let menu = NSApp.mainMenu?.items.first?.submenu,

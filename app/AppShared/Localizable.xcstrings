@@ -235,6 +235,22 @@
         }
       }
     },
+    "About Oru": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关于 Oru"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "關於 Oru"
+          }
+        }
+      }
+    },
     "After extracting, the archive": {
       "localizations": {
         "zh-Hans": {
@@ -1363,6 +1379,22 @@
         }
       }
     },
+    "License": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "许可"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "授權"
+          }
+        }
+      }
+    },
     "List": {
       "localizations": {
         "zh-Hans": {
@@ -2084,6 +2116,22 @@
         }
       }
     },
+    "Source Code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源代码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "原始碼"
+          }
+        }
+      }
+    },
     "Split archive": {
       "comment": "A format in Settings › Formats: the first part (.001) of an archive split into parts",
       "localizations": {
@@ -2251,6 +2299,22 @@
         }
       }
     },
+    "Third-Party Licenses": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第三方软件许可"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "第三方軟體授權"
+          }
+        }
+      }
+    },
     "This archive can’t be processed.": {
       "localizations": {
         "zh-Hans": {
@@ -2343,6 +2407,44 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Unicode（UTF-8）"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "版本"
+          }
+        }
+      }
+    },
+    "Version %@ (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Version %1$@ (%2$@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本 %1$@（%2$@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "版本 %1$@（%2$@）"
           }
         }
       }

@@ -9,6 +9,9 @@ struct OruApp: App {
             SettingsView()
         }
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Oru") { delegate.showAbout() }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { delegate.showOpenPanel() }
                     .keyboardShortcut("o")
