@@ -159,6 +159,9 @@ impl Sink {
         progress: &Progress,
     ) -> Result<()> {
         let mut out = self.create(rel, Some(size), mode, mtime)?;
+        if size >= OVERLAP_MIN {
+            return write_overlapped(data, out, progress);
+        }
         let mut buf = vec![0u8; 256 * 1024];
         loop {
             let n = data.read(&mut buf).map_err(read_error)?;
@@ -275,6 +278,55 @@ impl FileOut<'_> {
     }
 }
 
+/// Files at least this large are decoded and written on two threads.
+const OVERLAP_MIN: u64 = 64 << 20;
+const OVERLAP_CHUNK: usize = 1 << 20;
+
+/// Decode on this thread while another writes. One entry's decode is
+/// single-threaded, so for a large file the write time would otherwise add
+/// to it in full; overlapped, the slower of the two sets the pace.
+fn write_overlapped(data: &mut dyn Read, out: FileOut<'_>, progress: &Progress) -> Result<()> {
+    std::thread::scope(|s| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(4);
+        let writer = s.spawn(move || -> Result<FileOut<'_>> {
+            let mut out = out;
+            for chunk in rx {
+                out.write(&chunk)?;
+            }
+            Ok(out)
+        });
+        let decoded = (|| -> Result<()> {
+            loop {
+                let mut chunk = vec![0u8; OVERLAP_CHUNK];
+                let mut filled = 0;
+                while filled < chunk.len() {
+                    let n = data.read(&mut chunk[filled..]).map_err(read_error)?;
+                    if n == 0 {
+                        break;
+                    }
+                    filled += n;
+                }
+                if filled == 0 {
+                    return Ok(());
+                }
+                chunk.truncate(filled);
+                progress.add(filled as u64)?;
+                // A closed channel means the writer failed; its error is
+                // collected below.
+                if tx.send(chunk).is_err() {
+                    return Ok(());
+                }
+            }
+        })();
+        drop(tx);
+        let written = writer.join().expect("writer thread panicked");
+        // A write error is what closed the channel, so it is reported first.
+        let out = written?;
+        decoded?;
+        out.finish()
+    })
+}
+
 fn read_error(e: io::Error) -> ArcError {
     if e.kind() == io::ErrorKind::UnexpectedEof {
         ArcError::Truncated(e.to_string())
@@ -343,4 +395,36 @@ pub fn walk(root: &Path, f: &mut dyn FnMut(&Path) -> Result<()>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn quiet() -> impl Fn(u64, u64) -> bool + Sync {
+        |_, _| true
+    }
+
+    #[test]
+    fn overlapped_write_keeps_every_byte() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data: Vec<u8> = (0..OVERLAP_MIN as usize + 12345).map(|i| (i * 31 % 251) as u8).collect();
+        let cb = quiet();
+        let progress = Progress::new(data.len() as u64, &cb);
+        let sink = Sink::new(dir.path(), None).expect("sink");
+        sink.file(Path::new("big.bin"), &mut data.as_slice(), data.len() as u64, None, None, &progress)
+            .expect("write");
+        assert_eq!(fs::read(dir.path().join("big.bin")).expect("read back"), data);
+    }
+
+    #[test]
+    fn overlapped_write_rejects_more_than_declared() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = vec![7u8; OVERLAP_MIN as usize + 1];
+        let cb = quiet();
+        let progress = Progress::new(data.len() as u64, &cb);
+        let sink = Sink::new(dir.path(), None).expect("sink");
+        let r = sink.file(Path::new("big.bin"), &mut data.as_slice(), OVERLAP_MIN, None, None, &progress);
+        assert!(matches!(r, Err(ArcError::Other(m)) if m.contains("more data than the declared")));
+    }
 }
