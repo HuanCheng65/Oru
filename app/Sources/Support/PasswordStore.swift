@@ -18,7 +18,7 @@ enum PasswordStore {
             switch self {
             case .keychain(let s):
                 let text = SecCopyErrorMessageString(s, nil).map { $0 as String } ?? "OSStatus \(s)"
-                return "钥匙串：\(text)"
+                return String(localized: "钥匙串：\(text)")
             }
         }
     }

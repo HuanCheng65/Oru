@@ -134,7 +134,7 @@ struct PreviewView: View {
 
 private struct Notice: View {
     let symbol: String
-    let title: String
+    let title: LocalizedStringKey
 
     var body: some View {
         VStack(spacing: 10) {

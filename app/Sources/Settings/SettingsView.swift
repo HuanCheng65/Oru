@@ -71,7 +71,7 @@ struct SettingsView: View {
         p.canChooseFiles = false
         p.canChooseDirectories = true
         p.canCreateDirectories = true
-        p.prompt = "选择"
+        p.prompt = String(localized: "选择")
         if p.runModal() == .OK, let url = p.url {
             customFolder = url.path
             destination = Preferences.Destination.custom.rawValue

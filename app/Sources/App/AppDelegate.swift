@@ -186,7 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !urls.isEmpty else {
             // NSSendFileTypes admits only files; reaching here is a bug in
             // that declaration. The message is shown by the calling app.
-            error.pointee = "没有收到文件。"
+            error.pointee = String(localized: "没有收到文件。") as NSString
             quitIfOnlyServedRequests()
             return
         }
@@ -283,8 +283,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         p.allowsMultipleSelection = true
         p.canChooseDirectories = true
         p.canChooseFiles = true
-        p.prompt = "打开"
-        p.message = "选择压缩包，或选择要压缩的文件"
+        p.prompt = String(localized: "打开")
+        p.message = String(localized: "选择压缩包，或选择要压缩的文件")
         NSApp.activate()
         if p.runModal() == .OK {
             handle(p.urls)
@@ -296,7 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         p.allowsMultipleSelection = true
         p.canChooseDirectories = true
         p.canChooseFiles = true
-        p.prompt = "选择"
+        p.prompt = String(localized: "选择")
         NSApp.activate()
         if p.runModal() == .OK {
             openCompress(p.urls)

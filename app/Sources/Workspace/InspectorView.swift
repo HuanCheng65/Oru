@@ -198,7 +198,7 @@ struct InspectorView: View {
         case 0:
             guard let l = session.current else { return session.subtitle }
             if !l.folder.isEmpty {
-                return Format.joined("文件夹", Format.items(l.tree.childCount(of: l.folder)))
+                return Format.joined(String(localized: "文件夹"), Format.items(l.tree.childCount(of: l.folder)))
             }
             guard session.levels.count > 1 else { return session.subtitle }
             // A nested archive: its own contents.
@@ -207,7 +207,7 @@ struct InspectorView: View {
         case 1:
             let n = nodes[0]
             if n.isDir {
-                return Format.joined("文件夹", Format.items(session.current?.tree.childCount(of: n.path) ?? 0))
+                return Format.joined(String(localized: "文件夹"), Format.items(session.current?.tree.childCount(of: n.path) ?? 0))
             }
             var parts: [String] = []
             if let kind = UTType(filenameExtension: n.ext)?.localizedDescription { parts.append(kind) }
@@ -257,10 +257,10 @@ struct InspectorView: View {
         guard let choice = enc.choices.first(where: { $0.id == enc.current }) else {
             preconditionFailure("encoding \(enc.current) is not among the engine's choices")
         }
-        return choice.label
+        return choice.localizedLabel
     }
 
-    private func fact<V: View>(_ label: String, @ViewBuilder value: () -> V) -> some View {
+    private func fact<V: View>(_ label: LocalizedStringKey, @ViewBuilder value: () -> V) -> some View {
         HStack {
             Text(label).foregroundStyle(.secondary)
             Spacer()
@@ -274,7 +274,7 @@ struct InspectorView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = "解压"
+        panel.prompt = String(localized: "解压")
         panel.directoryURL = session.archiveURL.deletingLastPathComponent()
         guard panel.runModal() == .OK, let dest = panel.url else { return }
         session.extractSelected(to: dest)

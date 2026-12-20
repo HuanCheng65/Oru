@@ -1,12 +1,19 @@
 name: ProjectZip
 options:
   bundleIdPrefix: dev.projectzip
+  # Chinese is written first; the source strings are the keys of
+  # AppShared/Localizable.xcstrings, which every target shares.
+  developmentLanguage: zh-Hans
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "5.0"
+    # The compiler lists every localizable string (.stringsdata), which
+    # `xcrun xcstringstool sync` merges into the catalog.
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     MACOSX_DEPLOYMENT_TARGET: "26.0"
     ARCHS: arm64
 targets:
@@ -30,7 +37,10 @@ targets:
         CFBundleDisplayName: ProjectZip
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
-        CFBundleDevelopmentRegion: zh_CN
+        CFBundleDevelopmentRegion: zh-Hans
+        # Chinese is the source language: it has no .lproj of its own, so it
+        # is declared here, or an English-capable bundle could be preferred.
+        CFBundleLocalizations: [zh-Hans, en]
         LSApplicationCategoryType: public.app-category.utilities
         LSMinimumSystemVersion: "26.0"
         NSHumanReadableCopyright: ""

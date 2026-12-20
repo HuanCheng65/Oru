@@ -91,11 +91,12 @@ final class CompressModel: ObservableObject {
         return total
     }
 
-    var title: String { "压缩 \(Format.items(sources.count))" }
+    var title: String { String(localized: "压缩 \(Format.items(sources.count))") }
 
     var subtitle: String {
-        let names = sources.prefix(3).map(\.lastPathComponent).joined(separator: "、")
-        let more = sources.count > 3 ? " 等" : ""
+        let names = sources.prefix(3).map(\.lastPathComponent)
+            .joined(separator: String(localized: "、", comment: "Between file names in a list"))
+        let more = sources.count > 3 ? String(localized: " 等", comment: "After the first three names when more are being compressed") : ""
         return Format.joined(names + more, Format.size(totalSize))
     }
 
@@ -149,7 +150,7 @@ final class CompressModel: ObservableObject {
                     try FileManager.default.trashItem(at: url, resultingItemURL: nil)
                 }
             } catch {
-                phase = .problem(.init(title: "无法压缩", message: nil, detail: error.localizedDescription))
+                phase = .problem(.init(title: String(localized: "无法压缩"), message: nil, detail: error.localizedDescription))
                 return
             }
             run(to: output)
@@ -161,7 +162,7 @@ final class CompressModel: ObservableObject {
         do {
             staging = try Placement.makeCompressStaging(for: out)
         } catch {
-            phase = .problem(.init(title: "无法压缩", message: nil, detail: error.localizedDescription))
+            phase = .problem(.init(title: String(localized: "无法压缩"), message: nil, detail: error.localizedDescription))
             return
         }
         let req = CompressRequest(
@@ -219,7 +220,7 @@ final class CompressModel: ObservableObject {
                 do {
                     for s in sources { try FileManager.default.trashItem(at: s, resultingItemURL: nil) }
                 } catch {
-                    phase = .problem(.init(title: "无法将原文件移到废纸篓", message: nil, detail: error.localizedDescription))
+                    phase = .problem(.init(title: String(localized: "无法将原文件移到废纸篓"), message: nil, detail: error.localizedDescription))
                     return
                 }
             }
@@ -234,19 +235,19 @@ final class CompressModel: ObservableObject {
 
     static func problem(for error: Error) -> ArchiveSession.Problem {
         guard let e = error as? EngineError else {
-            return .init(title: "无法压缩", message: nil, detail: String(describing: error))
+            return .init(title: String(localized: "无法压缩"), message: nil, detail: String(describing: error))
         }
         let detail = [e.kind.rawValue, e.detail].compactMap { $0 }.joined(separator: ": ")
         switch e.kind {
         case .nameCollision:
-            return .init(title: "无法压缩", message: "有两个文件改成 Windows 可用的名称后重名了。", detail: detail)
+            return .init(title: String(localized: "无法压缩"), message: String(localized: "有两个文件改成 Windows 可用的名称后重名了。"), detail: detail)
         case .diskFull:
-            return .init(title: "无法压缩", message: "磁盘空间不足。", detail: detail)
+            return .init(title: String(localized: "无法压缩"), message: String(localized: "磁盘空间不足。"), detail: detail)
         case .serviceLost:
             // The engine service ended mid-call; a fresh one starts on retry.
-            return .init(title: "无法压缩", message: "压缩时出了意外，可以再试一次。", detail: detail)
+            return .init(title: String(localized: "无法压缩"), message: String(localized: "压缩时出了意外，可以再试一次。"), detail: detail)
         default:
-            return .init(title: "无法压缩", message: nil, detail: detail)
+            return .init(title: String(localized: "无法压缩"), message: nil, detail: detail)
         }
     }
 
@@ -269,7 +270,7 @@ struct CompressView: View {
             Group {
                 switch model.phase {
                 case .conflict(let n):
-                    message(symbol: "doc.on.doc", tint: .secondary, title: "\(Format.quoted(n))已存在", text: nil)
+                    message(symbol: "doc.on.doc", tint: .secondary, title: String(localized: "\(Format.quoted(n))已存在"), text: nil)
                 case .problem(let p):
                     message(symbol: "exclamationmark", tint: .orange, title: p.title, text: p.message)
                 default:
@@ -416,7 +417,7 @@ struct CompressView: View {
         .padding(EdgeInsets(top: 22, leading: 22, bottom: 18, trailing: 22))
     }
 
-    private func presetCard(_ preset: CompressModel.Preset, symbol: String, title: String, subtitle: String) -> some View {
+    private func presetCard(_ preset: CompressModel.Preset, symbol: String, title: LocalizedStringKey, subtitle: LocalizedStringKey) -> some View {
         let on = model.preset == preset
         return Button {
             model.preset = preset
@@ -530,7 +531,7 @@ final class CompressWindowController: NSWindowController, NSWindowDelegate {
                               backing: .buffered, defer: true)
         panel.titlebarAppearsTransparent = true
         panel.titleVisibility = .hidden
-        panel.title = "压缩"
+        panel.title = String(localized: "压缩")
         panel.isMovableByWindowBackground = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false

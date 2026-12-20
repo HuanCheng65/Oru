@@ -58,14 +58,14 @@ struct MiniWindowView: View {
             PasswordView(session: session, wrong: wrong)
         case .conflict(let name):
             MessageView(symbol: "doc.on.doc", tint: .secondary,
-                        title: "\(Format.quoted(name))已存在", message: nil, detail: nil)
+                        title: String(localized: "\(Format.quoted(name))已存在"), message: nil, detail: nil)
         case .problem(let p):
             MessageView(symbol: "exclamationmark", tint: .orange,
                         title: p.title, message: p.message, detail: p.detail)
         case .caseCollision(let names):
             MessageView(symbol: "doc.on.doc", tint: .secondary,
-                        title: "有文件重名",
-                        message: "这些文件名相同或只差大小写，不能放进同一个文件夹，解压时会给其中一个加上编号。",
+                        title: String(localized: "有文件重名"),
+                        message: String(localized: "这些文件名相同或只差大小写，不能放进同一个文件夹，解压时会给其中一个加上编号。"),
                         detail: names)
         case .browsing, .extracting:
             if !inSheet { Browser(session: session) }
@@ -160,7 +160,7 @@ private struct ViewModePicker: View {
         .background(Capsule().fill(Color.primary.opacity(0.06)))
     }
 
-    private func segment(_ mode: ArchiveSession.ViewMode, symbol: String, label: String) -> some View {
+    private func segment(_ mode: ArchiveSession.ViewMode, symbol: String, label: LocalizedStringKey) -> some View {
         let on = session.viewMode == mode
         return Button {
             session.setViewMode(mode)
@@ -299,7 +299,7 @@ private struct EncodingRow: View {
                     .frame(width: 14)
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(choice.label).font(.system(size: 13))
+                    Text(choice.localizedLabel).font(.system(size: 13))
                     Text(choice.sample)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
@@ -520,7 +520,7 @@ private struct PasswordView: View {
                 .fill(Color.primary.opacity(0.06))
                 .frame(width: 44, height: 44)
                 .overlay(Image(systemName: "lock").font(.system(size: 18, weight: .medium)))
-            Text(wrong ? "密码不正确" : "输入\(Format.quoted(session.displayName))的密码")
+            Text(wrong ? String(localized: "密码不正确") : String(localized: "输入\(Format.quoted(session.displayName))的密码"))
                 .font(.system(size: 15, weight: .semibold))
                 .multilineTextAlignment(.center)
             SecureField("密码", text: $text)
@@ -647,7 +647,7 @@ private struct Footer: View {
                 Spacer()
                 Button("取消") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button(wrong ? "重试" : "解压") {
+                Button(wrong ? String(localized: "重试") : String(localized: "解压")) {
                     NotificationCenter.default.post(name: .submitPassword, object: session)
                 }
                 .buttonStyle(.borderedProminent)

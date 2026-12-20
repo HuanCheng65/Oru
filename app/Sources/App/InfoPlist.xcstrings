@@ -1,0 +1,28 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "压缩包": {
+      "comment": "Document type name (CFBundleTypeName) for archives",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Archive"
+          }
+        }
+      }
+    },
+    "文件": {
+      "comment": "Document type name (CFBundleTypeName) for anything else opened to be compressed",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "File"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
