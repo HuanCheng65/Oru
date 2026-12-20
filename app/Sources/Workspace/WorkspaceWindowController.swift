@@ -31,7 +31,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 560, height: 360)
+        // The list's minimum and the inspector's.
+        window.minSize = NSSize(width: 760, height: 360)
         window.toolbarStyle = .unified
         super.init(window: window)
         let list = NSHostingController(rootView: WorkspaceView(session: session) { [weak self] in
@@ -40,6 +41,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         let inspector = NSSplitViewItem(inspectorWithViewController: NSHostingController(rootView: InspectorView(session: session)))
         inspector.minimumThickness = 260
         inspector.maximumThickness = 380
+        // Nothing in the window brings a collapsed inspector back.
+        inspector.canCollapse = false
         let split = NSSplitViewController()
         split.splitViewItems = [NSSplitViewItem(viewController: list), inspector]
         window.contentViewController = split

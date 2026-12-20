@@ -670,9 +670,13 @@ final class ArchiveSession: ObservableObject {
     /// `outlivesWindow`: the copy is handed to another app (open with its
     /// default app), which may still use it after this window closes, so
     /// it is left for the next launch's cleanup of copies over a day old.
+    /// Returns the temporary folder, for a caller that removes its copy
+    /// early; `sink` lets it cancel the extraction.
+    @discardableResult
     func materialize(_ nodes: [Node], from level: Level? = nil, outlivesWindow: Bool = false,
-                     completion: @escaping (Result<[URL], Error>) -> Void) {
-        guard let l = level ?? current else { return }
+                     sink: ProgressSink = ProgressSink { _ in },
+                     completion: @escaping (Result<[URL], Error>) -> Void) -> URL? {
+        guard let l = level ?? current else { return nil }
         let dir = outlivesWindow ? TempFiles.newFolder() : windowTemps.newFolder()
         // Search results may come from several folders.
         let strip = Node.commonFolder(nodes)
@@ -681,10 +685,11 @@ final class ArchiveSession: ObservableObject {
                                  renameCaseCollisions: false)
         let handle = l.handle
         Task.detached(priority: .userInitiated) {
-            let r = Result { try Engine.extract(handle, req, sink: ProgressSink { _ in }) }
+            let r = Result { try Engine.extract(handle, req, sink: sink) }
                 .map { nodes.map { dir.appendingPathComponent($0.path(below: strip)) } }
             await MainActor.run { completion(r) }
         }
+        return dir
     }
 
     /// Synchronous variant for drag-and-drop providers (called off the main thread).
@@ -797,6 +802,20 @@ final class TempScope: @unchecked Sendable {
         folders.append(url)
         lock.unlock()
         return url
+    }
+
+    /// One folder the window no longer needs (a preview moved on).
+    func remove(_ url: URL) {
+        lock.lock()
+        let held = folders.contains(url)
+        folders.removeAll { $0 == url }
+        lock.unlock()
+        precondition(held, "\(url.path) is not one of this window's temporary folders")
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            NSLog("ProjectZip: could not remove temporary folder %@: %@", url.path, error.localizedDescription)
+        }
     }
 
     func removeAll() {

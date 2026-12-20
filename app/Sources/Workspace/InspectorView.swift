@@ -13,28 +13,42 @@ final class InspectorPreview: ObservableObject {
     @Published private(set) var pixels: CGSize?
     private var shown: String?
     private var task: Task<Void, Never>?
+    /// The extraction in flight, cancelled when the selection moves on or
+    /// an extraction starts: the engine does one thing per archive at a time.
+    private var sink: ProgressSink?
+    /// The copy shown, removed when the selection moves on.
+    private var copy: URL?
+    private weak var session: ArchiveSession?
 
     /// Larger files are not extracted just to be previewed.
     static let sizeLimit: UInt64 = 64_000_000
 
     func show(_ node: Node?, in session: ArchiveSession) {
         guard node?.path != shown else { return }
+        stop()
+        self.session = session
         shown = node?.path
-        task?.cancel()
         thumbnail = nil
         pixels = nil
         // Selecting never asks for a password: an encrypted file shows its icon.
         guard let node, !node.isDir, let size = node.size, size <= Self.sizeLimit,
               !session.needsPassword(for: node) else { return }
+        // The level now: a nested archive entered meanwhile has its own indices.
+        let level = session.current
         task = Task { [weak self, weak session] in
             // Arrow keys pass over rows quickly: extract only where they stop.
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-            guard let session else { return }
-            session.materialize([node]) { result in
+            guard let self, let session else { return }
+            let sink = ProgressSink { _ in }
+            self.sink = sink
+            self.copy = session.materialize([node], from: level, sink: sink) { [weak self] result in
                 guard let self, self.shown == node.path else { return }
+                self.sink = nil
                 switch result {
                 case .success(let urls):
                     self.render(urls[0], for: node.path)
+                case .failure(let e as EngineError) where e.kind == .cancelled:
+                    return
                 case .failure(let error):
                     // The preview is a convenience: the file's own icon stays,
                     // and opening or extracting it reports the error.
@@ -42,6 +56,17 @@ final class InspectorPreview: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Cancels the extraction in flight and removes the copy shown.
+    func stop() {
+        task?.cancel()
+        task = nil
+        sink?.cancel()
+        sink = nil
+        if let copy, let session { session.windowTemps.remove(copy) }
+        copy = nil
+        shown = nil
     }
 
     private func render(_ url: URL, for path: String) {
@@ -108,6 +133,10 @@ struct InspectorView: View {
         .onAppear { preview.show(nodes.count == 1 ? nodes[0] : nil, in: session) }
         .onChange(of: session.selection) { preview.show(single, in: session) }
         .onChange(of: session.levels.count) { preview.show(single, in: session) }
+        .onChange(of: session.phase) {
+            // An extraction waits for the preview's: give way to it.
+            if case .extracting = session.phase { preview.stop() }
+        }
     }
 
     private var single: Node? {
