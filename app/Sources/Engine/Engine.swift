@@ -164,6 +164,9 @@ struct ExtractRequest: Encodable {
     var stripPrefix: String
     var password: String?
     var quarantineFrom: String?
+    /// False: names differing only in case fail before anything is written.
+    /// True: the later one gets a number added.
+    var renameCaseCollisions: Bool
 }
 
 struct CompressRequest: Encodable {

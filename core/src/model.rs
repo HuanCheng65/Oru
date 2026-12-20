@@ -60,6 +60,10 @@ pub struct ExtractRequest {
     pub password: Option<String>,
     /// File whose quarantine attribute is copied onto every extracted file.
     pub quarantine_from: Option<String>,
+    /// Two files whose names differ only in case cannot share a folder on
+    /// a case-insensitive volume. False: refuse before writing anything.
+    /// True: the later one in the archive gets " 2" (or 3, …) added.
+    pub rename_case_collisions: bool,
 }
 
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]

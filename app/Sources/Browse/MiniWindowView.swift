@@ -58,6 +58,11 @@ struct MiniWindowView: View {
         case .problem(let p):
             MessageView(symbol: "exclamationmark", tint: .orange,
                         title: p.title, message: p.message, detail: p.detail)
+        case .caseCollision(let names):
+            MessageView(symbol: "doc.on.doc", tint: .secondary,
+                        title: "有文件重名",
+                        message: "这些文件名相同或只差大小写，不能放进同一个文件夹，解压时会给其中一个加上编号。",
+                        detail: names)
         case .browsing, .extracting:
             Browser(session: session)
         }
@@ -624,6 +629,13 @@ private struct Footer: View {
                 Spacer()
                 Button("替换") { session.resolveConflict(.replace) }
                 Button("保留两者") { session.resolveConflict(.keepBoth) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .caseCollision:
+                Spacer()
+                Button("取消") { session.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button("编号解压") { session.extractRenamingCaseCollisions() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .problem:

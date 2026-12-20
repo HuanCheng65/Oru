@@ -34,6 +34,7 @@ fn main() {
                 strip_prefix: String::new(),
                 password: a.get(4).cloned(),
                 quarantine_from: Some(a[2].clone()),
+                rename_case_collisions: false,
             };
             let t = std::time::Instant::now();
             ar.extract(&req, &progress)?;
@@ -47,6 +48,7 @@ fn main() {
                 strip_prefix: a[4].clone(),
                 password: a.get(6).cloned(),
                 quarantine_from: Some(a[2].clone()),
+                rename_case_collisions: false,
             };
             ar.extract(&req, &progress)?;
             Ok("extracted".to_owned())

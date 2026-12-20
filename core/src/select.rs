@@ -1,6 +1,6 @@
 //! Resolving an extraction request into concrete entries and output paths.
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use crate::error::{ArcError, Result};
 use crate::model::{Entry, ExtractRequest};
@@ -42,5 +42,120 @@ pub fn plan(entries: &[Entry], req: &ExtractRequest) -> Result<Planned> {
             return Err(ArcError::Other("requested entries not found in archive".into()));
         }
     }
+    let is_dir: HashSet<u32> = entries.iter().filter(|e| e.is_dir).map(|e| e.index).collect();
+    resolve_case_collisions(&mut items, &is_dir, req.rename_case_collisions)?;
     Ok(Planned { items, total })
+}
+
+/// The key two names share on a case-insensitive volume. It matches the
+/// one `Sink` checks, so a plan that passes here never collides there.
+fn fold(p: &Path) -> String {
+    p.to_string_lossy().to_lowercase()
+}
+
+/// Finds files whose paths differ from another item's only in case, before
+/// anything is written. Folders that differ only in case merge, as they do
+/// on disk; a file meeting a file or a folder is refused, or with `rename`
+/// gets the first free " N" suffix. Archive order decides which is renamed,
+/// so the result never depends on extraction order.
+fn resolve_case_collisions(items: &mut [(u32, PathBuf)], is_dir: &HashSet<u32>, rename: bool) -> Result<()> {
+    // Every folder, explicit or implied by a deeper path, claims its name.
+    let mut taken: HashMap<String, PathBuf> = HashMap::new();
+    for (i, rel) in items.iter() {
+        let mut dirs: Vec<&Path> = rel.ancestors().skip(1).filter(|a| !a.as_os_str().is_empty()).collect();
+        if is_dir.contains(i) {
+            dirs.push(rel);
+        }
+        for d in dirs {
+            taken.entry(fold(d)).or_insert_with(|| d.to_owned());
+        }
+    }
+    for (i, rel) in items.iter_mut() {
+        if is_dir.contains(i) {
+            continue;
+        }
+        if let Some(other) = taken.get(&fold(rel)) {
+            if !rename {
+                return Err(ArcError::NameCollision(format!("{} / {}", other.display(), rel.display())));
+            }
+            *rel = free_name(rel, &taken);
+        }
+        taken.insert(fold(rel), rel.clone());
+    }
+    Ok(())
+}
+
+/// "README.txt" → "README 2.txt" (then 3, …): the first one not taken.
+fn free_name(rel: &Path, taken: &HashMap<String, PathBuf>) -> PathBuf {
+    let name = rel.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // A leading dot is part of the name (".env"), not an extension.
+    let (stem, ext) = match name.rfind('.') {
+        Some(dot) if dot > 0 => (&name[..dot], &name[dot..]),
+        _ => (name.as_str(), ""),
+    };
+    (2..)
+        .map(|n| rel.with_file_name(format!("{stem} {n}{ext}")))
+        .find(|candidate| !taken.contains_key(&fold(candidate)))
+        .expect("an unbounded counter finds a free name")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(index: u32, path: &str, is_dir: bool) -> Entry {
+        Entry { index, path: path.into(), is_dir, size: Some(1), packed_size: 1, mtime: None, encrypted: false }
+    }
+
+    fn request(rename: bool) -> ExtractRequest {
+        ExtractRequest {
+            indices: None,
+            dest: String::new(),
+            strip_prefix: String::new(),
+            password: None,
+            quarantine_from: None,
+            rename_case_collisions: rename,
+        }
+    }
+
+    fn paths(p: &Planned) -> Vec<String> {
+        p.items.iter().map(|(_, r)| r.to_string_lossy().into_owned()).collect()
+    }
+
+    #[test]
+    fn refuses_files_differing_only_in_case() {
+        let e = [entry(0, "Readme.txt", false), entry(1, "README.txt", false)];
+        assert!(matches!(plan(&e, &request(false)), Err(ArcError::NameCollision(_))));
+    }
+
+    #[test]
+    fn renames_the_later_file() {
+        let e = [entry(0, "Readme.txt", false), entry(1, "README.txt", false), entry(2, "readme.TXT", false)];
+        assert_eq!(paths(&plan(&e, &request(true)).expect("plan")), ["Readme.txt", "README 2.txt", "readme 3.TXT"]);
+    }
+
+    #[test]
+    fn a_rename_skips_names_already_in_the_archive() {
+        let e = [entry(0, "a.txt", false), entry(1, "a 2.txt", false), entry(2, "A.txt", false)];
+        assert_eq!(paths(&plan(&e, &request(true)).expect("plan")), ["a.txt", "a 2.txt", "A 3.txt"]);
+    }
+
+    #[test]
+    fn folders_differing_in_case_merge() {
+        let e = [entry(0, "Docs", true), entry(1, "docs", true), entry(2, "Docs/a.txt", false), entry(3, "docs/b.txt", false)];
+        assert_eq!(paths(&plan(&e, &request(false)).expect("plan")), ["Docs", "docs", "Docs/a.txt", "docs/b.txt"]);
+    }
+
+    #[test]
+    fn a_file_named_like_an_implied_folder_is_renamed() {
+        let e = [entry(0, "notes/a.txt", false), entry(1, "NOTES", false)];
+        assert!(matches!(plan(&e, &request(false)), Err(ArcError::NameCollision(_))));
+        assert_eq!(paths(&plan(&e, &request(true)).expect("plan")), ["notes/a.txt", "NOTES 2"]);
+    }
+
+    #[test]
+    fn dotfiles_keep_their_name_whole() {
+        let e = [entry(0, ".env", false), entry(1, ".ENV", false)];
+        assert_eq!(paths(&plan(&e, &request(true)).expect("plan")), [".env", ".ENV 2"]);
+    }
 }
