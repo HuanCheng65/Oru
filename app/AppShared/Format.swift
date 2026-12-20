@@ -1,7 +1,8 @@
 import Foundation
 
 /// Text formatting per the copy guidelines: a space between number and
-/// unit, upper-case units, " · " between facts.
+/// unit (a no-break space, so a wrapped sentence keeps "19.6 GB" on one
+/// line), upper-case units, " · " between facts.
 enum Format {
     /// Decimal units, as Finder shows sizes.
     static func size(_ bytes: UInt64) -> String {
@@ -14,9 +15,9 @@ enum Format {
             i += 1
         }
         // KB without decimals; larger units with one, dropping a trailing ".0".
-        if i == 0 { return "\(Int(v.rounded())) KB" }
+        if i == 0 { return "\(Int(v.rounded()))\u{00A0}KB" }
         let s = String(format: "%.1f", v)
-        return (s.hasSuffix(".0") ? String(s.dropLast(2)) : s) + " " + units[i]
+        return (s.hasSuffix(".0") ? String(s.dropLast(2)) : s) + "\u{00A0}" + units[i]
     }
 
     static func files(_ n: Int) -> String { String(localized: "\(n) files") }
