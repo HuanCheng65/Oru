@@ -6,6 +6,8 @@ import SwiftUI
 struct WorkspaceView: View {
     @ObservedObject var session: ArchiveSession
     let toggleQuickLook: () -> Void
+    /// The icon grid takes it when it appears, so arrow keys work right after a switch.
+    @FocusState private var gridFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,7 +20,16 @@ struct WorkspaceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Group {
-                    if session.viewMode == .icons { grid } else { table }
+                    switch session.viewMode {
+                    case .list: table
+                    case .icons: grid
+                    // Search results come from many folders: listed flat.
+                    case .columns where session.isSearching: table
+                    case .columns:
+                        ColumnsView(session: session, toggleQuickLook: toggleQuickLook) { AnyView(menu(for: $0)) }
+                    case .gallery:
+                        GalleryView(session: session, toggleQuickLook: toggleQuickLook) { AnyView(menu(for: $0)) }
+                    }
                 }
                     .overlay {
                         if session.isSearching, session.items.isEmpty {
@@ -39,7 +50,8 @@ struct WorkspaceView: View {
     /// Commands for the items right-clicked, which need not be the
     /// selection: they act on them, and select them as Finder does.
     @ViewBuilder private func menu(for paths: Set<String>) -> some View {
-        let nodes = session.items.filter { paths.contains($0.path) }
+        // By path: in column view they need not be in the folder shown.
+        let nodes = paths.sorted().compactMap { session.current?.tree.node(at: $0) }
         if nodes.count == 1 {
             Button("Open") { session.open(nodes[0]) }
         }
@@ -78,6 +90,8 @@ struct WorkspaceView: View {
             }
             .background(Color.clear.contentShape(Rectangle()).onTapGesture { session.selection = [] })
             .focusable()
+            .focused($gridFocused)
+            .onAppear { gridFocused = true }
             .focusEffectDisabled()
             .onKeyPress(.space) {
                 toggleQuickLook()

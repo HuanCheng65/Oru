@@ -166,7 +166,7 @@ private struct ViewModePicker: View {
     }
 
     private func segment(_ mode: ArchiveSession.ViewMode, symbol: String, label: LocalizedStringKey) -> some View {
-        let on = session.viewMode == mode
+        let on = session.viewMode.inMiniWindow == mode
         return Button {
             session.setViewMode(mode)
         } label: {
@@ -347,11 +347,12 @@ private struct Browser: View {
 
     var body: some View {
         let items = session.items
-        let lines = session.viewMode == .list ? session.listRows : []
-        let rows = CGFloat(max(session.viewMode == .list ? lines.count : items.count, 1))
+        let mode = session.viewMode.inMiniWindow
+        let lines = mode == .list ? session.listRows : []
+        let rows = CGFloat(max(mode == .list ? lines.count : items.count, 1))
         ScrollViewReader { proxy in
         Group {
-            if session.viewMode == .list {
+            if mode == .list {
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         ForEach(lines) { line in

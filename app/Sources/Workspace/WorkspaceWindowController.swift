@@ -64,7 +64,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateNavigation() } }
             .store(in: &observers)
         // The mini window may have changed it before handing over.
-        session.$viewMode.sink { [weak self] mode in self?.viewModes?.selectedIndex = mode == .icons ? 1 : 0 }
+        session.$viewMode.sink { [weak self] mode in
+            self?.viewModes?.selectedIndex = ArchiveSession.ViewMode.allCases.firstIndex(of: mode)!
+        }
             .store(in: &observers)
         // Moving to another folder clears the search: the field follows.
         session.$searchText.sink { [weak self] text in
@@ -173,12 +175,16 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             updateNavigation()
             return group
         case Self.viewModeItem:
+            // In ViewMode.allCases order, as Finder orders them.
+            let modes: [(String, String)] = [("square.grid.2x2", String(localized: "Icons")),
+                                             ("list.bullet", String(localized: "List")),
+                                             ("rectangle.split.3x1", String(localized: "Columns")),
+                                             ("squares.below.rectangle", String(localized: "Gallery"))]
             let group = NSToolbarItemGroup(
                 itemIdentifier: id,
-                images: [NSImage(systemSymbolName: "list.bullet", accessibilityDescription: String(localized: "List"))!,
-                         NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: String(localized: "Icons"))!],
-                selectionMode: .selectOne, labels: [String(localized: "List"), String(localized: "Icons")], target: self, action: #selector(chooseViewMode(_:)))
-            group.selectedIndex = session.viewMode == .icons ? 1 : 0
+                images: modes.map { NSImage(systemSymbolName: $0.0, accessibilityDescription: $0.1)! },
+                selectionMode: .selectOne, labels: modes.map(\.1), target: self, action: #selector(chooseViewMode(_:)))
+            group.selectedIndex = ArchiveSession.ViewMode.allCases.firstIndex(of: session.viewMode)!
             viewModes = group
             return group
         case Self.searchItem:
@@ -206,7 +212,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     @objc private func extractAll() { session.extractAll() }
 
     @objc private func chooseViewMode(_ sender: NSToolbarItemGroup) {
-        session.setViewMode(sender.selectedIndex == 1 ? .icons : .list)
+        session.setViewMode(ArchiveSession.ViewMode.allCases[sender.selectedIndex])
     }
 
     @objc private func navigate(_ sender: NSToolbarItemGroup) {

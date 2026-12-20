@@ -76,7 +76,8 @@ final class InspectorPreview: ObservableObject {
             pixels = CGSize(width: w, height: h)
         }
         let scale = NSScreen.main?.backingScaleFactor ?? 2
-        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 260, height: 162),
+        // Large enough for the gallery's stage; the inspector scales it down.
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 1024, height: 768),
                                                    scale: scale, representationTypes: .thumbnail)
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { rep, error in
             DispatchQueue.main.async {
@@ -96,13 +97,19 @@ final class InspectorPreview: ObservableObject {
 /// selected, what can be done with it, and facts about the archive.
 struct InspectorView: View {
     @ObservedObject var session: ArchiveSession
-    @StateObject private var preview = InspectorPreview()
+    @ObservedObject private var preview: InspectorPreview
+
+    init(session: ArchiveSession) {
+        self.session = session
+        preview = session.preview
+    }
     @State private var showingEncoding = false
 
     var body: some View {
         let nodes = session.selectedNodes
         VStack(alignment: .leading, spacing: 16) {
-            previewBox(nodes)
+            // The gallery shows the preview large already.
+            if session.viewMode != .gallery { previewBox(nodes) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title(nodes))
                     .font(.system(size: 14, weight: .semibold))

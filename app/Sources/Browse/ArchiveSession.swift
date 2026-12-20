@@ -18,7 +18,20 @@ final class ArchiveSession: ObservableObject {
         var folder: String = ""
     }
 
-    enum ViewMode: String { case list, icons }
+    /// The workspace has Finder's four views; the mini window has list and
+    /// icons, too narrow for columns, with Quick Look in place of a gallery.
+    enum ViewMode: String, CaseIterable {
+        // In Finder's order, which the workspace's toolbar follows.
+        case icons, list, columns, gallery
+
+        /// How the mini window shows this mode; the mode saved is kept.
+        var inMiniWindow: ViewMode {
+            switch self {
+            case .list, .columns: .list
+            case .icons, .gallery: .icons
+            }
+        }
+    }
 
     /// A place in the archive for 返回 and 前进: the nested archives
     /// entered (each by its path in the one above) and the folder shown.
@@ -151,6 +164,22 @@ final class ArchiveSession: ObservableObject {
         return query.isEmpty ? l.tree.items(in: l.folder) : l.tree.search(query)
     }
 
+    /// Column view: the folders opened to the right of the folder shown,
+    /// each inside the one before. A trail left from another folder is
+    /// ignored (see `columnFolders`) and comes back with that folder.
+    @Published var columnTrail: [String] = []
+
+    /// The folders column view shows, the folder of the location first.
+    var columnFolders: [String] {
+        guard let l = current else { return [] }
+        var out = [l.folder]
+        for f in columnTrail {
+            guard (f as NSString).deletingLastPathComponent == out.last, l.tree.node(at: f)?.isDir == true else { break }
+            out.append(f)
+        }
+        return out
+    }
+
     /// Folders shown open in the list views, under the level they belong to
     /// (see `expansionKey`): what a disclosure triangle toggles.
     @Published private(set) var expanded: Set<String> = []
@@ -182,7 +211,7 @@ final class ArchiveSession: ObservableObject {
     /// What the arrow keys and shift-clicks move through: the list's lines
     /// in list view, the folder's items in icon view.
     var visibleNodes: [Node] {
-        viewMode == .list ? listRows.map(\.node) : items
+        viewMode.inMiniWindow == .list ? listRows.map(\.node) : items
     }
 
     func isExpanded(_ node: Node) -> Bool {
@@ -429,8 +458,18 @@ final class ArchiveSession: ObservableObject {
     }
 
     func setViewMode(_ m: ViewMode) {
+        if viewMode == .columns && m != .columns { showColumnSelectionFolder() }
         viewMode = m
         Preferences.setViewMode(m.rawValue, for: archiveURL)
+    }
+
+    /// Leaving column view, the folder of the item chosen in the last
+    /// column becomes the one shown, keeping it chosen, as Finder does.
+    private func showColumnSelectionFolder() {
+        guard !isSearching, let l = current, let chosen = cursor.flatMap(l.tree.node(at:)),
+              chosen.parent != l.folder, columnFolders.contains(chosen.parent) else { return }
+        remember()
+        levels[levels.count - 1].folder = chosen.parent
     }
 
     // MARK: - History
@@ -848,6 +887,10 @@ final class ArchiveSession: ObservableObject {
     /// Thumbnails for the icon views; they give way to every other use of
     /// the engine on this archive (see `Thumbnails.hold`).
     lazy var thumbnails = Thumbnails(session: self)
+
+    /// The selected file's preview, shown by the inspector and the gallery
+    /// alike, so the file is extracted once for both.
+    let preview = InspectorPreview()
 
     /// Which archive the list shows, opened or nested: what a thumbnail is
     /// kept under. Nil before the archive is read.

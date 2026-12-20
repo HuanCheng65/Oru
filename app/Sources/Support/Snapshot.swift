@@ -9,7 +9,7 @@ import Combine
 /// replaces Engine.spaceFloor, so a small file can raise the low-space question.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · wait · quit
+///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · mode:<list|icons|columns|gallery> · trail:<a|a/b> · pick:<path> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -89,6 +89,16 @@ enum Snapshot {
                 if let w = (replacement ?? window)()?.childWindows?.first { write(w, name: arg) }
             case "expand": session?.onExpand?()
             case "icons": session?.setViewMode(.icons)
+            case "mode":
+                if let m = ArchiveSession.ViewMode(rawValue: arg) { session?.setViewMode(m) }
+            case "trail":
+                // Column view: folders opened, "|" between them; the last chosen.
+                let trail = arg.split(separator: "|").map(String.init)
+                session?.columnTrail = trail
+                if let last = trail.last { session?.selection = [last]; session?.cursor = last }
+            case "pick":
+                // One item by its path in the archive, chosen alone.
+                session?.selection = [arg]; session?.cursor = arg; session?.anchor = arg
             case "list": session?.setViewMode(.list)
             case "select":
                 if let s = session, let i = Int(arg), i < s.items.count { s.selection.insert(s.items[i].path) }

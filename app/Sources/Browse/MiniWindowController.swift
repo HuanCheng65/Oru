@@ -140,7 +140,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         }
         // Arrow keys as in Finder: up/down move (shift extends), left/right
         // move between tiles in icon view, ⌘↓ opens. ⌘↑ is 前往 › 上层文件夹.
-        let columns = session.viewMode == .icons ? 4 : 1
+        let columns = session.viewMode.inMiniWindow == .icons ? 4 : 1
         // Arrow keys always carry .numericPad and .function; only the real
         // modifiers decide.
         let mods = flags.intersection([.command, .shift, .option, .control])
