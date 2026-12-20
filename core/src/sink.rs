@@ -17,6 +17,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use filetime::FileTime;
+
 use crate::error::{ArcError, Result};
 
 const QUARANTINE: &str = "com.apple.quarantine";
@@ -156,13 +158,13 @@ impl Sink {
         Ok(())
     }
 
-    pub fn dir(&self, rel: &Path, mtime: Option<i64>) -> Result<()> {
+    pub fn dir(&self, rel: &Path, mtime: Option<FileTime>) -> Result<()> {
         let p = self.claim(rel, true)?;
         self.make_dirs(&p)?;
         // An entry for a folder created earlier as a parent: mark it anyway.
         self.mark(&p)?;
         if let Some(t) = mtime {
-            filetime::set_file_mtime(&p, filetime::FileTime::from_unix_time(t, 0))?;
+            filetime::set_file_mtime(&p, t)?;
         }
         Ok(())
     }
@@ -174,7 +176,7 @@ impl Sink {
         data: &mut dyn Read,
         size: u64,
         mode: Option<u32>,
-        mtime: Option<i64>,
+        mtime: Option<FileTime>,
         progress: &Progress,
     ) -> Result<()> {
         let mut out = self.create(rel, Some(size), mode, mtime)?;
@@ -197,7 +199,7 @@ impl Sink {
     /// `size` is the size the archive declares; `None` when the format does
     /// not record it (a bare .bz2 or .zst stream), which leaves the output
     /// unbounded.
-    pub fn create(&self, rel: &Path, size: Option<u64>, mode: Option<u32>, mtime: Option<i64>) -> Result<FileOut<'_>> {
+    pub fn create(&self, rel: &Path, size: Option<u64>, mode: Option<u32>, mtime: Option<FileTime>) -> Result<FileOut<'_>> {
         let path = self.claim(rel, false)?;
         self.make_dirs(path.parent().expect("an entry path has a parent: root"))?;
         let f = OpenOptions::new()
@@ -256,7 +258,7 @@ pub struct FileOut<'s> {
     size: Option<u64>,
     written: u64,
     mode: Option<u32>,
-    mtime: Option<i64>,
+    mtime: Option<FileTime>,
 }
 
 impl FileOut<'_> {
@@ -288,7 +290,7 @@ impl FileOut<'_> {
         drop(self.f);
         self.sink.mark(&self.path)?;
         if let Some(t) = self.mtime {
-            filetime::set_file_mtime(&self.path, filetime::FileTime::from_unix_time(t, 0))?;
+            filetime::set_file_mtime(&self.path, t)?;
         }
         Ok(())
     }
@@ -341,6 +343,12 @@ fn write_overlapped(data: &mut dyn Read, out: FileOut<'_>, progress: &Progress) 
         decoded?;
         out.finish()
     })
+}
+
+/// A modification time stored in whole seconds (ZIP's DOS time, a tar
+/// header): the formats that keep finer times pass a FileTime directly.
+pub fn whole_seconds(secs: i64) -> FileTime {
+    FileTime::from_unix_time(secs, 0)
 }
 
 fn read_error(e: io::Error) -> ArcError {

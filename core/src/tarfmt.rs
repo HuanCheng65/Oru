@@ -8,7 +8,7 @@ use crate::encoding;
 use crate::error::{ArcError, Result};
 use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest};
 use crate::select::{plan, Planned};
-use crate::sink::{ensure_space, safe_relative, Progress, Sink};
+use crate::sink::{ensure_space, safe_relative, whole_seconds, Progress, Sink};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Codec {
@@ -217,11 +217,11 @@ impl TarBackend {
             let Some(rel) = wanted.get(&(i as u32)) else { continue };
             let m = &self.metas[i];
             match m.kind {
-                Kind::Dir => sink.dir(rel, m.mtime)?,
+                Kind::Dir => sink.dir(rel, m.mtime.map(whole_seconds))?,
                 Kind::File => {
                     // Progress is driven by the stream position, not file bytes.
                     let quiet = Progress::new(u64::MAX, &|_, _| true);
-                    sink.file(rel, &mut e, m.size, m.mode, m.mtime, &quiet)?;
+                    sink.file(rel, &mut e, m.size, m.mode, m.mtime.map(whole_seconds), &quiet)?;
                     progress.check()?;
                 }
                 Kind::Symlink => {

@@ -3,9 +3,8 @@
 Usage: roundtrip.py <arc-binary> <7zz> <work-dir>
 
 Every archive is also tested by the official 7zz as an independent reader.
-Compares content, permission bits, mtimes and symlink targets. Mtimes
-compare in whole seconds: the archive keeps 100 ns, but extraction sets
-whole seconds (for every format). Needs ARC_7Z_LIB in the environment.
+Compares content, permission bits, mtimes (to 100 ns, 7z's resolution)
+and symlink targets. Needs ARC_7Z_LIB in the environment.
 """
 import hashlib
 import json
@@ -42,7 +41,7 @@ def tree(root):
                 out[rel] = ("d", oct(st.st_mode & 0o777))
             else:
                 digest = hashlib.sha256(open(p, "rb").read()).hexdigest()[:16]
-                out[rel] = ("f", digest, oct(st.st_mode & 0o777), st.st_mtime_ns // 1_000_000_000)
+                out[rel] = ("f", digest, oct(st.st_mode & 0o777), st.st_mtime_ns // 100)
     return out
 
 

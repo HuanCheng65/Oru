@@ -48,6 +48,7 @@ typedef struct {
   uint64_t pack_size;
   int64_t mtime;        /* seconds since the Unix epoch */
   uint32_t posix_mode;  /* st_mode bits, including the file type */
+  uint32_t mtime_nsec;  /* nanoseconds past `mtime` (100 ns resolution) */
   uint8_t size_defined;
   uint8_t pack_size_defined;
   uint8_t mtime_defined;

@@ -13,7 +13,7 @@ use crate::encoding;
 use crate::error::{ArcError, Result};
 use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest};
 use crate::select::{plan, Planned};
-use crate::sink::{ensure_space, Progress, Sink};
+use crate::sink::{ensure_space, whole_seconds, Progress, Sink};
 
 /// A cheaply clonable positioned reader: clones share one file descriptor
 /// and read with `pread`, so every worker thread can hold its own cursor.
@@ -179,7 +179,7 @@ impl ZipBackend {
         let (dirs, rest): (Vec<_>, Vec<_>) =
             items.into_iter().partition(|(i, _)| self.metas[*i as usize].is_dir);
         for (i, rel) in &dirs {
-            sink.dir(rel, self.metas[*i as usize].mtime)?;
+            sink.dir(rel, self.metas[*i as usize].mtime.map(whole_seconds))?;
         }
         let metas = &self.metas;
         let archive = &self.archive;
@@ -200,7 +200,7 @@ impl ZipBackend {
                         f.read_to_string(&mut target).map_err(ArcError::other)?;
                         return sink.symlink(rel, target);
                     }
-                    sink.file(rel, &mut f, m.size, m.mode, m.mtime, &progress)
+                    sink.file(rel, &mut f, m.size, m.mode, m.mtime.map(whole_seconds), &progress)
                 },
             )
             .collect::<Result<Vec<()>>>()?;

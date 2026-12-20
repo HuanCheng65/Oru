@@ -43,6 +43,7 @@ struct Item {
     pack_size: u64,
     mtime: i64,
     posix_mode: u32,
+    mtime_nsec: u32,
     size_defined: u8,
     pack_size_defined: u8,
     mtime_defined: u8,
@@ -270,7 +271,8 @@ struct Meta {
     path: String,
     is_dir: bool,
     size: Option<u64>,
-    mtime: Option<i64>,
+    /// Full resolution (7z and RAR keep 100 ns); Entry::mtime is seconds.
+    mtime: Option<filetime::FileTime>,
     mode: Option<u32>,
     encrypted: bool,
     symlink: Option<String>,
@@ -350,6 +352,7 @@ impl SevenBackend {
             let is_dir = it.is_dir != 0 || mode.is_some_and(|m| m & S_IFMT == S_IFDIR);
             let size = if is_dir { Some(0) } else { (it.size_defined != 0).then_some(it.size) };
             let mtime = (it.mtime_defined != 0).then_some(it.mtime);
+            let exact = (it.mtime_defined != 0).then(|| filetime::FileTime::from_unix_time(it.mtime, it.mtime_nsec));
             backend.entries.push(Entry {
                 index: i,
                 path: p.clone(),
@@ -364,7 +367,7 @@ impl SevenBackend {
                 path: p,
                 is_dir,
                 size,
-                mtime,
+                mtime: exact,
                 mode,
                 encrypted: it.encrypted != 0,
                 symlink: opt_cstr(it.symlink),

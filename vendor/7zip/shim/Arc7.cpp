@@ -355,6 +355,7 @@ static HRESULT ReadItems(arc7_archive *a)
       {
         // FILETIME counts 100 ns ticks from 1601-01-01 UTC.
         it.mtime = (Int64)(ft / 10000000) - (Int64)11644473600;
+        it.mtime_nsec = (uint32_t)(ft % 10000000) * 100;
         it.mtime_defined = 1;
       }
     }
