@@ -15,7 +15,7 @@ enum DragOut {
         let quarantine = session.archiveURL.path
         let name = node.name
         provider.suggestedName = name
-        let type: UTType = node.isDir ? .folder : (UTType(filenameExtension: node.ext) ?? .data)
+        let type: UTType = node.isDir ? .folder : .data
         provider.registerFileRepresentation(for: type, visibility: .all, openInPlace: false) { completion in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
