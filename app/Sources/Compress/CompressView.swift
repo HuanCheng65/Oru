@@ -20,6 +20,13 @@ final class CompressModel: ObservableObject {
     @Published var password = ""
     @Published var encryption: CompressRequest.Encryption = .standard
     @Published var level: CompressRequest.Level = .normal
+    @Published var format: CompressRequest.Format = .zip
+    /// 7z only: the file names are encrypted too, so nothing is listed
+    /// without the password.
+    @Published var encryptNames = false
+    /// 7z only: split into volumes of `volumeMB` megabytes.
+    @Published var split = false
+    @Published var volumeMB = 100
     @Published var trashOriginals = false
     @Published var showMore = false
     @Published private(set) var phase: Phase = .editing
@@ -72,15 +79,30 @@ final class CompressModel: ObservableObject {
         return Format.joined(names + more, Format.size(totalSize))
     }
 
-    var output: URL { folder.appendingPathComponent(name.trimmingCharacters(in: .whitespaces) + ".zip") }
+    private var ext: String { format == .zip ? "zip" : "7z" }
+
+    var output: URL { folder.appendingPathComponent(name.trimmingCharacters(in: .whitespaces) + "." + ext) }
+
+    /// Volumes are written only for 7z (ZIP volumes are not supported).
+    var splits: Bool { format == .sevenZ && split }
 
     var canSubmit: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty && !name.contains("/") && (!usePassword || !password.isEmpty)
+            && (!splits || volumeMB > 0)
+    }
+
+    /// The archive's names already in use: itself, or with volumes its first one.
+    private func taken(_ url: URL) -> Bool {
+        Placement.exists(url) || (splits && Placement.exists(Self.volume(url, 1)))
+    }
+
+    private static func volume(_ url: URL, _ n: Int) -> URL {
+        url.appendingPathExtension(String(format: "%03d", n))
     }
 
     func submit() {
         guard canSubmit else { return }
-        if Placement.exists(output) {
+        if taken(output) {
             phase = .conflict(output.lastPathComponent)
             return
         }
@@ -90,10 +112,22 @@ final class CompressModel: ObservableObject {
     func resolveConflict(_ r: Placement.Resolution) {
         switch r {
         case .keepBoth:
-            run(to: Placement.uniqueTarget(output))
+            let volumes = splits
+            run(to: Placement.uniqueTarget(output) { volumes && Placement.exists(Self.volume($0, 1)) })
         case .replace:
             do {
-                try FileManager.default.trashItem(at: output, resultingItemURL: nil)
+                // The archive, and every volume of an old split one.
+                var old = [output]
+                if splits {
+                    var n = 1
+                    while Placement.exists(Self.volume(output, n)) {
+                        old.append(Self.volume(output, n))
+                        n += 1
+                    }
+                }
+                for url in old where Placement.exists(url) {
+                    try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                }
             } catch {
                 phase = .problem(.init(title: "无法压缩", message: nil, detail: error.localizedDescription))
                 return
@@ -112,11 +146,12 @@ final class CompressModel: ObservableObject {
         }
         let req = CompressRequest(
             sources: sources.map(\.path), output: staging.appendingPathComponent(out.lastPathComponent).path,
-            format: .zip,
+            format: format,
             password: usePassword ? password : nil,
-            encryption: usePassword ? encryption : nil,
-            encryptNames: false,
-            volumeSize: nil,
+            // ZIP chooses how to encrypt; 7z always uses AES-256.
+            encryption: usePassword && format == .zip ? encryption : nil,
+            encryptNames: usePassword && format == .sevenZ && encryptNames,
+            volumeSize: splits ? UInt64(volumeMB) * 1_000_000 : nil,
             level: level)
         let sink = ProgressSink { [weak self] p in
             Task { @MainActor in
@@ -128,16 +163,22 @@ final class CompressModel: ObservableObject {
         phase = .compressing(0)
         let trash = trashOriginals
         let sources = self.sources
+        let folder = self.folder
         Task.detached(priority: .userInitiated) {
-            let r = Result { () throws -> CompressResult in
-                // Whatever happens, the staging folder goes; on success its
-                // archive is moved out first.
+            let r = Result { () throws -> [URL] in
+                // Whatever happens, the staging folder goes; on success what
+                // was written (the archive, or each of its volumes) is moved
+                // out first.
                 defer { Self.removeStaging(staging) }
                 let result = try Engine.compress(req, sink: sink)
-                try FileManager.default.moveItem(at: staging.appendingPathComponent(out.lastPathComponent), to: out)
-                return result
+                return try result.outputs.map { path in
+                    let written = URL(fileURLWithPath: path)
+                    let placed = folder.appendingPathComponent(written.lastPathComponent)
+                    try FileManager.default.moveItem(at: written, to: placed)
+                    return placed
+                }
             }
-            await MainActor.run { self.done(r, out: out, trash: trash, sources: sources) }
+            await MainActor.run { self.done(r, trash: trash, sources: sources) }
         }
     }
 
@@ -149,10 +190,10 @@ final class CompressModel: ObservableObject {
         }
     }
 
-    private func done(_ r: Result<CompressResult, Error>, out: URL, trash: Bool, sources: [URL]) {
+    private func done(_ r: Result<[URL], Error>, trash: Bool, sources: [URL]) {
         sink = nil
         switch r {
-        case .success:
+        case .success(let placed):
             if trash {
                 do {
                     for s in sources { try FileManager.default.trashItem(at: s, resultingItemURL: nil) }
@@ -161,7 +202,7 @@ final class CompressModel: ObservableObject {
                     return
                 }
             }
-            NSWorkspace.shared.activateFileViewerSelecting([out])
+            NSWorkspace.shared.activateFileViewerSelecting(placed)
             onClose?()
         case .failure(let e as EngineError) where e.kind == .cancelled:
             if direct { onClose?() } else { phase = .editing }
@@ -244,10 +285,15 @@ struct CompressView: View {
                     .onSubmit { model.submit() }
                     .padding(.horizontal, 12)
                 Divider().frame(height: 20)
-                Text(".zip")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
+                Picker("格式", selection: $model.format) {
+                    Text(".zip").tag(CompressRequest.Format.zip)
+                    Text(".7z").tag(CompressRequest.Format.sevenZ)
+                }
+                .pickerStyle(.menu)
+                .buttonStyle(.borderless)
+                .labelsHidden()
+                .fixedSize()
+                .padding(.horizontal, 8)
             }
             .frame(height: 36)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.045)))
@@ -273,15 +319,23 @@ struct CompressView: View {
                                 .labelsHidden()
                         }
                         Divider().padding(.leading, 12)
-                        row {
-                            Text("加密方式")
-                            Spacer()
-                            Picker("加密方式", selection: $model.encryption) {
-                                Text("通用（Windows 自带工具可打开）").tag(CompressRequest.Encryption.standard)
-                                Text("AES-256（更安全）").tag(CompressRequest.Encryption.aes256)
+                        if model.format == .zip {
+                            row {
+                                Text("加密方式")
+                                Spacer()
+                                Picker("加密方式", selection: $model.encryption) {
+                                    Text("通用（Windows 自带工具可打开）").tag(CompressRequest.Encryption.standard)
+                                    Text("AES-256（更安全）").tag(CompressRequest.Encryption.aes256)
+                                }
+                                .labelsHidden()
+                                .fixedSize()
                             }
-                            .labelsHidden()
-                            .fixedSize()
+                        } else {
+                            row {
+                                Toggle("加密文件名", isOn: $model.encryptNames)
+                                    .toggleStyle(.checkbox)
+                                Spacer()
+                            }
                         }
                     }
                 }
@@ -300,6 +354,21 @@ struct CompressView: View {
                             .pickerStyle(.segmented)
                             .labelsHidden()
                             .fixedSize()
+                        }
+                        if model.format == .sevenZ {
+                            Divider().padding(.leading, 12)
+                            row {
+                                Toggle("分卷，每卷不超过", isOn: $model.split)
+                                    .toggleStyle(.checkbox)
+                                Spacer()
+                                TextField("每卷大小", value: $model.volumeMB, format: .number)
+                                    .textFieldStyle(.roundedBorder)
+                                    .multilineTextAlignment(.trailing)
+                                    .labelsHidden()
+                                    .frame(width: 64)
+                                    .disabled(!model.split)
+                                Text("MB")
+                            }
                         }
                         Divider().padding(.leading, 12)
                         row {

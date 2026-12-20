@@ -65,8 +65,9 @@ enum Placement {
         (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
     }
 
-    /// "名称 2", "名称 3"… as Finder names copies.
-    static func uniqueTarget(_ url: URL) -> URL {
+    /// "名称 2", "名称 3"… as Finder names copies. `alsoTaken`: other names a
+    /// candidate rules out (the first volume of a split archive).
+    static func uniqueTarget(_ url: URL, alsoTaken: (URL) -> Bool = { _ in false }) -> URL {
         let dir = url.deletingLastPathComponent()
         let ext = url.pathExtension
         let stem = ext.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
@@ -74,7 +75,7 @@ enum Placement {
         while true {
             let name = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
             let candidate = dir.appendingPathComponent(name)
-            if !exists(candidate) { return candidate }
+            if !exists(candidate) && !alsoTaken(candidate) { return candidate }
             n += 1
         }
     }

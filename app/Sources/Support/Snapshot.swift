@@ -7,7 +7,7 @@ import Combine
 /// window's content after each `snap`, then quits.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · 7z · encnames · split:<MB> · keepbothc · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -88,6 +88,10 @@ enum Snapshot {
             case "submit": compress?.submit()
             case "password": compress?.usePassword = true; compress?.password = "secret"
             case "more": compress?.showMore = true
+            case "7z": compress?.format = .sevenZ
+            case "encnames": compress?.encryptNames = true
+            case "split": compress?.split = true; compress?.volumeMB = Int(arg) ?? 0
+            case "keepbothc": compress?.resolveConflict(.keepBoth)
             case "encoding": session?.setEncoding(arg)
             case "snapall":
                 for (i, w) in NSApp.windows.enumerated() where w.isVisible { write(w, name: "\(arg)-w\(i)") }
