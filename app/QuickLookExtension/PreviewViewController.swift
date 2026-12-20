@@ -14,7 +14,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         let content: PreviewContent
         if PreviewContent.isVolume(url) {
             content = .volume
-        } else if let cap = PreviewContent.streamCap(for: url) {
+        } else if let cap = try PreviewContent.streamCap(for: url) {
             content = .tooLarge(cap)
         } else {
             // Listing reads the archive: keep it off the main thread.
@@ -61,12 +61,16 @@ enum PreviewContent {
     /// product doc asks; BetterZip does the same.
     static let streamLimit: UInt64 = 256_000_000
 
-    static func streamCap(for url: URL) -> UInt64? {
+    /// Throws when the file's size cannot be read: Quick Look then shows
+    /// its generic preview rather than one that may read gigabytes.
+    static func streamCap(for url: URL) throws -> UInt64? {
         let name = url.lastPathComponent.lowercased()
         let streamed = [".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tbz", ".tar.xz", ".txz", ".tar.zst", ".tzst"]
         guard streamed.contains(where: name.hasSuffix) else { return nil }
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(UInt64.init) ?? 0
-        return size > streamLimit ? streamLimit : nil
+        guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+            throw EngineError(.other, "no size for \(url.path)")
+        }
+        return UInt64(size) > streamLimit ? streamLimit : nil
     }
 
     var preferredSize: NSSize {
