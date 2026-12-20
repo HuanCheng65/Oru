@@ -516,7 +516,10 @@ private struct PasswordView: View {
         .frame(maxWidth: .infinity)
         .onAppear { focused = true }
         .onChange(of: wrong) { text = ""; focused = true }
-        .onReceive(NotificationCenter.default.publisher(for: .submitPassword)) { _ in submit() }
+        // Only this window's button: another window may be asking for a password too.
+        .onReceive(NotificationCenter.default.publisher(for: .submitPassword)) { n in
+            if n.object as AnyObject === session { submit() }
+        }
     }
 
     private func submit() {
@@ -621,7 +624,7 @@ private struct Footer: View {
                 Button("取消") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
                 Button(wrong ? "重试" : "解压") {
-                    NotificationCenter.default.post(name: .submitPassword, object: nil)
+                    NotificationCenter.default.post(name: .submitPassword, object: session)
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
