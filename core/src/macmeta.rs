@@ -287,8 +287,25 @@ pub fn read(p: &Path) -> Result<Attrs> {
     Ok(out)
 }
 
-/// Sets each attribute on `p` itself (not a symlink's target).
+/// Sets each attribute on `p` itself (not a symlink's target). A file or
+/// folder extracted read-only refuses attributes, so its owner is given
+/// write permission for the moment and its mode put back afterwards.
 pub fn apply(p: &Path, attrs: &[(String, Vec<u8>)]) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let md = std::fs::symlink_metadata(p)?;
+    let mode = md.permissions().mode();
+    let lend = !md.file_type().is_symlink() && mode & 0o200 == 0;
+    if lend {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode | 0o200))?;
+    }
+    let set = set_all(p, attrs);
+    if lend {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode))?;
+    }
+    set
+}
+
+fn set_all(p: &Path, attrs: &[(String, Vec<u8>)]) -> Result<()> {
     let cp = cpath(p)?;
     for (name, value) in attrs.iter().filter(|(n, _)| carried(n)) {
         let cn = CString::new(name.as_bytes()).map_err(ArcError::other)?;

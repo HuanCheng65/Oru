@@ -486,12 +486,13 @@ impl SevenBackend {
                 indices.len() - done.len()
             )));
         }
-        macmeta::restore(dest, &meta)?;
         sink.finish()?;
         // Hard links point at files written above; both ends are inside dest.
         for (rel, target) in hardlinks.into_inner().expect("hardlink lock") {
             std::fs::hard_link(dest.join(&target), dest.join(&rel))?;
         }
+        // Last: every entry, symlinks and hard links included, now exists.
+        macmeta::restore(dest, &meta)?;
         progress.finish()
     }
 

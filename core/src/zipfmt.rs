@@ -211,8 +211,9 @@ impl ZipBackend {
                 },
             )
             .collect::<Result<Vec<()>>>()?;
-        macmeta::restore(root, &meta)?;
+        // After finish: symlinks are made there, and may carry metadata too.
         sink.finish()?;
+        macmeta::restore(root, &meta)?;
         progress.finish()
     }
 }
