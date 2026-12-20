@@ -158,6 +158,7 @@ public:
   UString Password;
   bool PasswordAsked;
   std::string Missing;  // first volume that was looked for and not found
+  std::string Failure;  // a volume that exists but could not be opened
 
   COpenCallback(): HasPassword(false), PasswordAsked(false) {}
 };
@@ -184,6 +185,14 @@ Z7_COM7F_IMF(COpenCallback::GetStream(const wchar_t *name, IInStream **inStream)
   CMyComPtr<IInStream> s(spec);
   if (!spec->Open(path))
   {
+    // Only an absent file is a missing volume; anything else (too many
+    // open files, no permission) is an error with its own cause.
+    if (errno != ENOENT)
+    {
+      if (Failure.empty())
+        Failure = "cannot open volume " + n + ": " + strerror(errno);
+      return E_FAIL;
+    }
     if (Missing.empty())
       Missing = n;
     return S_FALSE;
@@ -432,7 +441,8 @@ static int32_t OpenImpl(const char *path, const char *password, arc7_archive **o
 
   st->hresult = (int32_t)r;
   CopyOut(st->missing_volume, sizeof(st->missing_volume), cbSpec->Missing);
-  if (r != S_OK)
+  CopyOut(st->message, sizeof(st->message), cbSpec->Failure);
+  if (r != S_OK || !cbSpec->Failure.empty())
   {
     delete a;
     return 1;
