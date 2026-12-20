@@ -17,6 +17,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     private var observers: Set<AnyCancellable> = []
 
     private static let navigationItem = NSToolbarItem.Identifier("navigation")
+    private static let viewModeItem = NSToolbarItem.Identifier("viewMode")
+    private weak var viewModes: NSToolbarItemGroup?
     private static let extractAllItem = NSToolbarItem.Identifier("extractAll")
     private weak var navigation: NSToolbarItemGroup?
     private static let searchItem = NSToolbarItem.Identifier("search")
@@ -54,6 +56,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         // History and phase change what 返回 and 前进 can do.
         Publishers.CombineLatest3(session.$backStack, session.$forwardStack, session.$phase)
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateNavigation() } }
+            .store(in: &observers)
+        // The mini window may have changed it before handing over.
+        session.$viewMode.sink { [weak self] mode in self?.viewModes?.selectedIndex = mode == .icons ? 1 : 0 }
             .store(in: &observers)
         // Moving to another folder clears the search: the field follows.
         session.$searchText.sink { [weak self] text in
@@ -121,7 +126,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.navigationItem, .flexibleSpace, Self.searchItem, Self.extractAllItem]
+        [Self.navigationItem, .flexibleSpace, Self.viewModeItem, Self.searchItem, Self.extractAllItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -141,6 +146,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             group.autovalidates = false
             navigation = group
             updateNavigation()
+            return group
+        case Self.viewModeItem:
+            let group = NSToolbarItemGroup(
+                itemIdentifier: id,
+                images: [NSImage(systemSymbolName: "list.bullet", accessibilityDescription: "列表")!,
+                         NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: "图标")!],
+                selectionMode: .selectOne, labels: ["列表", "图标"], target: self, action: #selector(chooseViewMode(_:)))
+            group.selectedIndex = session.viewMode == .icons ? 1 : 0
+            viewModes = group
             return group
         case Self.searchItem:
             let item = NSSearchToolbarItem(itemIdentifier: id)
@@ -165,6 +179,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     @objc private func extractAll() { session.extractAll() }
+
+    @objc private func chooseViewMode(_ sender: NSToolbarItemGroup) {
+        session.setViewMode(sender.selectedIndex == 1 ? .icons : .list)
+    }
 
     @objc private func navigate(_ sender: NSToolbarItemGroup) {
         if sender.selectedIndex == 0 { session.goBack() } else { session.goForward() }

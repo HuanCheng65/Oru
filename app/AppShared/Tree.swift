@@ -94,7 +94,13 @@ struct Tree {
 
     /// Files and folders anywhere in the archive whose name contains `query`.
     func search(_ query: String) -> [Node] {
-        children.values.flatMap { $0 }.filter { $0.name.localizedStandardContains(query) }
+        children.values.flatMap { $0 }
+            .filter { $0.name.localizedStandardContains(query) }
+            .sorted { a, b in
+                if a.isDir != b.isDir { return a.isDir }
+                let byName = a.name.localizedStandardCompare(b.name)
+                return byName == .orderedSame ? a.path < b.path : byName == .orderedAscending
+            }
     }
 
     func childCount(of folder: String) -> Int { children[folder]?.count ?? 0 }
