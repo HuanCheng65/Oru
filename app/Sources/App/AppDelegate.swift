@@ -67,10 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             startServing()
             return
         }
-        // Launched from the Dock or Finder without a file: ask for one.
+        // Launched from the Dock or Finder without a file.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let self, !self.launchedWithFiles, self.archiveWindows.isEmpty, self.compressWindows.isEmpty else { return }
-            self.showOpenPanel()
+            self.showWelcome()
         }
     }
 
@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         becomeRegular()
-        if !flag { showOpenPanel() }
+        if !flag { showWelcome() }
         return true
     }
 
@@ -268,6 +268,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
+    private var welcomeWindow: NSWindow?
+
+    /// The window for opening the app without a file: one, brought forward
+    /// when open already. It closes once it has handed files on.
+    func showWelcome() {
+        becomeRegular()
+        // A closed one is made anew, so its setup list is decided again.
+        let w = (welcomeWindow?.isVisible == true ? welcomeWindow : nil) ?? {
+            let view = WelcomeView(
+                open: { [weak self] urls in
+                    self?.welcomeWindow?.close()
+                    self?.handle(urls)
+                },
+                showOpenPanel: { [weak self] in
+                    if self?.showOpenPanel() == true { self?.welcomeWindow?.close() }
+                },
+                showCompressPanel: { [weak self] in
+                    if self?.showCompressPanel() == true { self?.welcomeWindow?.close() }
+                })
+            let w = NSWindow(contentViewController: NSHostingController(rootView: view))
+            w.styleMask = [.titled, .closable, .miniaturizable]
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.title = "Oru"
+            w.isReleasedWhenClosed = false
+            w.center()
+            welcomeWindow = w
+            #if DEBUG
+            Snapshot.start(session: nil) { [weak w] in w }
+            #endif
+            return w
+        }()
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
     private var aboutWindow: NSWindow?
     private var licensesWindow: NSWindow?
 
@@ -360,7 +396,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
-    func showOpenPanel() {
+    /// True when files were chosen.
+    @discardableResult
+    func showOpenPanel() -> Bool {
         becomeRegular()
         let p = NSOpenPanel()
         p.allowsMultipleSelection = true
@@ -369,21 +407,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         p.prompt = String(localized: "Open")
         p.message = String(localized: "Choose an archive, or files to compress")
         NSApp.activate()
-        if p.runModal() == .OK {
-            handle(p.urls)
-        }
+        guard p.runModal() == .OK else { return false }
+        handle(p.urls)
+        return true
     }
 
-    func showCompressPanel() {
+    /// True when files were chosen.
+    @discardableResult
+    func showCompressPanel() -> Bool {
         let p = NSOpenPanel()
         p.allowsMultipleSelection = true
         p.canChooseDirectories = true
         p.canChooseFiles = true
         p.prompt = String(localized: "Choose")
         NSApp.activate()
-        if p.runModal() == .OK {
-            openCompress(p.urls)
-        }
+        guard p.runModal() == .OK else { return false }
+        openCompress(p.urls)
+        return true
     }
 }
 

@@ -34,6 +34,22 @@
         }
       }
     },
+    "%@ also preview archives": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 也提供预览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ 也提供預覽"
+          }
+        }
+      }
+    },
     "%lld archives": {
       "localizations": {
         "en": {
@@ -166,6 +182,40 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "%lld 個檔案"
+          }
+        }
+      }
+    },
+    "%lld formats": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld format"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld formats"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 种格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld 種格式"
           }
         }
       }
@@ -519,6 +569,22 @@
         }
       }
     },
+    "Can’t read the state of Oru’s extensions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取 Oru 扩展的状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法讀取 Oru 延伸功能的狀態"
+          }
+        }
+      }
+    },
     "Can’t read the state of Oru’s extensions. %@": {
       "localizations": {
         "zh-Hans": {
@@ -643,6 +709,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "選取壓縮檔，或選取要壓縮的檔案"
+          }
+        }
+      }
+    },
+    "Choose Formats…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择格式…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "選取格式⋯"
           }
         }
       }
@@ -835,6 +917,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "全部取消"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已完成"
+          }
+        }
+      }
+    },
+    "Drop archives to extract, or files and folders to compress": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖入压缩包解压，拖入文件或文件夹压缩"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "拖入壓縮檔解壓縮，拖入檔案或檔案夾壓縮"
           }
         }
       }
@@ -1274,6 +1388,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Finder"
+          }
+        }
+      }
+    },
+    "Finder right-click menu": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "访达右键菜单"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Finder 右鍵選單"
           }
         }
       }
@@ -1791,6 +1921,22 @@
         }
       }
     },
+    "Not set up": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "未設定"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "zh-Hans": {
@@ -1851,6 +1997,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "打開"
+          }
+        }
+      }
+    },
+    "Open archives in Oru when double-clicked": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双击压缩包时用 Oru 打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "按兩下壓縮檔時用 Oru 打開"
           }
         }
       }
@@ -2236,6 +2398,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "全部選取"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "設定"
           }
         }
       }
