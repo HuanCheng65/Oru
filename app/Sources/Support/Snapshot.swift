@@ -7,7 +7,7 @@ import Combine
 /// window's content after each `snap`, then quits.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -66,6 +66,21 @@ enum Snapshot {
             case "extractsel": session?.extractSelected()
             case "extractto": session?.extractSelected(to: URL(fileURLWithPath: arg))
             case "search": session?.searchText = arg
+            case "promise":
+                // promise:<row>:<folder> writes row's file as a drop into folder would.
+                let parts = arg.split(separator: ":", maxSplits: 1).map(String.init)
+                if let s = session, parts.count == 2, let i = Int(parts[0]), i < s.items.count {
+                    let node = s.items[i]
+                    let promises = DragPromises()
+                    if let p = promises.promise(for: node, in: s) {
+                        let dest = URL(fileURLWithPath: parts[1]).appendingPathComponent(node.name)
+                        DispatchQueue.global().async {
+                            promises.filePromiseProvider(p, writePromiseTo: dest) { error in
+                                NSLog("Snapshot: promise %@ -> %@", node.name, String(describing: error))
+                            }
+                        }
+                    }
+                }
             case "keepboth": session?.resolveConflict(.keepBoth)
             case "replace": session?.resolveConflict(.replace)
             case "pw": session?.submitPassword(arg)

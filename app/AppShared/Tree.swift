@@ -41,6 +41,8 @@ struct Node: Identifiable, Hashable {
 /// Folder structure built from the flat entry list.
 struct Tree {
     private(set) var children: [String: [Node]] = [:]
+    /// Every node by its path, for looking up a selection without scanning.
+    private(set) var byPath: [String: Node] = [:]
     private(set) var fileCount = 0
     private var subtree: [String: [UInt32]] = [:]
 
@@ -78,6 +80,9 @@ struct Tree {
             let name = (e.path as NSString).lastPathComponent
             folders[parent, default: [:]][name] = Node(path: e.path, name: name, isDir: false, size: e.size, mtime: e.mtime, entryIndex: e.index)
         }
+        for nodes in folders.values {
+            for n in nodes.values { byPath[n.path] = n }
+        }
         for (folder, nodes) in folders {
             children[folder] = nodes.values.sorted { a, b in
                 if a.isDir != b.isDir { return a.isDir }
@@ -88,9 +93,7 @@ struct Tree {
 
     func items(in folder: String) -> [Node] { children[folder] ?? [] }
 
-    func node(at path: String) -> Node? {
-        items(in: (path as NSString).deletingLastPathComponent).first { $0.path == path }
-    }
+    func node(at path: String) -> Node? { byPath[path] }
 
     /// Files and folders anywhere in the archive whose name contains `query`.
     func search(_ query: String) -> [Node] {

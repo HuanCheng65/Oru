@@ -178,7 +178,15 @@ final class ArchiveSession: ObservableObject {
 
     var encoding: EncodingInfo? { current?.info.encoding }
 
-    var selectedNodes: [Node] { items.filter { selection.contains($0.path) } }
+    /// The selection, in the list's order. Looked up by path: scanning a
+    /// folder of tens of thousands of files on every redraw shows.
+    var selectedNodes: [Node] {
+        guard let tree = current?.tree else { return [] }
+        return selection.compactMap { tree.node(at: $0) }.sorted { a, b in
+            if a.isDir != b.isDir { return a.isDir }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
 
     // MARK: - Opening
 
