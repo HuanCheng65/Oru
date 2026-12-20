@@ -15,8 +15,8 @@ final class ProgressSink: @unchecked Sendable {
     private let onProgress: @Sendable (Double) -> Void
     /// Asked, with the free bytes, when an extraction would leave less than
     /// `Engine.spaceFloor` free; answer with `proceedDespiteLowSpace` or
-    /// `cancel`. Without it the extraction never asks, and a full disk ends
-    /// it: for extractions with no window to ask in.
+    /// `cancel`. Without it the extraction stops there with disk_full: for
+    /// extractions with no window to ask in.
     fileprivate let onLowSpace: (@Sendable (UInt64) -> Void)?
 
     init(onProgress: @escaping @Sendable (Double) -> Void, onLowSpace: (@Sendable (UInt64) -> Void)? = nil) {
@@ -105,8 +105,9 @@ struct ExtractRequest: Encodable {
     /// False: names differing only in case fail before anything is written.
     /// True: the later one gets a number added.
     var renameCaseCollisions: Bool
-    /// Set by `Engine.extract` from the sink: see `ProgressSink.onLowSpace`.
+    /// Set by `Engine.extract`: see `Engine.spaceFloor`.
     fileprivate(set) var spaceFloor: UInt64? = nil
+    fileprivate(set) var askLowSpace = false
 }
 
 struct CompressRequest: Encodable {
@@ -268,8 +269,8 @@ enum Engine {
         return info
     }
 
-    /// Free space an extraction asks about before going below, when its
-    /// sink can ask: room for the system and other apps to keep working.
+    /// Free space a file of unknown size may not take an extraction below
+    /// unasked: room for the system and other apps to keep working.
     static let spaceFloor: UInt64 = {
         #if DEBUG
         // The snapshot harness raises it above the free space, so a small
@@ -284,7 +285,8 @@ enum Engine {
 
     static func extract(_ h: ArchiveHandle, _ req: ExtractRequest, sink: ProgressSink) throws {
         var req = req
-        req.spaceFloor = sink.onLowSpace == nil ? nil : spaceFloor
+        req.spaceFloor = spaceFloor
+        req.askLowSpace = sink.onLowSpace != nil
         let json = try encoder.encode(req)
         let client = EngineClient.shared
         let envelope = try client.operation(sink) { op in

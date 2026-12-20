@@ -386,8 +386,10 @@ private struct Browser: View {
     }
 
     private var isExtracting: Bool {
-        if case .extracting = session.phase { return true }
-        return false
+        switch session.phase {
+        case .extracting, .lowSpace: return true
+        default: return false
+        }
     }
 }
 

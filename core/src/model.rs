@@ -65,13 +65,16 @@ pub struct ExtractRequest {
     /// True: the later one in the archive gets " 2" (or 3, …) added.
     pub rename_case_collisions: bool,
     /// Free space, in bytes, that writing a file of unknown size may not
-    /// bring the destination below unasked. Once it would, the extraction
-    /// asks once, through its low-space callback, whether to go on; no ends
-    /// it as Cancelled. `None`: it never asks, and a full disk ends it with
-    /// DiskFull. Files of known size were checked against free space before
-    /// anything was written.
+    /// bring the destination below. Files of known size were checked against
+    /// free space before anything was written. `None`: no floor, and a full
+    /// disk ends the extraction with DiskFull.
     #[serde(default)]
     pub space_floor: Option<u64>,
+    /// At the floor, ask once through the low-space callback whether to go
+    /// on (no ends the extraction as Cancelled). False: stop with DiskFull,
+    /// for extractions with no one to ask (previews, opening, drag-out).
+    #[serde(default)]
+    pub ask_low_space: bool,
 }
 
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]

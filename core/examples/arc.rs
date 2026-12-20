@@ -20,7 +20,8 @@ fn main() {
         eprint!("\r{:>5.1}%", d as f64 * 100.0 / t.max(1) as f64);
         true
     };
-    // ARC_LOW_SPACE=continue answers the low-space question with yes.
+    // With ARC_LOW_SPACE set the floor asks: "continue" answers yes. Unset,
+    // reaching the floor fails with disk_full.
     let low_space = |free: u64| {
         let go = std::env::var("ARC_LOW_SPACE").is_ok_and(|v| v == "continue");
         eprintln!("\nlow space: {free} bytes free; {}", if go { "continuing" } else { "stopping" });
@@ -42,6 +43,7 @@ fn main() {
                 quarantine_from: Some(a[2].clone()),
                 rename_case_collisions: false,
                 space_floor: std::env::var("ARC_SPACE_FLOOR").ok().map(|v| v.parse().expect("ARC_SPACE_FLOOR: bytes")),
+                ask_low_space: std::env::var("ARC_LOW_SPACE").is_ok(),
             };
             let t = std::time::Instant::now();
             ar.extract(&req, &progress, &low_space)?;
@@ -57,6 +59,7 @@ fn main() {
                 quarantine_from: Some(a[2].clone()),
                 rename_case_collisions: false,
                 space_floor: std::env::var("ARC_SPACE_FLOOR").ok().map(|v| v.parse().expect("ARC_SPACE_FLOOR: bytes")),
+                ask_low_space: std::env::var("ARC_LOW_SPACE").is_ok(),
             };
             ar.extract(&req, &progress, &low_space)?;
             Ok("extracted".to_owned())

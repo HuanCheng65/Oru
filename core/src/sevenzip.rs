@@ -454,7 +454,12 @@ impl SevenBackend {
             wanted,
             sink: &sink,
             progress: &progress,
-            space: SpaceWatch { dest, floor: req.space_floor, ask: low_space, state: Mutex::new((0, false)) },
+            space: SpaceWatch {
+                dest,
+                floor: req.space_floor,
+                ask: req.ask_low_space.then_some(low_space),
+                state: Mutex::new((0, false)),
+            },
             current: Mutex::new(Current::Idle),
             failure: Mutex::new(None),
             item_errors: Mutex::new(Vec::new()),
@@ -595,7 +600,8 @@ const SPACE_CHECK_EVERY: u64 = 64 << 20;
 struct SpaceWatch<'a> {
     dest: &'a Path,
     floor: Option<u64>,
-    ask: &'a (dyn Fn(u64) -> bool + Sync),
+    /// `None`: reaching the floor ends the extraction with DiskFull.
+    ask: Option<&'a (dyn Fn(u64) -> bool + Sync)>,
     /// Bytes written since free space was last read; whether the user was asked.
     state: Mutex<(u64, bool)>,
 }
@@ -617,8 +623,9 @@ impl SpaceWatch<'_> {
         if free >= floor {
             return Ok(());
         }
+        let Some(ask) = self.ask else { return Err(ArcError::DiskFull) };
         st.1 = true;
-        if (self.ask)(free) { Ok(()) } else { Err(ArcError::Cancelled) }
+        if ask(free) { Ok(()) } else { Err(ArcError::Cancelled) }
     }
 }
 

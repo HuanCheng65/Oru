@@ -141,6 +141,7 @@ mod tests {
             quarantine_from: None,
             rename_case_collisions: rename,
             space_floor: None,
+            ask_low_space: false,
         }
     }
 

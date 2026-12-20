@@ -784,6 +784,16 @@ final class ArchiveSession: ObservableObject {
         Task.detached(priority: .userInitiated) {
             let r = Result { try Engine.extract(handle, req, sink: sink) }
                 .map { nodes.map { dir.appendingPathComponent($0.path(below: strip)) } }
+            // A failed copy that outlives the window would wait for the next
+            // launch to be removed, and it may be large (stopped at the
+            // space floor). The window's own are removed with the window.
+            if outlivesWindow, case .failure = r {
+                do {
+                    try FileManager.default.removeItem(at: dir)
+                } catch {
+                    NSLog("Oru: could not remove temporary folder %@: %@", dir.path, error.localizedDescription)
+                }
+            }
             await MainActor.run { completion(r) }
         }
         return dir

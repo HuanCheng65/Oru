@@ -135,7 +135,10 @@ struct InspectorView: View {
         .onChange(of: session.levels.count) { preview.show(single, in: session) }
         .onChange(of: session.phase) {
             // An extraction waits for the preview's: give way to it.
-            if case .extracting = session.phase { preview.stop() }
+            switch session.phase {
+            case .extracting, .lowSpace: preview.stop()
+            default: break
+            }
         }
     }
 
