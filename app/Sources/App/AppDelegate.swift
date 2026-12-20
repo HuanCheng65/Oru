@@ -35,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Mini windows and workspaces: one per open archive.
     private var archiveWindows: [any ArchiveWindow] = []
     private var compressWindows: [CompressWindowController] = []
+    /// Archives from right-click 解压 requests naming several at once.
+    private var batch: BatchWindowController?
     /// Files or a request arrived with the launch: no open panel.
     private var launchedWithFiles = false
     /// Launched only to answer right-click requests: no Dock icon, and the
@@ -47,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Set before launching ends, or a click that launched the app is lost.
         UNUserNotificationCenter.current().delegate = Notifier.shared
         Notifier.shared.settled = { [weak self] in self?.quitIfOnlyServedRequests() }
+        Notifier.shared.showBatch = { [weak self] in self?.batch?.reveal() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -99,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// quit the app by. A notification still being posted is waited for
     /// (Notifier calls back once it is): termination would lose it.
     private func quitIfOnlyServedRequests() {
-        guard servingOnly, archiveWindows.isEmpty, compressWindows.isEmpty, !Notifier.shared.isPosting else { return }
+        guard servingOnly, archiveWindows.isEmpty, compressWindows.isEmpty, batch == nil, !Notifier.shared.isPosting else { return }
         NSApp.terminate(nil)
     }
 
@@ -107,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// engine to stop, then removes every staging folder, so no hidden
     /// partial output is left next to the user's files.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let sessions = archiveWindows.map(\.session)
+        let sessions = archiveWindows.map(\.session) + (batch?.queue.allSessions ?? [])
         sessions.forEach { $0.close() }
         if !sessions.contains(where: \.isBusy) {
             sessions.forEach { $0.abandonStaging() }
@@ -158,12 +161,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func handle(_ r: Request) {
         switch r.verb {
         case .extract:
-            for url in r.files {
+            let archives = r.files.filter { url in
                 guard ArchiveFiles.isArchive(url) else {
                     NSLog("Oru: 解压 request for a file that is not an archive: %@", url.path)
-                    continue
+                    return false
                 }
-                openArchive(url, unseen: true)
+                return true
+            }
+            // Several archives at once, or any while a batch runs, go
+            // through one queue; a single one keeps its own mini window.
+            if let batch, !batch.queue.isFinished {
+                batch.queue.add(archives)
+            } else if archives.count >= 2 {
+                startBatch(archives)
+            } else {
+                for url in archives { openArchive(url, unseen: true) }
             }
         case .compress:
             openCompress(r.files, unseen: true)
@@ -238,6 +250,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
+    private func startBatch(_ archives: [URL]) {
+        let queue = BatchQueue()
+        let wc = BatchWindowController(queue: queue)
+        batch = wc
+        queue.onFinished = { [weak self, weak wc] in
+            guard let self, let wc, self.batch === wc else { return }
+            self.batch = nil
+            wc.close()
+            self.quitIfOnlyServedRequests()
+        }
+        queue.onHandOver = { [weak self] session in self?.showHeld(session) }
+        queue.add(archives)
+        wc.showWhenNeeded()
+        #if DEBUG
+        Snapshot.start(batch: queue) { [weak wc] in wc?.window }
+        #endif
+    }
+
     private var aboutWindow: NSWindow?
     private var licensesWindow: NSWindow?
 
@@ -268,6 +298,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return w
         }()
         w.makeKeyAndOrderFront(nil)
+    }
+
+    /// An archive the batch set aside, now in an ordinary mini window: its
+    /// password, name conflict or encoding is asked there as for any other.
+    private func showHeld(_ session: ArchiveSession) {
+        let wc = MiniWindowController(session: session)
+        wc.onClosed = { [weak self] c in self?.archiveWindowClosed(c) }
+        wc.onExpand = { [weak self] mini in self?.expand(mini) }
+        archiveWindows.append(wc)
+        AppState.shared.keySession = session
+        let others = archiveWindows.filter { $0 !== wc }.compactMap { $0.window }.filter(\.isVisible).map(\.frame)
+            + [batch?.window].compactMap { $0 }.filter(\.isVisible).map(\.frame)
+        wc.showNearPointer(occupied: others)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func archiveWindowClosed(_ c: any ArchiveWindow) {

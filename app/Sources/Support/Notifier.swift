@@ -16,6 +16,8 @@ final class Notifier: NSObject {
     /// Called once a click was handled or the last post settled, so a
     /// launch made only for requests can end.
     var settled: (() -> Void)?
+    /// Brings the batch window forward; set by the app delegate.
+    var showBatch: (() -> Void)?
 
     private var running = 0
     private var activation: NSObjectProtocol?
@@ -25,6 +27,7 @@ final class Notifier: NSObject {
     var isPosting: Bool { posting > 0 }
 
     fileprivate nonisolated static let revealKey = "reveal"
+    fileprivate nonisolated static let batchKey = "batch"
 
     /// The user is looking at neither Finder nor this app.
     private var userIsAway: Bool {
@@ -69,26 +72,52 @@ final class Notifier: NSObject {
         }
     }
 
-    /// The extraction placed `result`. Selects it in Finder, or, when the
-    /// user is away and notifications are allowed, posts where it is.
-    func extracted(_ result: URL, archiveName: String) {
+    /// Extractions placed `results` (one archive's, or a batch's). Selects
+    /// them in Finder, or, when the user is away and notifications are
+    /// allowed, posts `title` and the folder they are in.
+    func extracted(_ results: [URL], title: String) {
+        precondition(!results.isEmpty, "nothing was extracted")
         let away = userIsAway
         #if DEBUG
         if Snapshot.enabled {
-            Snapshot.recordFeedback(away ? "notify" : "reveal", for: result)
+            Snapshot.recordFeedback(away ? "notify" : "reveal", for: results)
             return
         }
         #endif
         guard away else {
-            NSWorkspace.shared.activateFileViewerSelecting([result])
+            NSWorkspace.shared.activateFileViewerSelecting(results)
             return
         }
-        let folder = FileManager.default.displayName(atPath: result.deletingLastPathComponent().path)
         let content = UNMutableNotificationContent()
-        content.title = String(localized: "Extracted \(Format.quoted(archiveName))", comment: "Notification title when an extraction finished while the user was in another app")
-        content.body = String(localized: "In \(Format.quoted(folder))", comment: "Notification body: the folder the result is in")
-        content.userInfo = [Self.revealKey: result.path]
-        post(content) { NSWorkspace.shared.activateFileViewerSelecting([result]) }
+        content.title = title
+        let folders = Set(results.map { $0.deletingLastPathComponent() })
+        if folders.count == 1, let folder = folders.first {
+            content.body = String(localized: "In \(Format.quoted(FileManager.default.displayName(atPath: folder.path)))",
+                                  comment: "Notification body: the folder the result is in")
+        }
+        content.userInfo = [Self.revealKey: results.map(\.path)]
+        post(content) { NSWorkspace.shared.activateFileViewerSelecting(results) }
+    }
+
+    /// A batch ended with archives that need the user. When they are away,
+    /// a notification says so; clicking it brings the batch window forward.
+    func batchNeedsAttention(_ count: Int, extracted: Int) {
+        let away = userIsAway
+        #if DEBUG
+        if Snapshot.enabled {
+            Snapshot.recordFeedback(away ? "notify-attention" : "window", for: [])
+            return
+        }
+        #endif
+        guard away else { return }
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "\(count) archives need attention")
+        if extracted > 0 {
+            content.body = String(localized: "The other \(extracted) were extracted.")
+        }
+        content.userInfo = [Self.batchKey: true]
+        // The batch window shows them already.
+        post(content) {}
     }
 
     /// Posts when allowed and shown somewhere (a banner or Notification
@@ -127,20 +156,21 @@ final class Notifier: NSObject {
 
     // MARK: Clicks
 
-    fileprivate func handle(reveal: String?) {
-        if let path = reveal {
-            let url = URL(fileURLWithPath: path)
-            if FileManager.default.fileExists(atPath: url.path) {
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-            } else {
-                // Moved or deleted since: show the folder it was placed in.
+    fileprivate func handle(reveal: [String]?, batch: Bool) {
+        if let reveal {
+            // Moved or deleted since: the folder it was placed in instead.
+            let shown = reveal.map(URL.init(fileURLWithPath:)).compactMap { url -> URL? in
+                if FileManager.default.fileExists(atPath: url.path) { return url }
                 let folder = url.deletingLastPathComponent()
-                if FileManager.default.fileExists(atPath: folder.path) {
-                    NSWorkspace.shared.activateFileViewerSelecting([folder])
-                } else {
-                    NSLog("Oru: notification for %@, whose folder is gone too", path)
-                }
+                return FileManager.default.fileExists(atPath: folder.path) ? folder : nil
             }
+            if shown.isEmpty {
+                NSLog("Oru: notification for %@, all gone with their folders", reveal.joined(separator: ", "))
+            } else {
+                NSWorkspace.shared.activateFileViewerSelecting(Array(Set(shown)))
+            }
+        } else if batch {
+            showBatch?()
         } else {
             NSLog("Oru: clicked a notification without a target")
         }
@@ -152,9 +182,10 @@ extension Notifier: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        let reveal = info[Notifier.revealKey] as? String
+        let reveal = info[Notifier.revealKey] as? [String]
+        let batch = info[Notifier.batchKey] as? Bool ?? false
         Task { @MainActor in
-            Notifier.shared.handle(reveal: reveal)
+            Notifier.shared.handle(reveal: reveal, batch: batch)
             completionHandler()
         }
     }

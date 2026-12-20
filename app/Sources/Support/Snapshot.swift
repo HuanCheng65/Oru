@@ -9,7 +9,7 @@ import Combine
 /// replaces Engine.spaceFloor, so a small file can raise the low-space question.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · front:<bundle id> · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -20,11 +20,12 @@ enum Snapshot {
     /// How an extraction would have been reported: "reveal" (select in
     /// Finder) or "notify" (the user was in another app). Written to the
     /// state file at once, as the window may close right after.
-    static func recordFeedback(_ feedback: String, for result: URL) {
+    static func recordFeedback(_ feedback: String, for results: [URL]) {
         guard let dir else { return }
         let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
         let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
-        try? (old + "extracted\tfeedback=\(feedback)\t\(result.lastPathComponent)\n").write(to: f, atomically: true, encoding: .utf8)
+        let names = results.map(\.lastPathComponent).joined(separator: "|")
+        try? (old + "extracted\tfeedback=\(feedback)\t\(names)\n").write(to: f, atomically: true, encoding: .utf8)
     }
 
     static var compress: CompressModel?
@@ -34,6 +35,24 @@ enum Snapshot {
 
     static func retarget(_ window: @escaping () -> NSWindow?) {
         replacement = window
+    }
+
+    /// The batch under test, when the app started one (several archives in one request).
+    private static var batch: BatchQueue?
+
+    static func start(batch queue: BatchQueue, window: @escaping () -> NSWindow?) {
+        guard enabled else { return }
+        batch = queue
+        start(session: nil, window: window)
+    }
+
+    private static func logBatch(_ label: String) {
+        guard let dir, let q = batch else { return }
+        let items = q.items.map { "\($0.name)=\($0.state)" }.joined(separator: "; ")
+        let line = "\(label)\tfinished=\(q.isFinished)\tlowSpace=\(q.lowSpace.map(String.init) ?? "-")\t\(items)\n"
+        let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
+        let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
+        try? (old + line).write(to: f, atomically: true, encoding: .utf8)
     }
 
     static func start(session: ArchiveSession?, window: @escaping () -> NSWindow?) {
@@ -94,6 +113,12 @@ enum Snapshot {
                 }
             case "keepboth": session?.resolveConflict(.keepBoth)
             case "proceed": session?.continueDespiteLowSpace()
+            case "batchstate": logBatch(arg)
+            case "batchstop": batch?.stop()
+            case "batchproceed": batch?.continueDespiteLowSpace()
+            case "batchok": batch?.dismiss()
+            case "batchhand":
+                if let q = batch, let i = Int(arg), i < q.held.count { q.handOver(q.held[i].id) }
             case "forgetall":
                 // Only ever the harness's own items, never the user's passwords.
                 guard ProcessInfo.processInfo.environment["PZ_KEYCHAIN_SERVICE"] != nil else {

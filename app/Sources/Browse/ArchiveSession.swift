@@ -113,6 +113,9 @@ final class ArchiveSession: ObservableObject {
     /// The mini window is done once its extraction is; the workspace stays
     /// open for more (the result is still selected in Finder).
     var closesAfterExtract = true
+    /// Set by a batch queue: the placed result goes to it, which reports
+    /// all of its results at once, instead of to Finder or a notification.
+    var onExtracted: ((URL) -> Void)?
 
     private enum Pending {
         /// `dest`: a folder the user chose (解压到…); nil for the usual place.
@@ -647,7 +650,12 @@ final class ArchiveSession: ObservableObject {
     }
 
     private func finish(_ result: URL) {
-        Notifier.shared.extracted(result, archiveName: displayName)
+        if let onExtracted {
+            onExtracted(result)
+        } else {
+            Notifier.shared.extracted([result], title: String(localized: "Extracted \(Format.quoted(displayName))",
+                                                              comment: "Notification title when an extraction finished while the user was in another app"))
+        }
         if trashAfter {
             do {
                 try FileManager.default.trashItem(at: archiveURL, resultingItemURL: nil)
