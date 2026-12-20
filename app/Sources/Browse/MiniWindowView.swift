@@ -548,9 +548,9 @@ private struct PasswordView: View {
 
 extension Notification.Name {
     /// The footer's primary button asks the password field to submit.
-    static let submitPassword = Notification.Name("ProjectZip.submitPassword")
+    static let submitPassword = Notification.Name("Oru.submitPassword")
     /// Opens the encoding menu (menu command and debug snapshots).
-    static let showEncodingMenu = Notification.Name("ProjectZip.showEncodingMenu")
+    static let showEncodingMenu = Notification.Name("Oru.showEncodingMenu")
 }
 
 // MARK: - Message (problem / conflict)

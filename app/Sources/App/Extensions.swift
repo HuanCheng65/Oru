@@ -15,12 +15,12 @@ enum Extensions {
             appexes = try FileManager.default.contentsOfDirectory(at: plugIns, includingPropertiesForKeys: nil)
                 .filter { $0.pathExtension == "appex" }
         } catch {
-            NSLog("ProjectZip: cannot list %@: %@", plugIns.path, error.localizedDescription)
+            NSLog("Oru: cannot list %@: %@", plugIns.path, error.localizedDescription)
             return
         }
         let pending: [(URL, String)] = appexes.compactMap { appex in
             guard let id = Bundle(url: appex)?.bundleIdentifier else {
-                NSLog("ProjectZip: %@ has no bundle identifier", appex.path)
+                NSLog("Oru: %@ has no bundle identifier", appex.path)
                 return nil
             }
             return done.contains(id) ? nil : (appex, id)
@@ -48,12 +48,12 @@ enum Extensions {
         do {
             try p.run()
         } catch {
-            NSLog("ProjectZip: cannot run pluginkit %@: %@", args.joined(separator: " "), error.localizedDescription)
+            NSLog("Oru: cannot run pluginkit %@: %@", args.joined(separator: " "), error.localizedDescription)
             return false
         }
         p.waitUntilExit()
         if p.terminationStatus != 0 {
-            NSLog("ProjectZip: pluginkit %@ exited with %d", args.joined(separator: " "), p.terminationStatus)
+            NSLog("Oru: pluginkit %@ exited with %d", args.joined(separator: " "), p.terminationStatus)
             return false
         }
         return true

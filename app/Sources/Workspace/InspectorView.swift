@@ -52,7 +52,7 @@ final class InspectorPreview: ObservableObject {
                 case .failure(let error):
                     // The preview is a convenience: the file's own icon stays,
                     // and opening or extracting it reports the error.
-                    NSLog("ProjectZip: no preview for %@: %@", node.path, String(describing: error))
+                    NSLog("Oru: no preview for %@: %@", node.path, String(describing: error))
                 }
             }
         }
@@ -85,7 +85,7 @@ final class InspectorPreview: ObservableObject {
                     self.thumbnail = rep.nsImage
                 } else if let error {
                     // No thumbnail for this kind of file: its icon stays.
-                    NSLog("ProjectZip: no thumbnail for %@: %@", path, error.localizedDescription)
+                    NSLog("Oru: no thumbnail for %@: %@", path, error.localizedDescription)
                 }
             }
         }

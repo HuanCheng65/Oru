@@ -489,34 +489,34 @@
         }
       }
     },
-    "Compress with ProjectZip": {
+    "Compress with Oru": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用 ProjectZip 压缩"
+            "value": "用 Oru 压缩"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "用 ProjectZip 壓縮"
+            "value": "用 Oru 壓縮"
           }
         }
       }
     },
-    "Compress with ProjectZip…": {
+    "Compress with Oru…": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用 ProjectZip 压缩…"
+            "value": "用 Oru 压缩…"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "用 ProjectZip 壓縮⋯"
+            "value": "用 Oru 壓縮⋯"
           }
         }
       }
@@ -809,18 +809,18 @@
         }
       }
     },
-    "Extract with ProjectZip": {
+    "Extract with Oru": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用 ProjectZip 解压"
+            "value": "用 Oru 解压"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "用 ProjectZip 解壓縮"
+            "value": "用 Oru 解壓縮"
           }
         }
       }
@@ -1385,6 +1385,23 @@
         }
       }
     },
+    "Oru: %@": {
+      "comment": "Keychain item name",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oru：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Oru：%@"
+          }
+        }
+      }
+    },
     "Other Encoding…": {
       "localizations": {
         "zh-Hans": {
@@ -1445,23 +1462,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "密碼"
-          }
-        }
-      }
-    },
-    "ProjectZip: %@": {
-      "comment": "Keychain item name",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ProjectZip：%@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ProjectZip：%@"
           }
         }
       }

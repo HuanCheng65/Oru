@@ -208,7 +208,7 @@ final class CompressModel: ObservableObject {
         do {
             try FileManager.default.removeItem(at: staging)
         } catch {
-            NSLog("ProjectZip: could not remove compress staging folder %@: %@", staging.path, error.localizedDescription)
+            NSLog("Oru: could not remove compress staging folder %@: %@", staging.path, error.localizedDescription)
         }
     }
 

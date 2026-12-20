@@ -1,7 +1,7 @@
 import Foundation
 
 /// A command from Finder's right-click menu, handed to the app as a
-/// projectzip: URL: the sandboxed Finder extension can open a URL without
+/// oru: URL: the sandboxed Finder extension can open a URL without
 /// any other channel to the app. The Services menu builds the same value.
 struct Request: Equatable {
     enum Verb: String {
@@ -13,7 +13,7 @@ struct Request: Equatable {
         case compressPanel = "compress-panel"
     }
 
-    static let scheme = "projectzip"
+    static let scheme = "oru"
 
     let verb: Verb
     let files: [URL]

@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Merges the strings the compiler found into AppShared/Localizable.xcstrings
 # (new ones are added, gone ones marked stale). Run after a Debug build:
-#   xcodebuild -project ProjectZip.xcodeproj -scheme ProjectZip -configuration Debug -derivedDataPath build/DD build
+#   xcodebuild -project Oru.xcodeproj -scheme Oru -configuration Debug -derivedDataPath build/DD build
 #   scripts/sync-strings.sh
 set -euo pipefail
 cd "${0:A:h}/.."

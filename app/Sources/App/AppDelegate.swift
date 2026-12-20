@@ -134,9 +134,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launchedWithFiles = true
         for url in urls where !url.isFileURL {
             guard let r = Request(url: url) else {
-                // Anyone can open a projectzip: URL; one this app did not
+                // Anyone can open a oru: URL; one this app did not
                 // make is not acted on.
-                NSLog("ProjectZip: ignored a URL that is not a request: %@", url.absoluteString)
+                NSLog("Oru: ignored a URL that is not a request: %@", url.absoluteString)
                 continue
             }
             handle(r)
@@ -153,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .extract:
             for url in r.files {
                 guard ArchiveFiles.isArchive(url) else {
-                    NSLog("ProjectZip: 解压 request for a file that is not an archive: %@", url.path)
+                    NSLog("Oru: 解压 request for a file that is not an archive: %@", url.path)
                     continue
                 }
                 openArchive(url, unseen: true)
@@ -320,7 +320,7 @@ extension TempFiles {
                 do {
                     try fm.removeItem(at: item)
                 } catch {
-                    NSLog("ProjectZip: could not remove %@: %@", item.path, error.localizedDescription)
+                    NSLog("Oru: could not remove %@: %@", item.path, error.localizedDescription)
                 }
             }
         }

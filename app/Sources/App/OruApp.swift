@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct ProjectZipApp: App {
+struct OruApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {

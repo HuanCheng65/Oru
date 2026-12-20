@@ -1,6 +1,6 @@
-name: ProjectZip
+name: Oru
 options:
-  bundleIdPrefix: dev.projectzip
+  bundleIdPrefix: moe.rion
   # Strings are written in English in the code: English is the source
   # language of AppShared/Localizable.xcstrings, which every target shares.
   developmentLanguage: en
@@ -17,13 +17,14 @@ settings:
     MACOSX_DEPLOYMENT_TARGET: "26.0"
     ARCHS: arm64
 targets:
-  ProjectZip:
+  Oru:
     type: application
     platform: macOS
     sources:
       - path: Sources
       - path: Shared
       - path: AppShared
+      - path: Resources/Oru.icon
     dependencies:
       - target: ArcEngine
         embed: true
@@ -34,7 +35,7 @@ targets:
     info:
       path: Sources/App/Info.plist
       properties:
-        CFBundleDisplayName: ProjectZip
+        CFBundleDisplayName: Oru
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
         # English, the source language, is also the fallback for languages
@@ -46,24 +47,24 @@ targets:
         LSMinimumSystemVersion: "26.0"
         NSHumanReadableCopyright: ""
         CFBundleURLTypes:
-          - CFBundleURLName: dev.projectzip.app.request
-            CFBundleURLSchemes: [projectzip]
+          - CFBundleURLName: moe.rion.oru.request
+            CFBundleURLSchemes: [oru]
         # Where Finder shows no extension menu (the desktop) the same
         # commands are in Services. An empty NSRequiredContext shows them by default.
         NSServices:
-          - NSMenuItem: {default: Compress with ProjectZip}
+          - NSMenuItem: {default: Compress with Oru}
             NSMessage: compressService
-            NSPortName: ProjectZip
+            NSPortName: Oru
             NSSendFileTypes: [public.item]
             NSRequiredContext: {}
-          - NSMenuItem: {default: Compress with ProjectZip…}
+          - NSMenuItem: {default: Compress with Oru…}
             NSMessage: compressPanelService
-            NSPortName: ProjectZip
+            NSPortName: Oru
             NSSendFileTypes: [public.item]
             NSRequiredContext: {}
-          - NSMenuItem: {default: Extract with ProjectZip}
+          - NSMenuItem: {default: Extract with Oru}
             NSMessage: extractService
-            NSPortName: ProjectZip
+            NSPortName: Oru
             NSSendFileTypes: [public.archive, public.zip-archive, org.7-zip.7-zip-archive, com.rarlab.rar-archive, public.tar-archive, org.gnu.gnu-zip-archive, org.gnu.gnu-zip-tar-archive, public.bzip2-archive, org.tukaani.xz-archive]
             NSRequiredContext: {}
         # Alternate rank: the app is offered in "Open With" but never becomes
@@ -89,15 +90,15 @@ targets:
               - public.item
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.projectzip.app
-        PRODUCT_NAME: ProjectZip
+        PRODUCT_BUNDLE_IDENTIFIER: moe.rion.oru
+        PRODUCT_NAME: Oru
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
         ENABLE_HARDENED_RUNTIME: NO
         ENABLE_APP_SANDBOX: NO
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         DEAD_CODE_STRIPPING: YES
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: Oru
     postBuildScripts:
       - name: Embed 7-Zip library
         basedOnDependencyAnalysis: false
@@ -121,7 +122,7 @@ targets:
     info:
       path: FinderExtension/Info.plist
       properties:
-        CFBundleDisplayName: ProjectZip
+        CFBundleDisplayName: Oru
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         CFBundleShortVersionString: "0.1"
@@ -136,7 +137,7 @@ targets:
         com.apple.security.app-sandbox: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.projectzip.app.finder
+        PRODUCT_BUNDLE_IDENTIFIER: moe.rion.oru.finder
         PRODUCT_NAME: FinderExtension
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
@@ -161,7 +162,7 @@ targets:
     info:
       path: QuickLookExtension/Info.plist
       properties:
-        CFBundleDisplayName: ProjectZip
+        CFBundleDisplayName: Oru
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         CFBundleShortVersionString: "0.1"
@@ -188,7 +189,7 @@ targets:
         com.apple.security.app-sandbox: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.projectzip.app.quicklook
+        PRODUCT_BUNDLE_IDENTIFIER: moe.rion.oru.quicklook
         PRODUCT_NAME: QuickLookExtension
         SWIFT_OBJC_BRIDGING_HEADER: QuickLookExtension/Bridging.h
         HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include
@@ -227,7 +228,7 @@ targets:
           ServiceType: Application
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.projectzip.app.engine
+        PRODUCT_BUNDLE_IDENTIFIER: moe.rion.oru.engine
         PRODUCT_NAME: ArcEngine
         SWIFT_OBJC_BRIDGING_HEADER: Service/Bridging.h
         HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include

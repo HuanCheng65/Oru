@@ -13,7 +13,7 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
     private var running: Set<Int64> = []
     /// The app is gone: nothing will read replies or clean up after us.
     private var ended = false
-    private let work = DispatchQueue(label: "dev.projectzip.engine.work", qos: .userInitiated, attributes: .concurrent)
+    private let work = DispatchQueue(label: "moe.rion.oru.engine.work", qos: .userInitiated, attributes: .concurrent)
 
     init(connection: NSXPCConnection) {
         self.connection = connection

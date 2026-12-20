@@ -217,7 +217,7 @@ final class ArchiveSession: ObservableObject {
                 fingerprint = fp
                 stored = try PasswordStore.password(for: fp)
             } catch {
-                NSLog("ProjectZip: no remembered password for %@: %@", url.path, String(describing: error))
+                NSLog("Oru: no remembered password for %@: %@", url.path, String(describing: error))
             }
             let (fp, pw) = (fingerprint, stored)
             let result = Result { try Engine.open(url, password: pw) }
@@ -238,7 +238,7 @@ final class ArchiveSession: ObservableObject {
         do {
             try PasswordStore.forget(fp)
         } catch {
-            NSLog("ProjectZip: could not forget the password for %@: %@", archiveURL.path, String(describing: error))
+            NSLog("Oru: could not forget the password for %@: %@", archiveURL.path, String(describing: error))
         }
     }
 
@@ -637,7 +637,7 @@ final class ArchiveSession: ObservableObject {
     private func finish(_ result: URL) {
         // The result itself is the feedback: select it in Finder.
         #if DEBUG
-        if Snapshot.enabled { NSLog("ProjectZip: extracted to %@", result.path) } else {
+        if Snapshot.enabled { NSLog("Oru: extracted to %@", result.path) } else {
             NSWorkspace.shared.activateFileViewerSelecting([result])
         }
         #else
@@ -859,7 +859,7 @@ final class ArchiveSession: ObservableObject {
 
 /// Temporary copies live under one folder that is removed at quit.
 enum TempFiles {
-    static let root: URL = FileManager.default.temporaryDirectory.appendingPathComponent("ProjectZip", isDirectory: true)
+    static let root: URL = FileManager.default.temporaryDirectory.appendingPathComponent("Oru", isDirectory: true)
 
     static func newFolder() -> URL {
         let url = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -896,7 +896,7 @@ final class TempScope: @unchecked Sendable {
         do {
             try FileManager.default.removeItem(at: url)
         } catch {
-            NSLog("ProjectZip: could not remove temporary folder %@: %@", url.path, error.localizedDescription)
+            NSLog("Oru: could not remove temporary folder %@: %@", url.path, error.localizedDescription)
         }
     }
 
@@ -909,7 +909,7 @@ final class TempScope: @unchecked Sendable {
             do {
                 try FileManager.default.removeItem(at: url)
             } catch {
-                NSLog("ProjectZip: could not remove temporary folder %@: %@", url.path, error.localizedDescription)
+                NSLog("Oru: could not remove temporary folder %@: %@", url.path, error.localizedDescription)
             }
         }
     }

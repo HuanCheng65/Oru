@@ -111,7 +111,7 @@ enum Placement {
         do {
             try FileManager.default.removeItem(at: staging)
         } catch {
-            NSLog("ProjectZip: could not remove %@: %@", staging.path, error.localizedDescription)
+            NSLog("Oru: could not remove %@: %@", staging.path, error.localizedDescription)
         }
     }
 }

@@ -34,7 +34,7 @@ pub type Attrs = Vec<(String, Vec<u8>)>;
 
 /// Folder inside the destination where extraction writes AppleDouble
 /// entries before applying them; removed afterwards.
-pub const STAGING: &str = ".projectzip-mac";
+pub const STAGING: &str = ".oru-mac";
 
 /// Attributes that are not carried: set by the system for the copy on this
 /// Mac (provenance, sandbox access lists) or by extraction itself from the

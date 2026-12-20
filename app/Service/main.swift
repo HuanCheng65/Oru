@@ -1,6 +1,6 @@
 import Foundation
 
-// ArcEngine.xpc lives in ProjectZip.app/Contents/XPCServices; the 7-Zip
+// ArcEngine.xpc lives in Oru.app/Contents/XPCServices; the 7-Zip
 // library is embedded once, in the app's Contents/Frameworks.
 let frameworks = Bundle.main.bundleURL
     .deletingLastPathComponent()  // XPCServices

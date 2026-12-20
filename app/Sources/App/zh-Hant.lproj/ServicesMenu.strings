@@ -1,4 +1,4 @@
 /* 服務 menu items; keys are the NSMenuItem defaults in Info.plist (project.yml). */
-"Compress with ProjectZip" = "用 ProjectZip 壓縮";
-"Compress with ProjectZip…" = "用 ProjectZip 壓縮⋯";
-"Extract with ProjectZip" = "用 ProjectZip 解壓縮";
+"Compress with Oru" = "用 Oru 壓縮";
+"Compress with Oru…" = "用 Oru 壓縮⋯";
+"Extract with Oru" = "用 Oru 解壓縮";

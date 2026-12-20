@@ -7,7 +7,7 @@ import Security
 /// copy still matches. Items are local to this Mac (not iCloud) and named
 /// after the archive, so they can be found and removed in Keychain Access.
 enum PasswordStore {
-    private static let service = "dev.projectzip.app.archive-password"
+    private static let service = "moe.rion.oru.archive-password"
     /// How much of the start of the file goes into the fingerprint, with
     /// its size: enough to tell archives apart without reading them whole.
     private static let sampled = 64 * 1024
@@ -76,7 +76,7 @@ enum PasswordStore {
         ]
         let values: [String: Any] = [
             kSecValueData as String: Data(password.utf8),
-            kSecAttrLabel as String: String(localized: "ProjectZip: \(archiveName)", comment: "Keychain item name"),
+            kSecAttrLabel as String: String(localized: "Oru: \(archiveName)", comment: "Keychain item name"),
         ]
         var status = SecItemUpdate(match as CFDictionary, values as CFDictionary)
         if status == errSecItemNotFound {

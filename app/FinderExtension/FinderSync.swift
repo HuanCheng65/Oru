@@ -2,7 +2,7 @@ import AppKit
 import FinderSync
 
 /// Finder's right-click menu. The extension is sandboxed and does no work
-/// itself: each command goes to the app as a projectzip: request.
+/// itself: each command goes to the app as a oru: request.
 final class FinderSync: FIFinderSync {
     override init() {
         super.init()
@@ -15,10 +15,10 @@ final class FinderSync: FIFinderSync {
               let items = FIFinderSyncController.default().selectedItemURLs(), !items.isEmpty else { return nil }
         let menu = NSMenu()
         if items.allSatisfy(ArchiveFiles.isArchive) {
-            menu.addItem(withTitle: String(localized: "Extract with ProjectZip"), action: #selector(extract(_:)), keyEquivalent: "")
+            menu.addItem(withTitle: String(localized: "Extract with Oru"), action: #selector(extract(_:)), keyEquivalent: "")
         }
-        menu.addItem(withTitle: String(localized: "Compress with ProjectZip"), action: #selector(compress(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: String(localized: "Compress with ProjectZip…"), action: #selector(compressPanel(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "Compress with Oru"), action: #selector(compress(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "Compress with Oru…"), action: #selector(compressPanel(_:)), keyEquivalent: "")
         return menu
     }
 
@@ -29,7 +29,7 @@ final class FinderSync: FIFinderSync {
     private func send(_ verb: Request.Verb) {
         // The selection is read again here, as Finder documents it for actions.
         guard let items = FIFinderSyncController.default().selectedItemURLs(), !items.isEmpty else {
-            NSLog("ProjectZip Finder extension: %@ chosen with no selected items", verb.rawValue)
+            NSLog("Oru Finder extension: %@ chosen with no selected items", verb.rawValue)
             return
         }
         NSWorkspace.shared.open(Request(verb: verb, files: items).url)

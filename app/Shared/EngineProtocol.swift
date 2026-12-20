@@ -7,7 +7,7 @@ import Foundation
 // connection: the service reads and writes the user's files itself.
 
 enum EngineService {
-    static let name = "dev.projectzip.app.engine"
+    static let name = "moe.rion.oru.engine"
 }
 
 @objc protocol EngineServiceProtocol {
