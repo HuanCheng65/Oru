@@ -25,6 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var compressWindows: [CompressWindowController] = []
     /// Files or a request arrived with the launch: no open panel.
     private var launchedWithFiles = false
+    /// Launched only to answer right-click requests: no Dock icon, and the
+    /// app quits when they are done. Opening anything directly ends it.
+    private var servingOnly = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         TempFiles.removeStale()
@@ -39,13 +42,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppState.shared.keySession = self?.archiveWindows.first { $0.window === w }?.session
             }
         }
-        // Launched to answer a 服务 command: it arrives after launch, and
-        // the app stays without a Dock icon for it.
-        if Self.launchedAsServiceProvider() { return }
+        // Launched to answer a 服务 command, which arrives after launch.
+        if Self.launchedAsServiceProvider() {
+            startServing()
+            return
+        }
         // Launched from the Dock or Finder without a file: ask for one.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let self, !self.launchedWithFiles, self.archiveWindows.isEmpty, self.compressWindows.isEmpty else { return }
-            self.becomeRegular()
             self.showOpenPanel()
         }
     }
@@ -56,16 +60,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return e.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsServiceItem
     }
 
-    /// The app starts without a Dock icon (LSUIElement). Anything the user
-    /// opens directly turns it on; after that it stays until quit.
-    private func becomeRegular() {
-        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+    /// A right-click request is the first thing the app was launched for:
+    /// it drops its Dock icon (the app starts as a regular app, as starting
+    /// without one and turning it on later leaves the app unable to come to
+    /// the front) and quits once the requests are done.
+    private func startServing() {
+        guard !launchedWithFiles, !servingOnly else { return }
+        servingOnly = true
+        NSApp.setActivationPolicy(.accessory)
     }
 
-    /// Launched only for right-click requests: quit once the last of them
-    /// is done, as no Dock icon is there to quit it by.
+    /// The user opened something directly while the app was serving
+    /// requests: it stays, with its Dock icon.
+    private func becomeRegular() {
+        guard servingOnly else { return }
+        servingOnly = false
+        NSApp.setActivationPolicy(.regular)
+    }
+
+    /// Quit once the last request is done, as no Dock icon is there to
+    /// quit the app by.
     private func quitIfOnlyServedRequests() {
-        guard NSApp.activationPolicy() == .accessory, archiveWindows.isEmpty, compressWindows.isEmpty else { return }
+        guard servingOnly, archiveWindows.isEmpty, compressWindows.isEmpty else { return }
         NSApp.terminate(nil)
     }
 
@@ -102,8 +118,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        launchedWithFiles = true
         let files = urls.filter(\.isFileURL)
+        if files.isEmpty { startServing() }
+        launchedWithFiles = true
         for url in urls where !url.isFileURL {
             guard let r = Request(url: url) else {
                 // Anyone can open a projectzip: URL; one this app did not
@@ -152,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func serve(_ verb: Request.Verb, _ pboard: NSPasteboard, _ error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        startServing()
         launchedWithFiles = true
         let urls = pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         guard !urls.isEmpty else {

@@ -170,7 +170,10 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         }
         pendingReveal = nil
         showNearPointer(occupied: revealOccupied)
-        NSApp.activate()
+        // Finder stays active after a right-click and does not hand over
+        // activation, so the cooperative activate() is refused; the user
+        // must be able to type a password or press Return here.
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     func windowWillClose(_ notification: Notification) {

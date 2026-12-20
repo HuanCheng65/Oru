@@ -32,10 +32,6 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         LSMinimumSystemVersion: "26.0"
         NSHumanReadableCopyright: ""
-        # Starts without a Dock icon: a right-click request runs unseen and
-        # the app quits after it. Any other launch turns the icon on
-        # (AppDelegate.becomeRegular).
-        LSUIElement: true
         CFBundleURLTypes:
           - CFBundleURLName: dev.projectzip.app.request
             CFBundleURLSchemes: [projectzip]
