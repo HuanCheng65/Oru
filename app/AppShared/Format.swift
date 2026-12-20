@@ -25,6 +25,8 @@ enum Format {
 
     static func joined(_ parts: String...) -> String { parts.joined(separator: " · ") }
 
-    /// File names inside UI text are wrapped in Chinese quotes.
-    static func quoted(_ name: String) -> String { "“\(name)”" }
+    /// File names inside UI text are wrapped in the language's quotes.
+    static func quoted(_ name: String) -> String {
+        String(localized: "“\(name)”", comment: "A file name quoted in a sentence")
+    }
 }

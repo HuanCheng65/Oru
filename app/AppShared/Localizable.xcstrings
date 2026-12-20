@@ -9,6 +9,12 @@
             "state": "translated",
             "value": " 等"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": " 等"
+          }
         }
       }
     },
@@ -17,6 +23,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "%@已存在"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "%@已存在"
           }
         }
@@ -47,6 +59,12 @@
             "state": "translated",
             "value": "%lld 个文件"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld 個檔案"
+          }
         }
       }
     },
@@ -74,6 +92,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld 個項目"
           }
         }
       }
@@ -103,6 +127,12 @@
             "state": "translated",
             "value": "%llu 字节"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%llu byte"
+          }
         }
       }
     },
@@ -112,6 +142,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "、"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "、"
           }
         }
@@ -124,6 +160,12 @@
             "state": "translated",
             "value": ".7z"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": ".7z"
+          }
         }
       }
     },
@@ -132,6 +174,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": ".zip"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": ".zip"
           }
         }
@@ -144,6 +192,12 @@
             "state": "translated",
             "value": "AES-256（更安全）"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "AES-256（更安全）"
+          }
         }
       }
     },
@@ -153,6 +207,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "解压后，原压缩包："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "解壓縮後，原始壓縮檔："
           }
         }
       }
@@ -164,6 +224,12 @@
             "state": "translated",
             "value": "压缩包较大，未列出内容"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮檔較大，未列出內容"
+          }
         }
       }
     },
@@ -172,6 +238,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "返回"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "返回"
           }
         }
@@ -184,6 +256,12 @@
             "state": "translated",
             "value": "备份"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "備份"
+          }
         }
       }
     },
@@ -192,6 +270,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "取消"
           }
         }
@@ -204,6 +288,12 @@
             "state": "translated",
             "value": "无法压缩"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法壓縮"
+          }
         }
       }
     },
@@ -213,6 +303,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法解压%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法解壓縮%@"
           }
         }
       }
@@ -224,6 +320,12 @@
             "state": "translated",
             "value": "无法将%@移到废纸篓"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法將%@丟到「垃圾桶」"
+          }
         }
       }
     },
@@ -233,6 +335,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法将原文件移到废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法將原始檔案丟到「垃圾桶」"
           }
         }
       }
@@ -244,6 +352,12 @@
             "state": "translated",
             "value": "无法记住%@的密码"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法記住%@的密碼"
+          }
         }
       }
     },
@@ -253,6 +367,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "更改编码…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更改編碼⋯"
           }
         }
       }
@@ -264,6 +384,12 @@
             "state": "translated",
             "value": "更改…"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更改⋯"
+          }
         }
       }
     },
@@ -273,6 +399,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "简体中文（GBK）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "簡體中文（GBK）"
           }
         }
       }
@@ -284,6 +416,12 @@
             "state": "translated",
             "value": "繁体中文（Big5）"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "繁體中文（Big5）"
+          }
         }
       }
     },
@@ -293,6 +431,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "選取"
           }
         }
       }
@@ -304,6 +448,12 @@
             "state": "translated",
             "value": "选择压缩包，或选择要压缩的文件"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "選取壓縮檔，或選取要壓縮的檔案"
+          }
         }
       }
     },
@@ -313,6 +463,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "压缩"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮"
           }
         }
       }
@@ -324,6 +480,12 @@
             "state": "translated",
             "value": "压缩 %@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮 %@"
+          }
         }
       }
     },
@@ -333,6 +495,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "用 ProjectZip 压缩"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "用 ProjectZip 壓縮"
           }
         }
       }
@@ -344,6 +512,12 @@
             "state": "translated",
             "value": "用 ProjectZip 压缩…"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "用 ProjectZip 壓縮⋯"
+          }
         }
       }
     },
@@ -353,6 +527,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "压缩程度"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮程度"
           }
         }
       }
@@ -364,6 +544,12 @@
             "state": "translated",
             "value": "压缩…"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮⋯"
+          }
         }
       }
     },
@@ -373,6 +559,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "西里尔文（DOS）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "斯拉夫語系（DOS）"
           }
         }
       }
@@ -384,6 +576,12 @@
             "state": "translated",
             "value": "西里尔文（Windows）"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "斯拉夫語系（Windows）"
+          }
         }
       }
     },
@@ -392,6 +590,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "修改日期"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "修改日期"
           }
         }
@@ -404,6 +608,12 @@
             "state": "translated",
             "value": "默认"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "預設"
+          }
         }
       }
     },
@@ -413,6 +623,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "有文件重名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "有檔案重名"
           }
         }
       }
@@ -424,6 +640,12 @@
             "state": "translated",
             "value": "上层文件夹"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "上層檔案夾"
+          }
         }
       }
     },
@@ -434,6 +656,12 @@
             "state": "translated",
             "value": "加密文件名"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "加密檔案名稱"
+          }
         }
       }
     },
@@ -442,6 +670,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "加密方式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "加密方式"
           }
         }
@@ -454,6 +688,12 @@
             "state": "translated",
             "value": "输入%@的密码"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "輸入%@的密碼"
+          }
         }
       }
     },
@@ -463,6 +703,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "解压"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "解壓縮"
           }
         }
       }
@@ -474,6 +720,12 @@
             "state": "translated",
             "value": "全部解压"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "全部解壓縮"
+          }
         }
       }
     },
@@ -483,6 +735,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "解压所选"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "解壓縮所選項目"
           }
         }
       }
@@ -494,6 +752,12 @@
             "state": "translated",
             "value": "解压到…"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "解壓縮到⋯"
+          }
         }
       }
     },
@@ -503,6 +767,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "直接解压"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "直接解壓縮"
           }
         }
       }
@@ -514,6 +784,12 @@
             "state": "translated",
             "value": "解压到："
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "解壓縮到："
+          }
         }
       }
     },
@@ -523,6 +799,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "编号解压"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "加上編號解壓縮"
           }
         }
       }
@@ -534,6 +816,12 @@
             "state": "translated",
             "value": "用 ProjectZip 解压"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "用 ProjectZip 解壓縮"
+          }
         }
       }
     },
@@ -543,6 +831,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "解压后大小"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "解壓縮後大小"
           }
         }
       }
@@ -554,6 +848,12 @@
             "state": "translated",
             "value": "较快"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "較快"
+          }
         }
       }
     },
@@ -563,6 +863,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件名编码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "檔案名稱編碼"
           }
         }
       }
@@ -574,6 +880,12 @@
             "state": "translated",
             "value": "文件名已加密"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "檔案名稱已加密"
+          }
         }
       }
     },
@@ -583,6 +895,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件名可能有乱码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "檔案名稱可能有亂碼"
           }
         }
       }
@@ -594,6 +912,12 @@
             "state": "translated",
             "value": "文件夹"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "檔案夾"
+          }
         }
       }
     },
@@ -602,6 +926,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "格式"
           }
         }
@@ -614,6 +944,12 @@
             "state": "translated",
             "value": "前进"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "往前"
+          }
         }
       }
     },
@@ -624,6 +960,12 @@
             "state": "translated",
             "value": "通用"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "一般"
+          }
         }
       }
     },
@@ -632,6 +974,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "前往"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "前往"
           }
         }
@@ -644,6 +992,12 @@
             "state": "translated",
             "value": "图标"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "圖像"
+          }
         }
       }
     },
@@ -654,6 +1008,12 @@
             "state": "translated",
             "value": "密码不正确"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "密碼不正確"
+          }
         }
       }
     },
@@ -662,6 +1022,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "日文（Shift_JIS）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "日文（Shift_JIS）"
           }
         }
@@ -674,6 +1040,12 @@
             "state": "translated",
             "value": "保留两者"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "兩者皆保留"
+          }
         }
       }
     },
@@ -682,6 +1054,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "保留"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "保留"
           }
         }
@@ -694,6 +1072,12 @@
             "state": "translated",
             "value": "保留 Mac 信息，体积更小"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "保留 Mac 資訊，檔案更小"
+          }
         }
       }
     },
@@ -703,6 +1087,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "钥匙串：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "鑰匙圈：%@"
           }
         }
       }
@@ -714,6 +1104,12 @@
             "state": "translated",
             "value": "韩文（EUC-KR）"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "韓文（EUC-KR）"
+          }
         }
       }
     },
@@ -722,6 +1118,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "列表"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "列表"
           }
         }
@@ -734,6 +1136,12 @@
             "state": "translated",
             "value": "MB"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "MB"
+          }
         }
       }
     },
@@ -743,6 +1151,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "缺少分卷%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "缺少分割檔%@"
           }
         }
       }
@@ -754,6 +1168,12 @@
             "state": "translated",
             "value": "更多选项"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更多選項"
+          }
         }
       }
     },
@@ -763,6 +1183,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "移到废纸篓"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "丟到「垃圾桶」"
           }
         }
       }
@@ -774,6 +1200,12 @@
             "state": "translated",
             "value": "压缩后将原文件移到废纸篓"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮後將原始檔案丟到「垃圾桶」"
+          }
         }
       }
     },
@@ -783,6 +1215,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "名稱"
           }
         }
       }
@@ -794,6 +1232,12 @@
             "state": "translated",
             "value": "压缩包所在位置"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮檔所在位置"
+          }
         }
       }
     },
@@ -803,6 +1247,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有结果"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "沒有結果"
           }
         }
       }
@@ -814,6 +1264,12 @@
             "state": "translated",
             "value": "没有收到文件。"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "沒有收到檔案。"
+          }
         }
       }
     },
@@ -822,6 +1278,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "好"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "好"
           }
         }
@@ -834,6 +1296,12 @@
             "state": "translated",
             "value": "打开"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開"
+          }
         }
       }
     },
@@ -843,6 +1311,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "展开为完整窗口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "展開為完整視窗"
           }
         }
       }
@@ -854,6 +1328,12 @@
             "state": "translated",
             "value": "打开迷你窗口"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開迷你視窗"
+          }
         }
       }
     },
@@ -863,6 +1343,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "需要重新打开这个压缩包。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "需要重新打開這個壓縮檔。"
           }
         }
       }
@@ -874,6 +1360,12 @@
             "state": "translated",
             "value": "通用，谁都能打开"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "通用，誰都能打開"
+          }
         }
       }
     },
@@ -883,6 +1375,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開⋯"
           }
         }
       }
@@ -894,6 +1392,12 @@
             "state": "translated",
             "value": "其他编码…"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "其他編碼⋯"
+          }
         }
       }
     },
@@ -903,6 +1407,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "其他位置…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "其他位置⋯"
           }
         }
       }
@@ -914,6 +1424,12 @@
             "state": "translated",
             "value": "每卷大小"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "每個分割檔大小"
+          }
         }
       }
     },
@@ -923,6 +1439,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "密碼"
           }
         }
       }
@@ -935,6 +1457,12 @@
             "state": "translated",
             "value": "ProjectZip：%@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ProjectZip：%@"
+          }
         }
       }
     },
@@ -945,6 +1473,12 @@
             "state": "translated",
             "value": "把它放到其他分卷所在的文件夹后再试。"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "把它放到其他分割檔所在的檔案夾後再試一次。"
+          }
         }
       }
     },
@@ -953,6 +1487,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "快速查看"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "快速查看"
           }
         }
@@ -965,6 +1505,12 @@
             "state": "translated",
             "value": "记住密码"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "記住密碼"
+          }
         }
       }
     },
@@ -974,6 +1520,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "替换"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "取代"
           }
         }
       }
@@ -985,6 +1537,12 @@
             "state": "translated",
             "value": "搜索"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "搜尋"
+          }
         }
       }
     },
@@ -995,6 +1553,12 @@
             "state": "translated",
             "value": "显示详细信息"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "顯示詳細資訊"
+          }
         }
       }
     },
@@ -1003,6 +1567,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "大小"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "大小"
           }
         }
@@ -1015,6 +1585,12 @@
             "state": "translated",
             "value": "较小"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "較小"
+          }
         }
       }
     },
@@ -1024,6 +1600,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "压缩包里有文件会被写到目标文件夹以外。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮檔裡有檔案會被寫到目標檔案夾以外。"
           }
         }
       }
@@ -1035,6 +1617,12 @@
             "state": "translated",
             "value": "压缩时出了意外，可以再试一次。"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮時發生意外，可以再試一次。"
+          }
         }
       }
     },
@@ -1044,6 +1632,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "解压时出了意外，重新打开这个压缩包可以再试一次。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "解壓縮時發生意外，重新打開這個壓縮檔可以再試一次。"
           }
         }
       }
@@ -1055,6 +1649,12 @@
             "state": "translated",
             "value": "分卷压缩包，未列出内容"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "分割壓縮檔，未列出內容"
+          }
         }
       }
     },
@@ -1064,6 +1664,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "分卷，每卷不超过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "分割，每個檔案不超過"
           }
         }
       }
@@ -1075,6 +1681,12 @@
             "state": "translated",
             "value": "标准"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "標準"
+          }
         }
       }
     },
@@ -1084,6 +1696,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "通用（Windows 自带工具可打开）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "標準（Windows 內建工具可打開）"
           }
         }
       }
@@ -1095,6 +1713,12 @@
             "state": "translated",
             "value": "压缩包不完整，可能还没有下载完。"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮檔不完整，可能還沒有下載完成。"
+          }
         }
       }
     },
@@ -1104,6 +1728,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "磁盘空间不足。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "磁碟空間不足。"
           }
         }
       }
@@ -1115,6 +1745,12 @@
             "state": "translated",
             "value": "这些文件名相同或只差大小写，不能放进同一个文件夹，解压时会给其中一个加上编号。"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "這些檔案名稱相同或只差大小寫，不能放進同一個檔案夾，解壓縮時會在其中一個加上編號。"
+          }
         }
       }
     },
@@ -1124,6 +1760,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "这个压缩包无法处理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法處理這個壓縮檔。"
           }
         }
       }
@@ -1135,6 +1777,12 @@
             "state": "translated",
             "value": "无法识别这个文件的格式。"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法辨識這個檔案的格式。"
+          }
         }
       }
     },
@@ -1144,6 +1792,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "再試一次"
           }
         }
       }
@@ -1155,6 +1809,12 @@
             "state": "translated",
             "value": "压缩包里有两个文件的名称只差大小写，无法放在同一个文件夹里。"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮檔裡有兩個檔案的名稱只差大小寫，無法放在同一個檔案夾裡。"
+          }
         }
       }
     },
@@ -1165,6 +1825,12 @@
             "state": "translated",
             "value": "有两个文件改成 Windows 可用的名称后重名了。"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "有兩個檔案改成 Windows 可用的名稱後重名了。"
+          }
         }
       }
     },
@@ -1173,6 +1839,12 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
+            "value": "Unicode（UTF-8）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
             "value": "Unicode（UTF-8）"
           }
         }
@@ -1185,6 +1857,12 @@
             "state": "translated",
             "value": "西文（DOS）"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "西歐語系（DOS）"
+          }
         }
       }
     },
@@ -1195,6 +1873,12 @@
             "state": "translated",
             "value": "西文（Windows）"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "西歐語系（Windows）"
+          }
         }
       }
     },
@@ -1204,6 +1888,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "双击压缩包时："
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "按兩下壓縮檔時："
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "comment": "A file name quoted in a sentence",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "「%@」"
           }
         }
       }

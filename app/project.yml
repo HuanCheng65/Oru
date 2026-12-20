@@ -41,7 +41,7 @@ targets:
         # the app does not have. Its strings live in the code rather than in
         # a table, so the languages are declared here.
         CFBundleDevelopmentRegion: en
-        CFBundleLocalizations: [en, zh-Hans]
+        CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         LSApplicationCategoryType: public.app-category.utilities
         LSMinimumSystemVersion: "26.0"
         NSHumanReadableCopyright: ""
@@ -123,7 +123,7 @@ targets:
       properties:
         CFBundleDisplayName: ProjectZip
         CFBundleDevelopmentRegion: en
-        CFBundleLocalizations: [en, zh-Hans]
+        CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
         LSMinimumSystemVersion: "26.0"
@@ -163,7 +163,7 @@ targets:
       properties:
         CFBundleDisplayName: ProjectZip
         CFBundleDevelopmentRegion: en
-        CFBundleLocalizations: [en, zh-Hans]
+        CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
         LSMinimumSystemVersion: "26.0"
