@@ -15,19 +15,24 @@ enum DragOut {
         let quarantine = session.archiveURL.path
         let name = node.name
         provider.suggestedName = name
-        let type: UTType = node.isDir ? .folder : .data
-        provider.registerFileRepresentation(for: type, visibility: .all, openInPlace: false) { completion in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let url = try ArchiveSession.materializeBlocking(
-                        handle: handle, indices: indices, strip: strip,
-                        password: password, quarantineFrom: quarantine, name: name)
-                    completion(url, false, nil)
-                } catch {
-                    completion(nil, false, error)
+        var types: [UTType] = node.isDir ? [.folder] : [.data]
+        if !node.isDir, let specific = UTType(filenameExtension: node.ext), specific != .data {
+            types.append(specific)
+        }
+        for type in types {
+            provider.registerFileRepresentation(for: type, visibility: .all, openInPlace: false) { completion in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        let url = try ArchiveSession.materializeBlocking(
+                            handle: handle, indices: indices, strip: strip,
+                            password: password, quarantineFrom: quarantine, name: name)
+                        completion(url, false, nil)
+                    } catch {
+                        completion(nil, false, error)
+                    }
                 }
+                return nil
             }
-            return nil
         }
         return provider
     }
