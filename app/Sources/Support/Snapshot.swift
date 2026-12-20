@@ -223,6 +223,19 @@ enum Snapshot {
                 if let s = session, let n = s.current?.tree.node(at: arg) {
                     s.setExpanded(n, parts[0] != "fold", all: parts[0] == "discloseall")
                 }
+            case "qlsnap":
+                // The space-bar preview's view, drawn here for the archive
+                // open: the Quick Look panel itself is the system's.
+                if let info = session?.levels.first?.info {
+                    let content = PreviewContent.listed(info)
+                    let w = NSWindow(contentViewController: NSHostingController(rootView: PreviewView(content: content)
+                        .frame(width: content.preferredSize.width, height: content.preferredSize.height)))
+                    w.orderFront(nil)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        write(w, name: arg)
+                        w.close()
+                    }
+                }
             case "chooseformats":
                 // What the welcome window's "Choose Formats…" button runs.
                 delegate?.showSettings(tab: "formats")

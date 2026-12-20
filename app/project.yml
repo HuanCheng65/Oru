@@ -220,6 +220,7 @@ targets:
               - org.gnu.gnu-zip-tar-archive
               - public.bzip2-archive
               - org.tukaani.xz-archive
+              - com.facebook.zst-archive
     entitlements:
       path: QuickLookExtension/QuickLookExtension.entitlements
       properties:
