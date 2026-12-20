@@ -7,7 +7,13 @@ import Security
 /// copy still matches. Items are local to this Mac (not iCloud) and named
 /// after the archive, so they can be found and removed in Keychain Access.
 enum PasswordStore {
-    private static let service = "moe.rion.oru.archive-password"
+    private static let service: String = {
+        #if DEBUG
+        // The snapshot harness works on its own items, never the user's.
+        if let s = ProcessInfo.processInfo.environment["PZ_KEYCHAIN_SERVICE"] { return s }
+        #endif
+        return "moe.rion.oru.archive-password"
+    }()
     /// How much of the start of the file goes into the fingerprint, with
     /// its size: enough to tell archives apart without reading them whole.
     private static let sampled = 64 * 1024
@@ -65,6 +71,33 @@ enum PasswordStore {
             kSecAttrAccount as String: fingerprint,
         ] as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.keychain(status) }
+    }
+
+    /// How many archives have a remembered password.
+    static func count() throws -> Int {
+        var out: AnyObject?
+        let status = SecItemCopyMatching([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ] as CFDictionary, &out)
+        if status == errSecItemNotFound { return 0 }
+        guard status == errSecSuccess, let items = out as? [[String: Any]] else { throw Failure.keychain(status) }
+        return items.count
+    }
+
+    /// Forgets every remembered password. A file-based keychain may delete
+    /// only one match per call, so it repeats until none is left.
+    static func forgetAll() throws {
+        var status: OSStatus
+        repeat {
+            status = SecItemDelete([
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+            ] as CFDictionary)
+        } while status == errSecSuccess
+        guard status == errSecItemNotFound else { throw Failure.keychain(status) }
     }
 
     /// Remembers `password`, replacing an earlier one for the same archive.

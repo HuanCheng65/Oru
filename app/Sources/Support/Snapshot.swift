@@ -8,7 +8,7 @@ import Combine
 /// replaces Engine.spaceFloor, so a small file can raise the low-space question.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · front:<bundle id> · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · front:<bundle id> · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -93,6 +93,12 @@ enum Snapshot {
                 }
             case "keepboth": session?.resolveConflict(.keepBoth)
             case "proceed": session?.continueDespiteLowSpace()
+            case "forgetall":
+                // Only ever the harness's own items, never the user's passwords.
+                guard ProcessInfo.processInfo.environment["PZ_KEYCHAIN_SERVICE"] != nil else {
+                    fatalError("forgetall needs PZ_KEYCHAIN_SERVICE")
+                }
+                try! PasswordStore.forgetAll()
             case "front":
                 // Another app comes to the front, as when the user leaves.
                 guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: arg).first else {

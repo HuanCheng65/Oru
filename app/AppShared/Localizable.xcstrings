@@ -34,6 +34,40 @@
         }
       }
     },
+    "%lld archives": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld archive"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld archives"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld 個壓縮檔"
+          }
+        }
+      }
+    },
     "%lld files": {
       "localizations": {
         "en": {
@@ -201,18 +235,18 @@
         }
       }
     },
-    "After extracting, the archive:": {
+    "After extracting, the archive": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "解压后，原压缩包："
+            "value": "解压后，原压缩包"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "解壓縮後，原始壓縮檔："
+            "value": "解壓縮後，原始壓縮檔"
           }
         }
       }
@@ -297,6 +331,28 @@
         }
       }
     },
+    "Can’t change how %@ files open. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Can’t change how %1$@ files open. %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更改 %@ 文件的打开方式。%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法更改 %@ 檔案的打開方式。%@"
+          }
+        }
+      }
+    },
     "Can’t extract %@": {
       "localizations": {
         "zh-Hans": {
@@ -341,6 +397,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "無法將原始檔案丟到「垃圾桶」"
+          }
+        }
+      }
+    },
+    "Can’t read the state of Oru’s extensions. %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取 Oru 扩展的状态。%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法讀取 Oru 延伸功能的狀態。%@"
           }
         }
       }
@@ -633,6 +705,22 @@
         }
       }
     },
+    "Deselect All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "全部取消"
+          }
+        }
+      }
+    },
     "Duplicate file names": {
       "localizations": {
         "zh-Hans": {
@@ -709,6 +797,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "輸入%@的密碼"
+          }
+        }
+      }
+    },
+    "Extensions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扩展名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "副檔名"
           }
         }
       }
@@ -793,18 +897,18 @@
         }
       }
     },
-    "Extract to:": {
+    "Extract to": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "解压到："
+            "value": "解压到"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "解壓縮到："
+            "value": "解壓縮到"
           }
         }
       }
@@ -874,6 +978,22 @@
         }
       }
     },
+    "Extraction": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "解壓縮"
+          }
+        }
+      }
+    },
     "Faster": {
       "localizations": {
         "zh-Hans": {
@@ -938,6 +1058,22 @@
         }
       }
     },
+    "Finder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "访达"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Finder"
+          }
+        }
+      }
+    },
     "Folder": {
       "localizations": {
         "zh-Hans": {
@@ -954,7 +1090,71 @@
         }
       }
     },
+    "Forget All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部忘记"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "全部忘記"
+          }
+        }
+      }
+    },
+    "Forget All…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部忘记…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "全部忘記⋯"
+          }
+        }
+      }
+    },
+    "Forget all remembered passwords?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记所有记住的密码？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "忘記所有記住的密碼？"
+          }
+        }
+      }
+    },
     "Format": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "格式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "格式"
+          }
+        }
+      }
+    },
+    "Formats": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -1323,6 +1523,38 @@
         }
       }
     },
+    "No other app opens this format.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有其他 App 能打开这种格式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "沒有其他 App 能打開這種格式。"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "zh-Hans": {
@@ -1335,6 +1567,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "好"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已關閉"
+          }
+        }
+      }
+    },
+    "On": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已开启"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已開啟"
           }
         }
       }
@@ -1355,6 +1619,22 @@
         }
       }
     },
+    "Open System Settings…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开系统设置…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開系統設定⋯"
+          }
+        }
+      }
+    },
     "Open in Full Window": {
       "localizations": {
         "zh-Hans": {
@@ -1367,6 +1647,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "展開為完整視窗"
+          }
+        }
+      }
+    },
+    "Open in Oru": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 Oru 打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "用 Oru 打開"
           }
         }
       }
@@ -1399,6 +1695,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "需要重新打開這個壓縮檔。"
+          }
+        }
+      }
+    },
+    "Opens In": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前打开方式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "目前打開方式"
           }
         }
       }
@@ -1484,6 +1796,22 @@
         }
       }
     },
+    "Other archive previews": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他压缩包预览"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "其他壓縮檔預覽"
+          }
+        }
+      }
+    },
     "Part size": {
       "localizations": {
         "zh-Hans": {
@@ -1501,6 +1829,22 @@
       }
     },
     "Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "密碼"
+          }
+        }
+      }
+    },
+    "Passwords": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -1564,6 +1908,22 @@
         }
       }
     },
+    "Remembered passwords": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记住的密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "記住的密碼"
+          }
+        }
+      }
+    },
     "Replace": {
       "localizations": {
         "zh-Hans": {
@@ -1580,6 +1940,22 @@
         }
       }
     },
+    "Right-click menu": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右键菜单"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "右鍵選單"
+          }
+        }
+      }
+    },
     "Search": {
       "localizations": {
         "zh-Hans": {
@@ -1592,6 +1968,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "搜尋"
+          }
+        }
+      }
+    },
+    "Select All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部选中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "全部選取"
           }
         }
       }
@@ -1688,6 +2080,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "解壓縮時發生意外，重新打開這個壓縮檔可以再試一次。"
+          }
+        }
+      }
+    },
+    "Split archive": {
+      "comment": "A format in Settings › Formats: the first part (.001) of an archive split into parts",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分卷压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "分割壓縮檔"
           }
         }
       }
@@ -1970,18 +2379,34 @@
         }
       }
     },
-    "When you double-click an archive:": {
+    "When several Quick Look extensions are on, the system uses only one of them.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "双击压缩包时："
+            "value": "开启了多个快速查看扩展时，系统只使用其中一个。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "按兩下壓縮檔時："
+            "value": "開啟了多個快速查看延伸功能時，系統只會使用其中一個。"
+          }
+        }
+      }
+    },
+    "When you double-click an archive": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双击压缩包时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "按兩下壓縮檔時"
           }
         }
       }
@@ -1998,6 +2423,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "磁碟空間快用完了"
+          }
+        }
+      }
+    },
+    "You’ll need to enter them again the next time you open these archives.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次打开这些压缩包时，需要重新输入密码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "再次打開這些壓縮檔時，需要重新輸入密碼。"
+          }
+        }
+      }
+    },
+    "macOS asks you to confirm each file type that changes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每更改一种文件类型，系统都会请你确认一次。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "每更改一種檔案類型，系統都會請你確認一次。"
           }
         }
       }

@@ -91,7 +91,7 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: ["001"]
         # Alternate rank: the app is offered in "Open With" but never becomes
-        # the default handler on its own (Settings › Make Default does that).
+        # the default handler on its own (Settings › Formats does that, per format).
         CFBundleDocumentTypes:
           - CFBundleTypeName: Archive
             CFBundleTypeRole: Viewer
