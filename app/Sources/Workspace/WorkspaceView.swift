@@ -123,7 +123,7 @@ struct WorkspaceView: View {
             .fill(selected ? Color.primary.opacity(0.08) : .clear))
         .contentShape(Rectangle())
         .onTapGesture { click(node) }
-        .onDrag { DragOut.provider(for: node, session: session) }
+        .dragsOut(node, in: session)
         .contextMenu { menu(for: selected ? session.selection : [node.path]) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])

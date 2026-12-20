@@ -9,7 +9,7 @@ import Combine
 /// replaces Engine.spaceFloor, so a small file can raise the low-space question.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -96,21 +96,6 @@ enum Snapshot {
             case "extractsel": session?.extractSelected()
             case "extractto": session?.extractSelected(to: URL(fileURLWithPath: arg))
             case "search": session?.searchText = arg
-            case "promise":
-                // promise:<row>:<folder> writes row's file as a drop into folder would.
-                let parts = arg.split(separator: ":", maxSplits: 1).map(String.init)
-                if let s = session, parts.count == 2, let i = Int(parts[0]), i < s.items.count {
-                    let node = s.items[i]
-                    let promises = DragPromises()
-                    if let p = promises.promise(for: node, in: s) {
-                        let dest = URL(fileURLWithPath: parts[1]).appendingPathComponent(node.name)
-                        DispatchQueue.global().async {
-                            promises.filePromiseProvider(p, writePromiseTo: dest) { error in
-                                NSLog("Snapshot: promise %@ -> %@", node.name, String(describing: error))
-                            }
-                        }
-                    }
-                }
             case "keepboth": session?.resolveConflict(.keepBoth)
             case "proceed": session?.continueDespiteLowSpace()
             case "batchstate": logBatch(arg)
@@ -165,20 +150,25 @@ enum Snapshot {
             case "snapall":
                 for (i, w) in NSApp.windows.enumerated() where w.isVisible { write(w, name: "\(arg)-w\(i)") }
             case "encmenu": NotificationCenter.default.post(name: .showEncodingMenu, object: nil)
-            case "dragtest":
-                // Load the drag provider's file the way a drop target would.
-                if let s = session, let i = Int(arg), i < s.items.count {
-                    let provider = DragOut.provider(for: s.items[i], session: s)
-                    let type = provider.registeredTypeIdentifiers.first ?? "public.data"
-                    _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
-                        let size = url.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] }
-                        let line = "dragtest \(url?.lastPathComponent ?? "nil") size=\(String(describing: size)) error=\(String(describing: error))\n"
-                        if let dir = Snapshot.dir {
-                            let f = URL(fileURLWithPath: dir).appendingPathComponent("dragtest.txt")
-                            let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
-                            try? (old + line).write(to: f, atomically: true, encoding: .utf8)
+            case "dragsel":
+                // dragsel:<folder>: what a drop of the selection into a folder
+                // does: read each file URL off the drag pasteboard, copy it there.
+                if let s = session, let first = s.selectedNodes.first {
+                    let pb = NSPasteboard(name: NSPasteboard.Name("Oru.snapshot.\(UUID().uuidString)"))
+                    pb.clearContents()
+                    pb.writeObjects(DragOut.nodes(from: first, in: s).compactMap { DragOut.item(for: $0, in: s) })
+                    for item in pb.pasteboardItems ?? [] {
+                        guard let string = item.string(forType: .fileURL), let url = URL(string: string) else {
+                            NSLog("Snapshot: a dragged item gave no file URL")
+                            continue
+                        }
+                        do {
+                            try FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: arg).appendingPathComponent(url.lastPathComponent))
+                        } catch {
+                            NSLog("Snapshot: copying %@ failed: %@", url.path, String(describing: error))
                         }
                     }
+                    pb.releaseGlobally()
                 }
             case "ql":
                 if let w = window(), let wc = w.windowController as? MiniWindowController { wc.debugToggleQuickLook() }
@@ -186,7 +176,7 @@ enum Snapshot {
                 // 关于 Oru is the first item of the app menu.
                 NSApp.mainMenu?.items.first?.submenu?.performActionForItem(at: 0)
             case "licenses":
-                // Shown directly: the window opens from SwiftUI's openWindow, out of reach here.
+                // Shown directly, without going through the About window.
                 let w = NSWindow(contentViewController: NSHostingController(rootView: LicensesView()))
                 w.makeKeyAndOrderFront(nil)
             case "settings":

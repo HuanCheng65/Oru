@@ -476,7 +476,7 @@ private struct ListRow: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { click(node, in: session) }
-        .onDrag { DragOut.provider(for: node, session: session) }
+        .dragsOut(node, in: session)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
@@ -508,7 +508,7 @@ private struct IconTile: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { click(node, in: session) }
-        .onDrag { DragOut.provider(for: node, session: session) }
+        .dragsOut(node, in: session)
         .accessibilityElement(children: .combine)
     }
 }

@@ -810,8 +810,7 @@ final class ArchiveSession: ObservableObject {
     /// Synchronous variant for drag-and-drop providers (called off the main thread).
     nonisolated static func materializeBlocking(handle: ArchiveHandle, indices: [UInt32], strip: String,
                                                 password: String?, quarantineFrom: String, name: String,
-                                                in temps: TempScope) throws -> URL {
-        let dir = temps.newFolder()
+                                                in dir: URL) throws -> URL {
         let req = ExtractRequest(indices: indices, dest: dir.path, stripPrefix: strip,
                                  password: password, quarantineFrom: quarantineFrom,
                                  renameCaseCollisions: false)

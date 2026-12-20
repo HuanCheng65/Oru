@@ -33,7 +33,7 @@ struct ArchiveTable: NSViewRepresentable {
         /// Set while the selection is copied from the session to the table,
         /// so that the table's notice is not copied back.
         private var syncing = false
-        private let drags = DragPromises()
+        private let drags = DragFiles()
 
         /// What decides the rows: the place, the search, the names' encoding.
         private struct Listing: Equatable {
@@ -209,7 +209,7 @@ struct ArchiveTable: NSViewRepresentable {
         // MARK: Drag out
 
         func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
-            drags.promise(for: rows[row], in: session)
+            drags.item(for: rows[row], in: session)
         }
 
         // MARK: Text
