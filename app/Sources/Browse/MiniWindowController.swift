@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Quartz
 import SwiftUI
 
@@ -44,6 +45,9 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
     let session: ArchiveSession
     private var previewItems: [URL] = []
     var onClosed: ((MiniWindowController) -> Void)?
+    /// Set while a right-click extraction runs with the window not yet shown.
+    private var pendingReveal: AnyCancellable?
+    private var revealOccupied: [NSRect] = []
 
     init(session: ArchiveSession) {
         self.session = session
@@ -142,7 +146,35 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         return true
     }
 
+    /// For a right-click 解压: the extraction runs with no window. It appears
+    /// when the user must decide something (password, conflict, a doubtful
+    /// encoding, a problem), or after a second so progress can be seen; a
+    /// quick extraction ends with only the result selected in Finder.
+    func showWhenNeeded(occupied: [NSRect]) {
+        revealOccupied = occupied
+        pendingReveal = session.$phase.sink { [weak self] _ in
+            // The phase passes through browsing on its way to extracting
+            // within one turn of the run loop: judge it once that settles.
+            DispatchQueue.main.async { self?.reveal(force: false) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.reveal(force: true) }
+    }
+
+    private func reveal(force: Bool) {
+        guard pendingReveal != nil else { return }
+        if !force {
+            switch session.phase {
+            case .loading, .extracting: return
+            default: break
+            }
+        }
+        pendingReveal = nil
+        showNearPointer(occupied: revealOccupied)
+        NSApp.activate()
+    }
+
     func windowWillClose(_ notification: Notification) {
+        pendingReveal = nil
         if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
             QLPreviewPanel.shared().orderOut(nil)
         }

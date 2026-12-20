@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// The 压缩… panel (prototype Compress.dc.html), ZIP only in this build.
@@ -25,6 +26,9 @@ final class CompressModel: ObservableObject {
 
     var onClose: (() -> Void)?
     private var sink: ProgressSink?
+    /// A right-click 压缩 with the defaults: there is no panel to return to,
+    /// so cancelling closes instead of going back to editing.
+    var direct = false
 
     init(sources: [URL]) {
         self.sources = sources
@@ -160,7 +164,7 @@ final class CompressModel: ObservableObject {
             NSWorkspace.shared.activateFileViewerSelecting([out])
             onClose?()
         case .failure(let e as EngineError) where e.kind == .cancelled:
-            phase = .editing
+            if direct { onClose?() } else { phase = .editing }
         case .failure(let e):
             phase = .problem(Self.problem(for: e))
         }
@@ -187,7 +191,8 @@ final class CompressModel: ObservableObject {
     func cancel() {
         switch phase {
         case .compressing: sink?.cancel()
-        case .conflict, .problem: phase = .editing
+        case .conflict, .problem:
+            if direct { onClose?() } else { phase = .editing }
         case .editing: onClose?()
         }
     }
@@ -432,7 +437,30 @@ final class CompressWindowController: NSWindowController, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
+    /// Set while a right-click 压缩 runs with the panel not yet shown.
+    private var pendingReveal: AnyCancellable?
+
+    /// For a right-click 压缩: compresses with the defaults and no panel. It
+    /// appears on a conflict or problem, or after a second to show progress.
+    func compressWhenNeeded() {
+        model.direct = true
+        pendingReveal = model.$phase.sink { [weak self] phase in
+            if case .compressing = phase { return }
+            DispatchQueue.main.async { self?.reveal() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.reveal() }
+        model.submit()
+    }
+
+    private func reveal() {
+        guard pendingReveal != nil else { return }
+        pendingReveal = nil
+        showCentered()
+        NSApp.activate()
+    }
+
     func windowWillClose(_ notification: Notification) {
+        pendingReveal = nil
         onClosed?(self)
     }
 }

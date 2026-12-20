@@ -23,10 +23,12 @@ final class AppState: ObservableObject {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var archiveWindows: [MiniWindowController] = []
     private var compressWindows: [CompressWindowController] = []
+    /// Files or a request arrived with the launch: no open panel.
     private var launchedWithFiles = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         TempFiles.removeStale()
+        NSApp.servicesProvider = self
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -36,11 +38,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppState.shared.keySession = self?.archiveWindows.first { $0.window === w }?.session
             }
         }
+        // Launched to answer a 服务 command: it arrives after launch, and
+        // the app stays without a Dock icon for it.
+        if Self.launchedAsServiceProvider() { return }
         // Launched from the Dock or Finder without a file: ask for one.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let self, !self.launchedWithFiles, self.archiveWindows.isEmpty, self.compressWindows.isEmpty else { return }
+            self.becomeRegular()
             self.showOpenPanel()
         }
+    }
+
+    private static func launchedAsServiceProvider() -> Bool {
+        guard let e = NSAppleEventManager.shared().currentAppleEvent,
+              e.eventClass == kCoreEventClass, e.eventID == kAEOpenApplication else { return false }
+        return e.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsServiceItem
+    }
+
+    /// The app starts without a Dock icon (LSUIElement). Anything the user
+    /// opens directly turns it on; after that it stays until quit.
+    private func becomeRegular() {
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+    }
+
+    /// Launched only for right-click requests: quit once the last of them
+    /// is done, as no Dock icon is there to quit it by.
+    private func quitIfOnlyServedRequests() {
+        guard NSApp.activationPolicy() == .accessory, archiveWindows.isEmpty, compressWindows.isEmpty else { return }
+        NSApp.terminate(nil)
     }
 
     /// Quitting cancels running extractions and waits (up to 5 s) for the
@@ -70,13 +95,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        becomeRegular()
         if !flag { showOpenPanel() }
         return true
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
         launchedWithFiles = true
-        handle(urls)
+        let files = urls.filter(\.isFileURL)
+        for url in urls where !url.isFileURL {
+            guard let r = Request(url: url) else {
+                // Anyone can open a projectzip: URL; one this app did not
+                // make is not acted on.
+                NSLog("ProjectZip: ignored a URL that is not a request: %@", url.absoluteString)
+                continue
+            }
+            handle(r)
+        }
+        if !files.isEmpty {
+            becomeRegular()
+            handle(files)
+        }
+        quitIfOnlyServedRequests()
+    }
+
+    func handle(_ r: Request) {
+        switch r.verb {
+        case .extract:
+            for url in r.files {
+                guard Self.isArchive(url) else {
+                    NSLog("ProjectZip: 解压 request for a file that is not an archive: %@", url.path)
+                    continue
+                }
+                openArchive(url, unseen: true)
+            }
+        case .compress:
+            openCompress(r.files, unseen: true)
+        case .compressPanel:
+            openCompress(r.files)
+        }
+    }
+
+    // MARK: - 服务 menu (NSServices in Info.plist)
+
+    @objc func compressService(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        serve(.compress, pboard, error)
+    }
+
+    @objc func compressPanelService(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        serve(.compressPanel, pboard, error)
+    }
+
+    @objc func extractService(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        serve(.extract, pboard, error)
+    }
+
+    private func serve(_ verb: Request.Verb, _ pboard: NSPasteboard, _ error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        launchedWithFiles = true
+        let urls = pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard !urls.isEmpty else {
+            // NSSendFileTypes admits only files; reaching here is a bug in
+            // that declaration. The message is shown by the calling app.
+            error.pointee = "没有收到文件。"
+            quitIfOnlyServedRequests()
+            return
+        }
+        handle(Request(verb: verb, files: urls))
+        quitIfOnlyServedRequests()
     }
 
     func handle(_ urls: [URL]) {
@@ -94,37 +179,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return type.conforms(to: .archive) && !type.conforms(to: .diskImage) && !type.conforms(to: .package)
     }
 
-    func openArchive(_ url: URL) {
+    /// `unseen`: a right-click 解压. It extracts at once, and the window
+    /// appears only if the user has to decide something or it takes a while.
+    func openArchive(_ url: URL, unseen: Bool = false) {
         // The same archive twice: bring its window forward instead.
         if let existing = archiveWindows.first(where: { $0.session.archiveURL == url }) {
             existing.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate()
             return
         }
-        let direct = Preferences.doubleClick == .extract
+        let direct = unseen || Preferences.doubleClick == .extract
         let session = ArchiveSession(url: url, extractImmediately: direct)
         let wc = MiniWindowController(session: session)
         wc.onClosed = { [weak self] c in
             self?.archiveWindows.removeAll { $0 === c }
             if AppState.shared.keySession === c.session { AppState.shared.keySession = nil }
+            self?.quitIfOnlyServedRequests()
         }
         archiveWindows.append(wc)
         // The newest window is the current one until another becomes key.
         AppState.shared.keySession = session
         session.load()
         let others = archiveWindows.filter { $0 !== wc }.compactMap { $0.window }.filter(\.isVisible).map(\.frame)
-        wc.showNearPointer(occupied: others)
-        NSApp.activate()
+        if unseen {
+            wc.showWhenNeeded(occupied: others)
+        } else {
+            wc.showNearPointer(occupied: others)
+            NSApp.activate()
+        }
         #if DEBUG
         if archiveWindows.count == 1 { Snapshot.start(session: session) { [weak wc] in wc?.window } }
         #endif
     }
 
-    func openCompress(_ urls: [URL]) {
+    /// `unseen`: a right-click 压缩. It compresses with the defaults at once,
+    /// and the panel appears only on a problem or when it takes a while.
+    func openCompress(_ urls: [URL], unseen: Bool = false) {
         let wc = CompressWindowController(sources: urls)
-        wc.onClosed = { [weak self] c in self?.compressWindows.removeAll { $0 === c } }
+        wc.onClosed = { [weak self] c in
+            self?.compressWindows.removeAll { $0 === c }
+            self?.quitIfOnlyServedRequests()
+        }
         compressWindows.append(wc)
-        wc.showCentered()
-        NSApp.activate()
+        if unseen {
+            wc.compressWhenNeeded()
+        } else {
+            wc.showCentered()
+            NSApp.activate()
+        }
         #if DEBUG
         if compressWindows.count == 1 {
             Snapshot.compress = wc.model
@@ -134,6 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showOpenPanel() {
+        becomeRegular()
         let p = NSOpenPanel()
         p.allowsMultipleSelection = true
         p.canChooseDirectories = true
