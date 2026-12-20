@@ -197,7 +197,9 @@ impl TarBackend {
 
     pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {
         let info = self.info();
-        let Planned { items, total } = plan(&info.entries, req)?;
+        // tar keeps extended attributes in its own headers, not AppleDouble
+        // entries; those are not read yet.
+        let Planned { items, total, meta: _ } = plan(&info.entries, &crate::macmeta::Hidden::default(), req)?;
         let root = Path::new(&req.dest);
         ensure_space(root, total)?;
         let wanted: std::collections::HashMap<u32, PathBuf> = items.into_iter().collect();

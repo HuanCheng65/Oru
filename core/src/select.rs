@@ -9,13 +9,20 @@ use crate::sink::safe_relative;
 pub struct Planned {
     /// (entry index, path relative to the destination)
     pub items: Vec<(u32, PathBuf)>,
+    /// Mac metadata to apply afterwards: (where an AppleDouble entry was
+    /// written, the planned path it describes). Those entries are among
+    /// `items`, written under `macmeta::STAGING`.
+    pub meta: Vec<(PathBuf, PathBuf)>,
     /// Bytes of file data to write, summed over entries that record their
     /// size. A backend whose entries can lack one (`Entry::size == None`)
     /// must bound those itself.
     pub total: u64,
 }
 
-pub fn plan(entries: &[Entry], req: &ExtractRequest) -> Result<Planned> {
+/// `hidden`: entries not listed that go with listed ones. A planned entry
+/// with an AppleDouble entry brings it along, so its extended attributes
+/// can be applied after extraction; a planned folder brings its .DS_Store.
+pub fn plan(entries: &[Entry], hidden: &crate::macmeta::Hidden, req: &ExtractRequest) -> Result<Planned> {
     let wanted: Option<HashSet<u32>> = req.indices.as_ref().map(|v| v.iter().copied().collect());
     let prefix = req.strip_prefix.trim_matches('/');
     let mut items = Vec::new();
@@ -44,7 +51,25 @@ pub fn plan(entries: &[Entry], req: &ExtractRequest) -> Result<Planned> {
     }
     let is_dir: HashSet<u32> = entries.iter().filter(|e| e.is_dir).map(|e| e.index).collect();
     resolve_case_collisions(&mut items, &is_dir, req.rename_case_collisions)?;
-    Ok(Planned { items, total })
+    // After renaming: the metadata goes to the path the entry is written at.
+    let path_of: HashMap<u32, &str> = entries.iter().map(|e| (e.index, e.path.as_str())).collect();
+    let mut meta = Vec::new();
+    let mut extra = Vec::new();
+    for (index, rel) in &items {
+        let path = path_of[index];
+        if let Some(&companion) = hidden.appledouble.get(path) {
+            let at = Path::new(crate::macmeta::STAGING).join(meta.len().to_string());
+            extra.push((companion, at.clone()));
+            meta.push((at, rel.clone()));
+        }
+        if is_dir.contains(index) {
+            if let Some(&store) = hidden.ds_store.get(path) {
+                extra.push((store, rel.join(".DS_Store")));
+            }
+        }
+    }
+    items.extend(extra);
+    Ok(Planned { items, total, meta })
 }
 
 /// The key two names share on a case-insensitive volume. It matches the
@@ -125,37 +150,37 @@ mod tests {
     #[test]
     fn refuses_files_differing_only_in_case() {
         let e = [entry(0, "Readme.txt", false), entry(1, "README.txt", false)];
-        assert!(matches!(plan(&e, &request(false)), Err(ArcError::NameCollision(_))));
+        assert!(matches!(plan(&e, &crate::macmeta::Hidden::default(), &request(false)), Err(ArcError::NameCollision(_))));
     }
 
     #[test]
     fn renames_the_later_file() {
         let e = [entry(0, "Readme.txt", false), entry(1, "README.txt", false), entry(2, "readme.TXT", false)];
-        assert_eq!(paths(&plan(&e, &request(true)).expect("plan")), ["Readme.txt", "README 2.txt", "readme 3.TXT"]);
+        assert_eq!(paths(&plan(&e, &crate::macmeta::Hidden::default(), &request(true)).expect("plan")), ["Readme.txt", "README 2.txt", "readme 3.TXT"]);
     }
 
     #[test]
     fn a_rename_skips_names_already_in_the_archive() {
         let e = [entry(0, "a.txt", false), entry(1, "a 2.txt", false), entry(2, "A.txt", false)];
-        assert_eq!(paths(&plan(&e, &request(true)).expect("plan")), ["a.txt", "a 2.txt", "A 3.txt"]);
+        assert_eq!(paths(&plan(&e, &crate::macmeta::Hidden::default(), &request(true)).expect("plan")), ["a.txt", "a 2.txt", "A 3.txt"]);
     }
 
     #[test]
     fn folders_differing_in_case_merge() {
         let e = [entry(0, "Docs", true), entry(1, "docs", true), entry(2, "Docs/a.txt", false), entry(3, "docs/b.txt", false)];
-        assert_eq!(paths(&plan(&e, &request(false)).expect("plan")), ["Docs", "docs", "Docs/a.txt", "docs/b.txt"]);
+        assert_eq!(paths(&plan(&e, &crate::macmeta::Hidden::default(), &request(false)).expect("plan")), ["Docs", "docs", "Docs/a.txt", "docs/b.txt"]);
     }
 
     #[test]
     fn a_file_named_like_an_implied_folder_is_renamed() {
         let e = [entry(0, "notes/a.txt", false), entry(1, "NOTES", false)];
-        assert!(matches!(plan(&e, &request(false)), Err(ArcError::NameCollision(_))));
-        assert_eq!(paths(&plan(&e, &request(true)).expect("plan")), ["notes/a.txt", "NOTES 2"]);
+        assert!(matches!(plan(&e, &crate::macmeta::Hidden::default(), &request(false)), Err(ArcError::NameCollision(_))));
+        assert_eq!(paths(&plan(&e, &crate::macmeta::Hidden::default(), &request(true)).expect("plan")), ["notes/a.txt", "NOTES 2"]);
     }
 
     #[test]
     fn dotfiles_keep_their_name_whole() {
         let e = [entry(0, ".env", false), entry(1, ".ENV", false)];
-        assert_eq!(paths(&plan(&e, &request(true)).expect("plan")), [".env", ".ENV 2"]);
+        assert_eq!(paths(&plan(&e, &crate::macmeta::Hidden::default(), &request(true)).expect("plan")), [".env", ".ENV 2"]);
     }
 }

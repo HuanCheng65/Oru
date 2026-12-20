@@ -15,6 +15,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+use crate::macmeta;
 use crate::error::{ArcError, Result};
 use crate::model::{ArchiveInfo, Entry, ExtractRequest};
 use crate::select::{plan, Planned};
@@ -353,16 +354,20 @@ impl SevenBackend {
             let size = if is_dir { Some(0) } else { (it.size_defined != 0).then_some(it.size) };
             let mtime = (it.mtime_defined != 0).then_some(it.mtime);
             let exact = (it.mtime_defined != 0).then(|| filetime::FileTime::from_unix_time(it.mtime, it.mtime_nsec));
-            backend.entries.push(Entry {
-                index: i,
-                path: p.clone(),
-                is_dir,
-                size,
-                // Unrecorded for all but the first entry of a solid block.
-                packed_size: if it.pack_size_defined != 0 { it.pack_size } else { 0 },
-                mtime,
-                encrypted: it.encrypted != 0,
-            });
+            // Finder and AppleDouble files are not shown; the latter carry
+            // Mac metadata applied on extraction.
+            if !macmeta::is_junk(&p) {
+                backend.entries.push(Entry {
+                    index: i,
+                    path: p.clone(),
+                    is_dir,
+                    size,
+                    // Unrecorded for all but the first entry of a solid block.
+                    packed_size: if it.pack_size_defined != 0 { it.pack_size } else { 0 },
+                    mtime,
+                    encrypted: it.encrypted != 0,
+                });
+            }
             backend.metas.push(Meta {
                 path: p,
                 is_dir,
@@ -389,7 +394,8 @@ impl SevenBackend {
 
     pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {
         let lib = lib()?;
-        let Planned { items, total } = plan(&self.entries, req)?;
+        let hidden = macmeta::Hidden::find(self.metas.iter().enumerate().map(|(i, m)| (m.path.as_str(), i as u32)));
+        let Planned { items, total, meta } = plan(&self.entries, &hidden, req)?;
         let dest = Path::new(&req.dest);
         // Entries of unknown size (bare .bz2/.zst streams) cannot be checked
         // ahead; a full disk then surfaces as DiskFull while writing.
@@ -480,6 +486,7 @@ impl SevenBackend {
                 indices.len() - done.len()
             )));
         }
+        macmeta::restore(dest, &meta)?;
         sink.finish()?;
         // Hard links point at files written above; both ends are inside dest.
         for (rel, target) in hardlinks.into_inner().expect("hardlink lock") {

@@ -20,7 +20,27 @@ final class CompressModel: ObservableObject {
     @Published var password = ""
     @Published var encryption: CompressRequest.Encryption = .standard
     @Published var level: CompressRequest.Level = .normal
-    @Published var format: CompressRequest.Format = .zip
+    enum Preset { case standard, backup }
+
+    /// 默认: opens everywhere. 备份: a 7z that keeps what the Mac knows
+    /// about the files, compressed harder.
+    @Published var preset: Preset = .standard {
+        didSet {
+            guard preset != oldValue else { return }
+            switch preset {
+            case .standard:
+                format = .zip
+                level = .normal
+            case .backup:
+                format = .sevenZ
+                level = .small
+            }
+        }
+    }
+    @Published var format: CompressRequest.Format = .zip {
+        // A backup is 7z: choosing .zip goes back to 默认.
+        didSet { if format == .zip, preset == .backup { preset = .standard } }
+    }
     /// 7z only: the file names are encrypted too, so nothing is listed
     /// without the password.
     @Published var encryptNames = false
@@ -152,7 +172,8 @@ final class CompressModel: ObservableObject {
             encryption: usePassword && format == .zip ? encryption : nil,
             encryptNames: usePassword && format == .sevenZ && encryptNames,
             volumeSize: splits ? UInt64(volumeMB) * 1_000_000 : nil,
-            level: level)
+            level: level,
+            keepMacMetadata: preset == .backup && format == .sevenZ)
         let sink = ProgressSink { [weak self] p in
             Task { @MainActor in
                 guard let self, case .compressing = self.phase else { return }
@@ -301,6 +322,12 @@ struct CompressView: View {
                 .strokeBorder(nameFocused ? Color.accentColor.opacity(0.6) : Color.primary.opacity(0.08), lineWidth: nameFocused ? 1.5 : 0.5))
             .disabled(isBusy)
 
+            HStack(spacing: 10) {
+                presetCard(.standard, symbol: "paperplane", title: "默认", subtitle: "通用，谁都能打开")
+                presetCard(.backup, symbol: "archivebox", title: "备份", subtitle: "保留 Mac 信息，体积更小")
+            }
+            .disabled(isBusy)
+
             Group {
                 VStack(spacing: 0) {
                     row {
@@ -387,6 +414,30 @@ struct CompressView: View {
         }
         .font(.system(size: 13))
         .padding(EdgeInsets(top: 22, leading: 22, bottom: 18, trailing: 22))
+    }
+
+    private func presetCard(_ preset: CompressModel.Preset, symbol: String, title: String, subtitle: String) -> some View {
+        let on = model.preset == preset
+        return Button {
+            model.preset = preset
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(on ? Color.accentColor : .secondary)
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(on ? Color.accentColor.opacity(0.07) : Color.primary.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(on ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: on ? 1.5 : 0.5))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func row<C: View>(@ViewBuilder _ c: () -> C) -> some View {

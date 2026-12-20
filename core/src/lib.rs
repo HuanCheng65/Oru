@@ -7,6 +7,7 @@ pub mod archive;
 pub mod compress;
 pub mod encoding;
 pub mod error;
+pub mod macmeta;
 pub mod model;
 pub mod select;
 pub mod sevenzip;

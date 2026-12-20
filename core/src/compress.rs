@@ -16,6 +16,7 @@ use zip::write::{FileOptions, SimpleFileOptions};
 use zip::{AesMode, CompressionMethod, ZipWriter};
 
 use crate::error::{ArcError, Result};
+use crate::macmeta;
 use crate::model::{ArchiveFormat, CompressRequest, CompressResult, Level, ZipEncryption};
 use crate::sevenzip::{self, Create7z, NewItem};
 use crate::sink::Progress;
@@ -33,8 +34,11 @@ const STORED_EXT: &[&str] = &[
     "pages", "numbers", "key", "epub", "woff", "woff2",
 ];
 
-fn is_junk(name: &str) -> bool {
-    name == ".DS_Store" || name.starts_with("._") || name == "__MACOSX"
+/// Left out of every archive: AppleDouble files (their metadata is read
+/// from the files themselves) and volume bookkeeping. .DS_Store goes too,
+/// unless the archive is a Mac backup.
+fn is_junk(name: &str, keep_mac: bool) -> bool {
+    (name == ".DS_Store" && !keep_mac) || name.starts_with("._") || name == "__MACOSX"
         || name == ".Spotlight-V100" || name == ".Trashes" || name == ".fseventsd"
 }
 
@@ -109,16 +113,21 @@ struct Walk {
     renamed: Vec<(String, String)>,
     /// Lower-cased names already used: Windows and APFS ignore case.
     used: HashMap<String, String>,
+    /// A Mac backup (CompressRequest::keep_mac_metadata).
+    keep_mac: bool,
+    /// For a Mac backup: each item's extended attributes, by archive name.
+    meta: Vec<(String, macmeta::Attrs)>,
 }
 
 impl Walk {
     fn add(&mut self, fs_path: &Path, arc_parent: &str) -> Result<()> {
         let file_name = fs_path.file_name().ok_or_else(|| ArcError::Other(format!("{}: no name", fs_path.display())))?;
         let orig = file_name.to_string_lossy().into_owned();
-        if is_junk(&orig) {
+        if is_junk(&orig, self.keep_mac) {
             return Ok(());
         }
-        let fixed = windows_safe(&orig);
+        // A backup restores names exactly; anything else must open on Windows.
+        let fixed = if self.keep_mac { orig.clone() } else { windows_safe(&orig) };
         let name = if arc_parent.is_empty() { fixed.clone() } else { format!("{arc_parent}/{fixed}") };
         if fixed != orig.nfc().collect::<String>() {
             self.renamed.push((orig.clone(), fixed.clone()));
@@ -127,6 +136,15 @@ impl Walk {
             return Err(ArcError::NameCollision(format!("{prev} / {orig}")));
         }
         let md = fs::symlink_metadata(fs_path).map_err(at(fs_path))?;
+        if self.keep_mac {
+            let attrs = macmeta::read(fs_path).map_err(|e| match e {
+                ArcError::Other(m) => ArcError::Other(format!("{}: {m}", fs_path.display())),
+                other => other,
+            })?;
+            if !attrs.is_empty() {
+                self.meta.push((name.clone(), attrs));
+            }
+        }
         let mtime = md.modified().map_err(at(fs_path))?;
         let mode = md.permissions().mode() & 0o777;
         if md.file_type().is_symlink() {
@@ -209,6 +227,9 @@ fn validate(req: &CompressRequest) -> Result<()> {
             if req.volume_size.is_some() {
                 return bad("ZIP volumes are not supported");
             }
+            if req.keep_mac_metadata {
+                return bad("Mac backups are 7z");
+            }
         }
         ArchiveFormat::SevenZ => {
             if req.encryption.is_some() {
@@ -227,14 +248,20 @@ fn validate(req: &CompressRequest) -> Result<()> {
 
 pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<CompressResult> {
     validate(req)?;
-    let mut walk = Walk { items: Vec::new(), renamed: Vec::new(), used: HashMap::new() };
+    let mut walk = Walk {
+        items: Vec::new(),
+        renamed: Vec::new(),
+        used: HashMap::new(),
+        keep_mac: req.keep_mac_metadata,
+        meta: Vec::new(),
+    };
     for s in &req.sources {
         walk.add(Path::new(s), "")?;
     }
     let files = walk.items.iter().filter(|i| matches!(i, Item::File { .. })).count() as u64;
     let out = Path::new(&req.output);
     if req.format == ArchiveFormat::SevenZ {
-        let outputs = compress_7z(req, &walk.items, out, cb)?;
+        let outputs = compress_7z(req, &walk.items, &walk.meta, out, cb)?;
         return Ok(CompressResult {
             renamed: walk.renamed,
             files,
@@ -258,11 +285,17 @@ pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -
     Ok(CompressResult { renamed: walk.renamed, files, outputs: vec![req.output.clone()] })
 }
 
-fn compress_7z(req: &CompressRequest, items: &[Item], out: &Path, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Vec<PathBuf>> {
+fn compress_7z(
+    req: &CompressRequest,
+    items: &[Item],
+    meta: &[(String, macmeta::Attrs)],
+    out: &Path,
+    cb: &(dyn Fn(u64, u64) -> bool + Sync),
+) -> Result<Vec<PathBuf>> {
     const S_IFDIR: u32 = 0o040000;
     const S_IFREG: u32 = 0o100000;
     const S_IFLNK: u32 = 0o120000;
-    let new_items: Vec<NewItem> = items
+    let mut new_items: Vec<NewItem> = items
         .iter()
         .map(|i| match i {
             Item::Dir { name, mode, mtime } => NewItem {
@@ -299,7 +332,28 @@ fn compress_7z(req: &CompressRequest, items: &[Item], out: &Path, cb: &(dyn Fn(u
         Level::Normal => 5,
         Level::Small => 9,
     };
-    sevenzip::create_7z(
+    // 7-Zip reads every item's data from a file: the AppleDouble entries are
+    // written to a hidden folder beside the output first, removed after.
+    let blobs = if meta.is_empty() { None } else { Some(tempfile_in(out)?) };
+    if let Some(dir) = &blobs {
+        fs::create_dir(dir)?;
+        let when = SystemTime::now();
+        for (n, (name, attrs)) in meta.iter().enumerate() {
+            let Some(bytes) = macmeta::encode(attrs)? else { continue };
+            let file = dir.join(n.to_string());
+            fs::write(&file, &bytes)?;
+            new_items.push(NewItem {
+                path: macmeta::companion_path(name),
+                source: Some(file),
+                link_target: None,
+                size: bytes.len() as u64,
+                mtime: when,
+                mode: S_IFREG | 0o644,
+                is_dir: false,
+            });
+        }
+    }
+    let result = sevenzip::create_7z(
         &new_items,
         out,
         &Create7z {
@@ -309,7 +363,13 @@ fn compress_7z(req: &CompressRequest, items: &[Item], out: &Path, cb: &(dyn Fn(u
             volume_size: req.volume_size,
         },
         cb,
-    )
+    );
+    // The archive's own error comes first; a failed cleanup is reported
+    // only when the archive was written.
+    let cleanup = blobs.as_ref().map(fs::remove_dir_all).transpose();
+    let outputs = result?;
+    cleanup?;
+    Ok(outputs)
 }
 
 /// A free hidden name next to `out` for writing before the final rename.

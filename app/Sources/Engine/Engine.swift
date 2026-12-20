@@ -98,6 +98,9 @@ struct CompressRequest: Encodable {
     /// 7z only: split into volumes of this many bytes.
     var volumeSize: UInt64?
     var level: Level
+    /// 7z only: a Mac backup, keeping extended attributes (Finder tags,
+    /// labels, icons), exact names and .DS_Store.
+    var keepMacMetadata: Bool
 }
 
 private let encoder: JSONEncoder = {

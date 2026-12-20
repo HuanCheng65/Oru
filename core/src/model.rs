@@ -106,6 +106,11 @@ pub struct CompressRequest {
     /// 7z only: split into volumes of this many bytes.
     pub volume_size: Option<u64>,
     pub level: Level,
+    /// 7z only, for a Mac backup: extended attributes (Finder tags, colour
+    /// labels, custom icons…) are stored as AppleDouble entries under
+    /// `__MACOSX/`, names are kept exactly as they are rather than made
+    /// usable on Windows, and .DS_Store files are kept.
+    pub keep_mac_metadata: bool,
 }
 
 #[derive(Debug, Serialize)]

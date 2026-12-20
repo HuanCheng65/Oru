@@ -4,7 +4,7 @@
 //!   arc x <archive> <empty-dest> [password]
 //!   arc xs <archive> <empty-dest> <strip-prefix> <index,...> [password]
 //!   arc enc <archive> <encoding-id>
-//!   arc c <output> <source>... [--pw <password> [--aes]] [--7z [--encrypt-names] [--volume <bytes>]] [--level fast|normal|small] [--cancel-midway]
+//!   arc c <output> <source>... [--pw <password> [--aes]] [--7z [--encrypt-names] [--volume <bytes>]] [--level fast|normal|small] [--mac] [--cancel-midway]
 //!
 //! ARC_7Z_LIB must point at lib7zarc.dylib (vendor/7zip/build-lib.sh).
 use std::path::Path;
@@ -61,6 +61,7 @@ fn main() {
             let mut encrypt_names = false;
             let mut volume_size = None;
             let mut cancel_midway = false;
+            let mut keep_mac_metadata = false;
             let mut level = Level::Normal;
             let mut it = a[3..].iter();
             while let Some(s) = it.next() {
@@ -71,6 +72,7 @@ fn main() {
                     "--encrypt-names" => encrypt_names = true,
                     "--volume" => volume_size = Some(it.next().expect("--volume needs bytes").parse().expect("bytes")),
                     "--cancel-midway" => cancel_midway = true,
+                    "--mac" => keep_mac_metadata = true,
                     "--level" => {
                         level = match it.next().expect("--level needs a value").as_str() {
                             "fast" => Level::Fast,
@@ -95,6 +97,7 @@ fn main() {
                 encrypt_names,
                 volume_size,
                 level,
+                keep_mac_metadata,
             };
             let t = std::time::Instant::now();
             // Answers "stop" once half is done, as the app's cancel does.

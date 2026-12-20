@@ -13,6 +13,7 @@ use crate::encoding;
 use crate::error::{ArcError, Result};
 use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest};
 use crate::select::{plan, Planned};
+use crate::macmeta;
 use crate::sink::{ensure_space, whole_seconds, Progress, Sink};
 
 /// A cheaply clonable positioned reader: clones share one file descriptor
@@ -89,7 +90,7 @@ fn dos_to_unix(dt: zip::DateTime) -> Option<i64> {
     (t != -1).then_some(t)
 }
 
-fn is_junk(raw: &[u8]) -> bool {
+fn is_junk_name(raw: &[u8]) -> bool {
     let s = String::from_utf8_lossy(raw);
     let s = s.trim_end_matches('/');
     s == "__MACOSX" || s.starts_with("__MACOSX/")
@@ -105,7 +106,7 @@ impl ZipBackend {
             let f = archive.by_index_raw(i)?;
             let raw = f.name_raw().to_vec();
             metas.push(Meta {
-                junk: is_junk(&raw),
+                junk: is_junk_name(&raw),
                 raw,
                 is_dir: f.is_dir(),
                 is_symlink: f.is_symlink(),
@@ -166,7 +167,13 @@ impl ZipBackend {
 
     pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {
         let info = self.info();
-        let Planned { items, total } = plan(&info.entries, req)?;
+        let id = self.enc_id();
+        let names: Vec<(String, u32)> = self.metas.iter().enumerate()
+            .filter(|(_, m)| m.junk)
+            .map(|(i, m)| (encoding::decode_name(&m.raw, id).trim_matches('/').to_owned(), i as u32))
+            .collect();
+        let hidden = macmeta::Hidden::find(names.iter().map(|(n, i)| (n.as_str(), *i)));
+        let Planned { items, total, meta } = plan(&info.entries, &hidden, req)?;
         let root = Path::new(&req.dest);
         ensure_space(root, total)?;
         let password = req.password.as_deref();
@@ -204,6 +211,7 @@ impl ZipBackend {
                 },
             )
             .collect::<Result<Vec<()>>>()?;
+        macmeta::restore(root, &meta)?;
         sink.finish()?;
         progress.finish()
     }
