@@ -336,6 +336,7 @@ impl SevenBackend {
         if (!cstr(&st.missing_volume).is_empty() && !is_split(&st)) || damage(st.error_flags) != 0 {
             return Err(classify_open(&st, password.is_some()));
         }
+        let file_len = std::fs::metadata(path)?.len();
         // SAFETY: handle is open.
         let n = unsafe { (lib.count)(handle) };
         for i in 0..n {
@@ -351,9 +352,17 @@ impl SevenBackend {
             }
             let mode = (it.posix_mode_defined != 0).then_some(it.posix_mode);
             let is_dir = it.is_dir != 0 || mode.is_some_and(|m| m & S_IFMT == S_IFDIR);
-            // gzip records only the last member's size modulo 4 GiB, so a
-            // larger or concatenated stream would be cut off at that bound.
-            let declared = it.size_defined != 0 && backend.format != "gzip";
+            // A declared size bounds the output, so it must be exact.
+            // gzip records only the last member's size modulo 4 GiB: a larger
+            // or concatenated stream would be cut off at that bound. zstd's
+            // is the sum over the frames the shim's parse walked, which is the
+            // whole stream only when that walk reached the end of the file.
+            let declared = it.size_defined != 0
+                && match backend.format.as_str() {
+                    "gzip" => false,
+                    "zstd" => it.pack_size_defined != 0 && it.pack_size == file_len,
+                    _ => true,
+                };
             let size = if is_dir { Some(0) } else { declared.then_some(it.size) };
             let mtime = (it.mtime_defined != 0).then_some(it.mtime);
             let exact = (it.mtime_defined != 0).then(|| filetime::FileTime::from_unix_time(it.mtime, it.mtime_nsec));
@@ -400,7 +409,7 @@ impl SevenBackend {
         let hidden = macmeta::Hidden::find(self.metas.iter().enumerate().map(|(i, m)| (m.path.as_str(), i as u32)));
         let Planned { items, total, meta } = plan(&self.entries, &hidden, req)?;
         let dest = Path::new(&req.dest);
-        // Entries of unknown size (bare .bz2/.zst streams) cannot be checked
+        // Entries of unknown size (see Entry::size) cannot be checked
         // ahead; a full disk then surfaces as DiskFull while writing.
         ensure_space(dest, total)?;
         let password = req.password.as_deref().or(self.password.as_deref());

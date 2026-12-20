@@ -278,6 +278,21 @@ static HRESULT Detect(const std::vector<CFormat> &formats, IInStream *stream, co
     const HRESULT cr = CreateObject(&f.ClassId, &IID_IInArchive, (void **)&a);
     if (cr != S_OK)
       return cr;
+    if (f.Name == "zstd")
+    {
+      // By default the zstd handler reads only the first frame header and
+      // reports no size until it has decoded the stream. "parse" walks
+      // every frame at open (ZstdHandler.cpp), so the size is known
+      // whenever all frames record their content size.
+      CMyComPtr<ISetProperties> setProps;
+      a.QueryInterface(IID_ISetProperties, (void **)&setProps);
+      if (!setProps)
+        return E_NOINTERFACE;
+      const wchar_t *names[1] = { L"parse" };
+      CPropVariant values[1];
+      values[0] = true;
+      RINOK(setProps->SetProperties(names, values, 1))
+    }
     RINOK(stream->Seek(0, STREAM_SEEK_SET, NULL))
     cb->PasswordAsked = false;
     const UInt64 maxCheckStart = 0;

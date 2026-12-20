@@ -10,7 +10,7 @@ pub struct Entry {
     pub path: String,
     pub is_dir: bool,
     /// Uncompressed size; `None` when the format does not record it (a bare
-    /// .bz2 or .zst stream).
+    /// .bz2 or .gz stream, or a .zst one whose frames do not all record it).
     pub size: Option<u64>,
     pub packed_size: u64,
     /// Modification time, seconds since the Unix epoch, when the archive records one.

@@ -197,8 +197,8 @@ impl Sink {
 
     /// Start a file whose data the backend pushes in with `FileOut::write`.
     /// `size` is the size the archive declares; `None` when the format does
-    /// not record it (a bare .bz2 or .zst stream), which leaves the output
-    /// unbounded.
+    /// not record it (a bare .bz2 or .gz stream, or a .zst one whose frames
+    /// do not all record it), which leaves the output unbounded.
     pub fn create(&self, rel: &Path, size: Option<u64>, mode: Option<u32>, mtime: Option<FileTime>) -> Result<FileOut<'_>> {
         let path = self.claim(rel, false)?;
         self.make_dirs(path.parent().expect("an entry path has a parent: root"))?;
