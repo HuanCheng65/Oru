@@ -48,7 +48,17 @@ final class ArchiveSession: ObservableObject {
     @Published private(set) var levels: [Level] = [] {
         didSet { AppState.shared.refresh() }
     }
-    @Published private(set) var phase: Phase = .loading
+    @Published private(set) var phase: Phase = .loading {
+        didSet { AppState.shared.refresh() }
+    }
+
+    /// The names can be re-read in another encoding: only while the list
+    /// is shown. During an extraction the engine holds this archive, so a
+    /// re-read would wait for it to finish, blocking the window.
+    var canChangeEncoding: Bool {
+        guard encoding != nil, case .browsing = phase else { return false }
+        return true
+    }
     @Published var selection: Set<String> = [] {
         didSet {
             if selection.isEmpty {
@@ -264,7 +274,7 @@ final class ArchiveSession: ObservableObject {
     // MARK: - Encoding
 
     func setEncoding(_ id: String) {
-        guard var l = levels.popLast() else { return }
+        guard canChangeEncoding, var l = levels.popLast() else { return }
         do {
             l.info = try Engine.setEncoding(l.handle, id: id)
             l.tree = Tree(entries: l.info.entries)

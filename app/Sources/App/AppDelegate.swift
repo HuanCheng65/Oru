@@ -14,7 +14,7 @@ final class AppState: ObservableObject {
     @Published private(set) var canChangeEncoding = false
 
     func refresh() {
-        let value = keySession?.encoding != nil
+        let value = keySession?.canChangeEncoding ?? false
         if value != canChangeEncoding { canChangeEncoding = value }
     }
 }

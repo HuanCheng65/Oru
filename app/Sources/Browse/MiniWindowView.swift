@@ -105,7 +105,7 @@ private struct Header: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .showEncodingMenu)) { n in
                 let mine = n.object == nil || n.object as AnyObject === session
-                if mine, session.encoding?.unsure == false { showingEncoding = true }
+                if mine, session.canChangeEncoding, session.encoding?.unsure == false { showingEncoding = true }
             }
 
             if showsBrowserControls && !session.isAtRoot {
@@ -198,6 +198,7 @@ private struct EncodingBanner: View {
                 .font(.system(size: 12))
             Spacer()
             Button("更改编码…") { showing = true }
+                .disabled(!session.canChangeEncoding)
                 .buttonStyle(.plain)
                 .font(.system(size: 12, weight: .medium))
                 .padding(.horizontal, 10)
@@ -212,7 +213,7 @@ private struct EncodingBanner: View {
         }
         .foregroundStyle(Color.bannerText)
         .onReceive(NotificationCenter.default.publisher(for: .showEncodingMenu)) { n in
-            if n.object == nil || n.object as AnyObject === session { showing = true }
+            if n.object == nil || n.object as AnyObject === session, session.canChangeEncoding { showing = true }
         }
         .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 6))
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.bannerFill))
