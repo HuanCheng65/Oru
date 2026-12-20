@@ -12,16 +12,21 @@ final class AppState: ObservableObject {
     /// Whether 显示 › 更改编码… applies to the current window. Published here
     /// because menu commands observe this object, not the sessions.
     @Published private(set) var canChangeEncoding = false
+    /// Whether 前往 › 上层文件夹 applies.
+    @Published private(set) var canGoUp = false
 
     func refresh() {
         let value = keySession?.canChangeEncoding ?? false
         if value != canChangeEncoding { canChangeEncoding = value }
+        let up = keySession?.canGoUp ?? false
+        if up != canGoUp { canGoUp = up }
     }
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var archiveWindows: [MiniWindowController] = []
+    /// Mini windows and workspaces: one per open archive.
+    private var archiveWindows: [any ArchiveWindow] = []
     private var compressWindows: [CompressWindowController] = []
     /// Files or a request arrived with the launch: no open panel.
     private var launchedWithFiles = false
@@ -202,11 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let direct = unseen || Preferences.doubleClick == .extract
         let session = ArchiveSession(url: url, extractImmediately: direct)
         let wc = MiniWindowController(session: session)
-        wc.onClosed = { [weak self] c in
-            self?.archiveWindows.removeAll { $0 === c }
-            if AppState.shared.keySession === c.session { AppState.shared.keySession = nil }
-            self?.quitIfOnlyServedRequests()
-        }
+        wc.onClosed = { [weak self] c in self?.archiveWindowClosed(c) }
+        wc.onExpand = { [weak self] mini in self?.expand(mini) }
         archiveWindows.append(wc)
         // The newest window is the current one until another becomes key.
         AppState.shared.keySession = session
@@ -220,6 +222,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #if DEBUG
         if archiveWindows.count == 1 { Snapshot.start(session: session) { [weak wc] in wc?.window } }
+        #endif
+    }
+
+    private func archiveWindowClosed(_ c: any ArchiveWindow) {
+        archiveWindows.removeAll { $0 === c }
+        // A handed-over session lives on in its workspace.
+        if AppState.shared.keySession === c.session, !archiveWindows.contains(where: { $0.session === c.session }) {
+            AppState.shared.keySession = nil
+        }
+        quitIfOnlyServedRequests()
+    }
+
+    /// 展开为完整窗口: the workspace takes the mini window's session as it is.
+    private func expand(_ mini: MiniWindowController) {
+        let ws = WorkspaceWindowController(session: mini.session)
+        ws.onClosed = { [weak self] c in self?.archiveWindowClosed(c) }
+        archiveWindows.append(ws)
+        becomeRegular()
+        ws.show(over: mini.window?.frame)
+        mini.handOver()
+        NSApp.activate()
+        #if DEBUG
+        Snapshot.retarget { [weak ws] in ws?.window }
         #endif
     }
 

@@ -26,11 +26,15 @@ extension Color {
 
 struct MiniWindowView: View {
     @ObservedObject var session: ArchiveSession
+    /// Shown as a sheet on the workspace window, for what the mini window
+    /// shows in place of its list (password, progress, conflict, problem):
+    /// the workspace has the list and its own view controls.
+    var inSheet = false
 
     var body: some View {
         VStack(spacing: 0) {
             // An error's title already names the archive; no header above it.
-            if !isProblem { Header(session: session) }
+            if !isProblem { Header(session: session, inSheet: inSheet) }
             content
             Divider().opacity(0.6)
             Footer(session: session)
@@ -64,7 +68,7 @@ struct MiniWindowView: View {
                         message: "这些文件名相同或只差大小写，不能放进同一个文件夹，解压时会给其中一个加上编号。",
                         detail: names)
         case .browsing, .extracting:
-            Browser(session: session)
+            if !inSheet { Browser(session: session) }
         }
     }
 }
@@ -73,6 +77,7 @@ struct MiniWindowView: View {
 
 private struct Header: View {
     @ObservedObject var session: ArchiveSession
+    let inSheet: Bool
     @State private var showingEncoding = false
 
     var body: some View {
@@ -96,6 +101,18 @@ private struct Header: View {
                 Spacer(minLength: 8)
                 if showsBrowserControls {
                     ViewModePicker(session: session)
+                    if let expand = session.onExpand {
+                        Button(action: expand) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(width: 28, height: 28)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help("展开为完整窗口")
+                        .accessibilityLabel("展开为完整窗口")
+                    }
                 }
             }
             .padding(EdgeInsets(top: 14, leading: 16, bottom: 10, trailing: 12))
@@ -123,6 +140,7 @@ private struct Header: View {
     }
 
     private var showsBrowserControls: Bool {
+        if inSheet { return false }
         switch session.phase {
         case .browsing, .extracting: return session.current != nil
         default: return false
@@ -192,7 +210,7 @@ private struct PathBar: View {
 
 // MARK: - Encoding
 
-private struct EncodingBanner: View {
+struct EncodingBanner: View {
     @ObservedObject var session: ArchiveSession
     let info: EncodingInfo
     @State private var showing = false

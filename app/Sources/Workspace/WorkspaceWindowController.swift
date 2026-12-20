@@ -1,0 +1,166 @@
+import AppKit
+import Combine
+import Quartz
+import SwiftUI
+
+/// The full window for an archive (prototype Workspace.dc.html): a native
+/// toolbar with 全部解压, and the listing. What needs the user (password,
+/// progress, conflict, problem) comes up as a sheet showing the mini
+/// window's own content for it. Opened from the mini window, it takes over
+/// the same session: handle, password, encoding and folder.
+@MainActor
+final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSToolbarItemValidation {
+    let session: ArchiveSession
+    var onClosed: ((WorkspaceWindowController) -> Void)?
+    private let quickLook = QuickLookSource()
+    private var sheet: MiniPanel?
+    private var observers: Set<AnyCancellable> = []
+
+    private static let extractAllItem = NSToolbarItem.Identifier("extractAll")
+
+    init(session: ArchiveSession) {
+        self.session = session
+        session.closesAfterExtract = false
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1064, height: 664),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 560, height: 360)
+        window.toolbarStyle = .unified
+        super.init(window: window)
+        let host = NSHostingController(rootView: WorkspaceView(session: session) { [weak self] in
+            self?.toggleQuickLook()
+        })
+        window.contentViewController = host
+        window.setContentSize(NSSize(width: 1064, height: 664))
+        window.delegate = self
+        let toolbar = NSToolbar(identifier: "workspace")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        window.toolbar = toolbar
+        session.onClose = { [weak self] in self?.close() }
+        // Changes land after the publisher fires: read the new state on the next turn.
+        session.$phase.sink { [weak self] _ in DispatchQueue.main.async { self?.phaseChanged() } }.store(in: &observers)
+        session.$levels.sink { [weak self] _ in DispatchQueue.main.async { self?.updateTitle() } }.store(in: &observers)
+        updateTitle()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Centered on the screen the mini window was on.
+    func show(over frame: NSRect?) {
+        guard let window else { return }
+        let screen = frame.flatMap { f in NSScreen.screens.first { $0.frame.intersects(f) } } ?? NSScreen.main
+        if let vf = screen?.visibleFrame {
+            let size = window.frame.size
+            window.setFrameOrigin(NSPoint(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2))
+        }
+        window.makeKeyAndOrderFront(nil)
+        phaseChanged()
+    }
+
+    /// The title is where the list is: the archive, or the folder (with the
+    /// archive as subtitle) once inside one.
+    private func updateTitle() {
+        guard let window else { return }
+        let crumbs = session.crumbs
+        if crumbs.count > 1, let here = crumbs.last {
+            window.title = here.title
+            window.subtitle = session.displayName
+        } else {
+            window.title = session.displayName
+            window.subtitle = ""
+        }
+    }
+
+    // MARK: Sheet
+
+    private var needsSheet: Bool {
+        switch session.phase {
+        case .password, .extracting, .conflict, .caseCollision, .problem: return true
+        case .loading, .browsing: return false
+        }
+    }
+
+    private func phaseChanged() {
+        guard let window, window.isVisible else { return }
+        if needsSheet, sheet == nil {
+            let panel = MiniPanel(contentRect: NSRect(x: 0, y: 0, width: Metrics.width, height: 160),
+                                  styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
+            let host = NSHostingController(rootView: MiniWindowView(session: session, inSheet: true))
+            host.sizingOptions = [.preferredContentSize]
+            host.safeAreaRegions = []
+            panel.contentViewController = host
+            panel.onCancel = { [weak session] in session?.cancel() }
+            sheet = panel
+            window.beginSheet(panel)
+        } else if !needsSheet, let panel = sheet {
+            sheet = nil
+            window.endSheet(panel)
+        }
+    }
+
+    // MARK: Toolbar
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.flexibleSpace, Self.extractAllItem]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        switch id {
+        case Self.extractAllItem:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.title = "全部解压"
+            item.label = "全部解压"
+            item.isBordered = true
+            item.style = .prominent
+            item.target = self
+            item.action = #selector(extractAll)
+            return item
+        default:
+            return nil
+        }
+    }
+
+    @objc private func extractAll() { session.extractAll() }
+
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        if case .browsing = session.phase { return session.current != nil }
+        return false
+    }
+
+    // MARK: Quick Look
+
+    private func toggleQuickLook() {
+        quickLook.toggle(session.selectedNodes, in: session)
+    }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { quickLook.begin(panel) }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { quickLook.end(panel) }
+
+    // MARK: Closing
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // Closing ends the session: a running extraction is cancelled and
+        // cleans up, as quitting does.
+        session.close()
+        return false
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        QuickLookSource.closePanel()
+        if let panel = sheet {
+            sheet = nil
+            window?.endSheet(panel)
+        }
+        session.windowTemps.removeAll()
+        onClosed?(self)
+    }
+}

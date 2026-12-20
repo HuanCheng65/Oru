@@ -43,8 +43,20 @@ final class MiniPanel: NSPanel {
 @MainActor
 final class MiniWindowController: NSWindowController, NSWindowDelegate {
     let session: ArchiveSession
-    private var previewItems: [URL] = []
+    private let quickLook = QuickLookSource()
     var onClosed: ((MiniWindowController) -> Void)?
+    /// 展开为完整窗口: the app opens a workspace on this session, then calls handOver().
+    var onExpand: ((MiniWindowController) -> Void)? {
+        didSet {
+            session.onExpand = onExpand == nil ? nil : { [weak self] in
+                guard let self else { return }
+                self.onExpand?(self)
+            }
+        }
+    }
+    /// The session now belongs to a workspace window: closing this panel
+    /// must not end it.
+    private var handedOver = false
     /// Set while a right-click extraction runs with the window not yet shown.
     private var pendingReveal: AnyCancellable?
     private var revealOccupied: [NSRect] = []
@@ -127,7 +139,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
             return true
         }
         // Arrow keys as in Finder: up/down move (shift extends), left/right
-        // move between tiles in icon view, ⌘↓ opens, ⌘↑ goes up a level.
+        // move between tiles in icon view, ⌘↓ opens. ⌘↑ is 前往 › 上层文件夹.
         let columns = session.viewMode == .icons ? 4 : 1
         // Arrow keys always carry .numericPad and .function; only the real
         // modifiers decide.
@@ -136,7 +148,6 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         let plain = mods.isEmpty || shift
         switch (e.keyCode, mods) {
         case (125, .command): session.openCursor()
-        case (126, .command): session.goUp()
         case (125, _) where plain: session.moveSelection(by: columns, extend: shift)
         case (126, _) where plain: session.moveSelection(by: -columns, extend: shift)
         case (124, _) where plain && columns > 1: session.moveSelection(by: 1, extend: shift)
@@ -176,13 +187,19 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Closes the panel, leaving the session (handle, password, temporary
+    /// copies) to the workspace that now shows it.
+    func handOver() {
+        handedOver = true
+        session.onExpand = nil
+        close()
+    }
+
     func windowWillClose(_ notification: Notification) {
         pendingReveal = nil
-        if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
-            QLPreviewPanel.shared().orderOut(nil)
-        }
+        QuickLookSource.closePanel()
         // Every way of closing ends here: Esc, ⌘W, a finished extraction.
-        session.windowTemps.removeAll()
+        if !handedOver { session.windowTemps.removeAll() }
         onClosed?(self)
     }
 
@@ -193,45 +210,10 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
     #endif
 
     private func toggleQuickLook() {
-        let panel = QLPreviewPanel.shared()!
-        if panel.isVisible {
-            panel.orderOut(nil)
-            return
-        }
-        let nodes = session.selectedNodes.filter { !$0.isDir }
-        guard !nodes.isEmpty else { return }
-        session.materialize(nodes) { [weak self] r in
-            guard let self else { return }
-            let urls: [URL]
-            switch r {
-            case .success(let u): urls = u
-            case .failure(let e):
-                self.session.show(ArchiveSession.problem(for: e, name: nodes[0].name, archive: self.session.archiveURL))
-                return
-            }
-            self.previewItems = urls
-            QLPreviewPanel.shared().makeKeyAndOrderFront(nil)
-            QLPreviewPanel.shared().reloadData()
-        }
+        quickLook.toggle(session.selectedNodes, in: session)
     }
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
-
-    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        panel.dataSource = self
-    }
-
-    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        panel.dataSource = nil
-    }
-}
-
-extension MiniWindowController: QLPreviewPanelDataSource {
-    nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
-        MainActor.assumeIsolated { previewItems.count }
-    }
-
-    nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
-        MainActor.assumeIsolated { previewItems[index] as NSURL }
-    }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { quickLook.begin(panel) }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { quickLook.end(panel) }
 }

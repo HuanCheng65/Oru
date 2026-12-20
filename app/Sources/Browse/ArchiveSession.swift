@@ -82,6 +82,11 @@ final class ArchiveSession: ObservableObject {
     let fileSize: UInt64?
 
     var onClose: (() -> Void)?
+    /// Set by the mini window: 展开为完整窗口 hands this session to a workspace.
+    var onExpand: (() -> Void)?
+    /// The mini window is done once its extraction is; the workspace stays
+    /// open for more (the result is still selected in Finder).
+    var closesAfterExtract = true
 
     private enum Pending {
         case extract(indices: [UInt32]?, strip: String, renameCaseCollisions: Bool)
@@ -135,6 +140,11 @@ final class ArchiveSession: ObservableObject {
     }
 
     var isAtRoot: Bool { levels.count <= 1 && (current?.folder ?? "").isEmpty }
+
+    var canGoUp: Bool {
+        if case .browsing = phase { return !isAtRoot }
+        return false
+    }
 
     var encoding: EncodingInfo? { current?.info.encoding }
 
@@ -452,8 +462,16 @@ final class ArchiveSession: ObservableObject {
                                          message: nil, detail: error.localizedDescription))
                 return
             }
+            // The archive is gone: nothing is left to browse.
+            close()
+            return
         }
-        close()
+        if closesAfterExtract {
+            close()
+        } else {
+            selection = []
+            phase = .browsing
+        }
     }
 
     // MARK: - Password

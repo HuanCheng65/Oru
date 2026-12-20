@@ -6,7 +6,7 @@ import Combine
 /// PZ_SCRIPT (comma separated) against the first window, writes a PNG of the
 /// window's content after each `snap`, then quits.
 ///
-/// Steps: snap[:name] · icons · list · select:N · open:N · extract · extractsel ·
+/// Steps: snap[:name] · snapsheet[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
 ///        keepboth · replace · pw:<password> · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
@@ -17,6 +17,13 @@ enum Snapshot {
     static var enabled: Bool { dir != nil }
 
     static var compress: CompressModel?
+    /// Set when the window under test is replaced (展开为完整窗口): later
+    /// steps act on the new window.
+    private static var replacement: (() -> NSWindow?)?
+
+    static func retarget(_ window: @escaping () -> NSWindow?) {
+        replacement = window
+    }
 
     static func start(session: ArchiveSession?, window: @escaping () -> NSWindow?) {
         guard enabled else { return }
@@ -45,7 +52,10 @@ enum Snapshot {
             let arg = parts.count > 1 ? parts[1] : ""
             switch parts[0] {
             case "snap":
-                if let w = window() { write(w, name: arg) }
+                if let w = (replacement ?? window)() { write(w, name: arg) }
+            case "snapsheet":
+                if let w = (replacement ?? window)()?.attachedSheet { write(w, name: arg) }
+            case "expand": session?.onExpand?()
             case "icons": session?.setViewMode(.icons)
             case "list": session?.setViewMode(.list)
             case "select":

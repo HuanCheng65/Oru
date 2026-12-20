@@ -16,9 +16,24 @@ struct ProjectZipApp: App {
                     .keyboardShortcut("c", modifiers: [.command, .shift])
             }
             EncodingCommand(state: AppState.shared)
+            GoCommands(state: AppState.shared)
             // No sidebar and no help book: drop the default items that would do nothing.
             CommandGroup(replacing: .sidebar) {}
             CommandGroup(replacing: .help) {}
+        }
+    }
+}
+
+/// 前往: moving between folders of the current archive window. A menu key
+/// equivalent comes before the list, which would otherwise take ⌘↑ itself.
+struct GoCommands: Commands {
+    @ObservedObject var state: AppState
+
+    var body: some Commands {
+        CommandMenu("前往") {
+            Button("上层文件夹") { state.keySession?.goUp() }
+                .keyboardShortcut(.upArrow, modifiers: .command)
+                .disabled(!state.canGoUp)
         }
     }
 }
