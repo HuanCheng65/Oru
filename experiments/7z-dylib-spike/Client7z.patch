@@ -1,0 +1,225 @@
+--- a/CPP/7zip/UI/Client7z/Client7z.cpp
++++ b/CPP/7zip/UI/Client7z/Client7z.cpp
+@@ -185,14 +185,17 @@
+ 
+ class CArchiveOpenCallback Z7_final:
+   public IArchiveOpenCallback,
++  public IArchiveOpenVolumeCallback,
+   public ICryptoGetTextPassword,
+   public CMyUnknownImp
+ {
+-  Z7_IFACES_IMP_UNK_2(IArchiveOpenCallback, ICryptoGetTextPassword)
++  Z7_IFACES_IMP_UNK_3(IArchiveOpenCallback, IArchiveOpenVolumeCallback, ICryptoGetTextPassword)
+ public:
+ 
+   bool PasswordIsDefined;
+   UString Password;
++  FString DirPrefix;
++  UString FirstName;
+ 
+   CArchiveOpenCallback() : PasswordIsDefined(false) {}
+ };
+@@ -207,8 +210,34 @@
+   return S_OK;
+ }
+   
++Z7_COM7F_IMF(CArchiveOpenCallback::GetProperty(PROPID propID, PROPVARIANT *value))
++{
++  NCOM::CPropVariant prop;
++  if (propID == kpidName)
++    prop = FirstName;
++  prop.Detach(value);
++  return S_OK;
++}
++
++Z7_COM7F_IMF(CArchiveOpenCallback::GetStream(const wchar_t *name, IInStream **inStream))
++{
++  *inStream = NULL;
++  const FString path = DirPrefix + us2fs(name);
++  CInFileStream *spec = new CInFileStream;
++  CMyComPtr<IInStream> s(spec);
++  if (!spec->Open(path))
++  {
++    fprintf(stderr, "SPIKE volume missing %s\n", (const char *)GetAnsiString(name));
++    return S_FALSE;
++  }
++  fprintf(stderr, "SPIKE volume %s\n", (const char *)GetAnsiString(name));
++  *inStream = s.Detach();
++  return S_OK;
++}
++
+ Z7_COM7F_IMF(CArchiveOpenCallback::CryptoGetTextPassword(BSTR *password))
+ {
++  fprintf(stderr, "SPIKE open password callback\n");
+   if (!PasswordIsDefined)
+   {
+     // You can ask real password here from user
+@@ -367,13 +396,25 @@
+   NName::NormalizeDirPathPrefix(_directoryPath);
+ }
+ 
+-Z7_COM7F_IMF(CArchiveExtractCallback::SetTotal(UInt64 /* size */))
++static unsigned g_completedCalls = 0;
++Z7_COM7F_IMF(CArchiveExtractCallback::SetTotal(UInt64 size))
+ {
++  fprintf(stderr, "SPIKE total=%llu\n", (unsigned long long)size);
+   return S_OK;
+ }
+ 
+-Z7_COM7F_IMF(CArchiveExtractCallback::SetCompleted(const UInt64 * /* completeValue */))
++Z7_COM7F_IMF(CArchiveExtractCallback::SetCompleted(const UInt64 *completeValue))
+ {
++  g_completedCalls++;
++  const UInt64 v = completeValue ? *completeValue : 0;
++  if (g_completedCalls <= 5 || g_completedCalls % 50 == 0)
++    fprintf(stderr, "SPIKE completed=%llu call=%u\n", (unsigned long long)v, g_completedCalls);
++  const char *abortAt = getenv("SPIKE_ABORT_AT");
++  if (abortAt && v >= strtoull(abortAt, NULL, 10))
++  {
++    fprintf(stderr, "SPIKE abort at=%llu\n", (unsigned long long)v);
++    return E_ABORT;
++  }
+   return S_OK;
+ }
+ 
+@@ -511,6 +552,7 @@
+ 
+ Z7_COM7F_IMF(CArchiveExtractCallback::SetOperationResult(Int32 operationResult))
+ {
++  fprintf(stderr, "SPIKE item result=%d\n", (int)operationResult);
+   switch (operationResult)
+   {
+     case NArchive::NExtract::NOperationResult::kOK:
+@@ -582,6 +624,7 @@
+ 
+ Z7_COM7F_IMF(CArchiveExtractCallback::CryptoGetTextPassword(BSTR *password))
+ {
++  fprintf(stderr, "SPIKE extract password callback\n");
+   if (!PasswordIsDefined)
+   {
+ #if 0
+@@ -872,6 +915,37 @@
+     return 1;
+   }
+ 
++  if (getenv("SPIKE_LIST_FORMATS"))
++  {
++    typedef HRESULT (*Func_GetNum)(UInt32 *);
++    typedef HRESULT (*Func_GetProp2)(UInt32, PROPID, PROPVARIANT *);
++    Func_GetNum f_num = Z7_GET_PROC_ADDRESS(Func_GetNum, lib.Get_HMODULE(), "GetNumberOfFormats");
++    Func_GetProp2 f_prop = Z7_GET_PROC_ADDRESS(Func_GetProp2, lib.Get_HMODULE(), "GetHandlerProperty2");
++    UInt32 n = 0;
++    f_num(&n);
++    fprintf(stderr, "SPIKE formats=%u\n", n);
++    for (UInt32 i = 0; i < n; i++)
++    {
++      NCOM::CPropVariant name, ext, sig, msig, off, cls;
++      f_prop(i, NArchive::NHandlerPropID::kName, &name);
++      f_prop(i, NArchive::NHandlerPropID::kExtension, &ext);
++      f_prop(i, NArchive::NHandlerPropID::kSignature, &sig);
++      f_prop(i, NArchive::NHandlerPropID::kMultiSignature, &msig);
++      f_prop(i, NArchive::NHandlerPropID::kSignatureOffset, &off);
++      f_prop(i, NArchive::NHandlerPropID::kClassID, &cls);
++      const unsigned sigLen = sig.vt == VT_BSTR ? ::SysStringByteLen(sig.bstrVal) : 0;
++      const unsigned msigLen = msig.vt == VT_BSTR ? ::SysStringByteLen(msig.bstrVal) : 0;
++      const Byte id = cls.vt == VT_BSTR ? ((const Byte *)cls.bstrVal)[13] : 0;
++      AString sigHex;
++      for (unsigned k = 0; k < sigLen && k < 8; k++) { char b[4]; snprintf(b, sizeof(b), "%02x", ((const Byte *)sig.bstrVal)[k]); sigHex += b; }
++      fprintf(stderr, "SPIKE fmt %2u id=%02X %-10s ext=[%s] sig=%s msigLen=%u off=%u\n", i, id,
++        name.vt == VT_BSTR ? (const char *)GetAnsiString(name.bstrVal) : "?",
++        ext.vt == VT_BSTR ? (const char *)GetAnsiString(ext.bstrVal) : "",
++        sigHex.Ptr(), msigLen, off.vt == VT_UI4 ? off.ulVal : 0);
++    }
++    return 0;
++  }
++
+   char c = 0;
+   UString password;
+   bool passwordIsDefined = false;
+@@ -1040,8 +1114,15 @@
+       return 1;
+     }
+   
++    if (const char *pw = getenv("SPIKE_PW"))
++    {
++      password = GetUnicodeString(AString(pw));
++      passwordIsDefined = true;
++    }
++    GUID clsid = CLSID_Format;
++    clsid.Data4[5] = (Byte)strtoul(getenv("SPIKE_FMT"), NULL, 16);
+     CMyComPtr<IInArchive> archive;
+-    if (f_CreateObject(&CLSID_Format, &IID_IInArchive, (void **)&archive) != S_OK)
++    if (f_CreateObject(&clsid, &IID_IInArchive, (void **)&archive) != S_OK)
+     {
+       PrintError("Cannot get class object");
+       return 1;
+@@ -1061,15 +1142,49 @@
+       CMyComPtr<IArchiveOpenCallback> openCallback(openCallbackSpec);
+       openCallbackSpec->PasswordIsDefined = passwordIsDefined;
+       openCallbackSpec->Password = password;
++      {
++        const int sep = archiveName.ReverseFind_PathSepar();
++        openCallbackSpec->DirPrefix = archiveName.Left((unsigned)(sep + 1));
++        openCallbackSpec->FirstName = fs2us(archiveName.Ptr((unsigned)(sep + 1)));
++      }
+       
+       const UInt64 scanSize = 1 << 23;
+-      if (archive->Open(file, &scanSize, openCallback) != S_OK)
++      const HRESULT openRes = archive->Open(file, &scanSize, openCallback);
++      fprintf(stderr, "SPIKE open result=0x%08x\n", (unsigned)openRes);
+       {
++        NCOM::CPropVariant ef;
++        archive->GetArchiveProperty(kpidErrorFlags, &ef);
++        fprintf(stderr, "SPIKE open errorFlags=0x%x\n", ef.vt == VT_UI4 ? ef.ulVal : 0);
++      }
++      if (openRes != S_OK)
++      {
+         PrintError("Cannot open file as archive", archiveName);
+         return 1;
+       }
+     }
+     
++    if (const char *inner = getenv("SPIKE_INNER_FMT"))
++    {
++      CMyComPtr<IInArchiveGetStream> getStream;
++      archive.QueryInterface(IID_IInArchiveGetStream, (void **)&getStream);
++      CMyComPtr<ISequentialInStream> seq;
++      const HRESULT gr = getStream ? getStream->GetStream(0, &seq) : E_NOINTERFACE;
++      CMyComPtr<IInStream> innerStream;
++      if (seq)
++        seq.QueryInterface(IID_IInStream, (void **)&innerStream);
++      fprintf(stderr, "SPIKE inner getStream=0x%08x seekable=%d\n", (unsigned)gr, innerStream ? 1 : 0);
++      GUID innerClsid = CLSID_Format;
++      innerClsid.Data4[5] = (Byte)strtoul(inner, NULL, 16);
++      CMyComPtr<IInArchive> innerArc;
++      f_CreateObject(&innerClsid, &IID_IInArchive, (void **)&innerArc);
++      const UInt64 scan2 = 1 << 23;
++      const HRESULT ir = innerArc->Open(innerStream, &scan2, NULL);
++      fprintf(stderr, "SPIKE inner open result=0x%08x\n", (unsigned)ir);
++      if (ir != S_OK)
++        return 1;
++      archive = innerArc;
++    }
++
+     if (listCommand)
+     {
+       // List command
+@@ -1133,6 +1248,18 @@
+ 
+       HRESULT result = archive->Extract(NULL, (UInt32)(Int32)(-1), false, extractCallback);
+   
++      fprintf(stderr, "SPIKE extract result=0x%08x\n", (unsigned)result);
++      {
++        NCOM::CPropVariant ef, wf, ps;
++        archive->GetArchiveProperty(kpidErrorFlags, &ef);
++        archive->GetArchiveProperty(kpidWarningFlags, &wf);
++        archive->GetArchiveProperty(kpidPhySize, &ps);
++        UInt32 numItems = 0; archive->GetNumberOfItems(&numItems);
++        fprintf(stderr, "SPIKE arc errorFlags=%s0x%x warningFlags=%s0x%x phySize=%llu items=%u\n",
++          ef.vt == VT_EMPTY ? "(none)" : "", ef.vt == VT_UI4 ? ef.ulVal : 0,
++          wf.vt == VT_EMPTY ? "(none)" : "", wf.vt == VT_UI4 ? wf.ulVal : 0,
++          ps.vt == VT_UI8 ? (unsigned long long)ps.uhVal.QuadPart : 0ULL, numItems);
++      }
+       if (result != S_OK)
+       {
+         PrintError("Extract Error");
