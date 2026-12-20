@@ -196,10 +196,21 @@ enum Snapshot {
                 }
             case "key":
                 if let w = window() { postKey(w, arg) }
+            case "wkey":
+                // Handed to the window directly: an AppKit control (the
+                // workspace's outline) acts on keys only through its window,
+                // and a queued event does not reach a window of an app in
+                // the background.
+                if let w = (replacement ?? window)() { postKey(w, arg, direct: true) }
             case "type":
                 if let w = window() { for ch in arg { postKey(w, String(ch)) } }
             case "state":
                 if let w = (replacement ?? window)() { logState(session, w, label: arg) }
+            case "disclose", "discloseall", "fold":
+                // A folder by its path in the archive, opened or closed in place.
+                if let s = session, let n = s.current?.tree.node(at: arg) {
+                    s.setExpanded(n, parts[0] != "fold", all: parts[0] == "discloseall")
+                }
             case "back": session?.goBack()
             case "close": (replacement ?? window)()?.performClose(nil)
             case "forward": session?.goForward()
@@ -261,7 +272,7 @@ enum Snapshot {
         }
     }
 
-    private static func postKey(_ w: NSWindow, _ key: String) {
+    private static func postKey(_ w: NSWindow, _ key: String, direct: Bool = false) {
         let (chars, code, flags): (String, UInt16, NSEvent.ModifierFlags) = switch key {
         case "return": ("\r", 36, [])
         case "esc": ("\u{1b}", 53, [])
@@ -272,6 +283,7 @@ enum Snapshot {
         case "up": ("\u{F700}", 126, [.numericPad, .function])
         case "left": ("\u{F702}", 123, [.numericPad, .function])
         case "right": ("\u{F703}", 124, [.numericPad, .function])
+        case "optright": ("\u{F703}", 124, [.option, .numericPad, .function])
         case "shiftdown": ("\u{F701}", 125, [.shift, .numericPad, .function])
         case "shiftup": ("\u{F700}", 126, [.shift, .numericPad, .function])
         case "cmddown": ("\u{F701}", 125, [.command, .numericPad, .function])
@@ -282,7 +294,8 @@ enum Snapshot {
             let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                      windowNumber: w.windowNumber, context: nil, characters: chars,
                                      charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)
-            if let e { NSApp.postEvent(e, atStart: false) }
+            guard let e else { continue }
+            if direct { w.sendEvent(e) } else { NSApp.postEvent(e, atStart: false) }
         }
     }
 
@@ -292,7 +305,8 @@ enum Snapshot {
         let sel = session.map { $0.selection.sorted().joined(separator: "|") } ?? "-"
         let folder = session.map { ($0.location.nested + [$0.location.folder]).joined(separator: " > ") } ?? "-"
         let thumbs = session.map { "\($0.thumbnails.loaded)/\($0.thumbnails.failures)" } ?? "-"
-        let line = "\(label)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\n"
+        let rows = session.map { String($0.listRows.count) } ?? "-"
+        let line = "\(label)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\trows=\(rows)\tfocus=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "-")\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\n"
         let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
         let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
         try? (old + line).write(to: f, atomically: true, encoding: .utf8)

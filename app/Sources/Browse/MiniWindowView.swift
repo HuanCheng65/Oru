@@ -347,14 +347,15 @@ private struct Browser: View {
 
     var body: some View {
         let items = session.items
-        let rows = CGFloat(max(items.count, 1))
+        let lines = session.viewMode == .list ? session.listRows : []
+        let rows = CGFloat(max(session.viewMode == .list ? lines.count : items.count, 1))
         ScrollViewReader { proxy in
         Group {
             if session.viewMode == .list {
                 ScrollView {
                     LazyVStack(spacing: 2) {
-                        ForEach(items) { node in
-                            ListRow(session: session, node: node)
+                        ForEach(lines) { line in
+                            ListRow(session: session, node: line.node, depth: line.depth)
                         }
                     }
                     .padding(EdgeInsets(top: 2, leading: 6, bottom: 8, trailing: 6))
@@ -421,11 +422,12 @@ private func click(_ node: Node, in session: ArchiveSession) {
             session.selection.insert(node.path)
         }
     } else if flags.contains(.shift),
-              let anchor = (session.anchor.flatMap { a in session.items.firstIndex { $0.path == a } })
-                ?? session.items.firstIndex(where: { session.selection.contains($0.path) }),
-              let here = session.items.firstIndex(of: node) {
+              case let list = session.visibleNodes,
+              let anchor = (session.anchor.flatMap { a in list.firstIndex { $0.path == a } })
+                ?? list.firstIndex(where: { session.selection.contains($0.path) }),
+              let here = list.firstIndex(of: node) {
         let range = min(anchor, here)...max(anchor, here)
-        session.selection = Set(session.items[range].map(\.path))
+        session.selection = Set(list[range].map(\.path))
     } else {
         session.selection = [node.path]
         session.anchor = node.path
@@ -445,11 +447,13 @@ private func meta(_ node: Node, _ session: ArchiveSession) -> String {
 private struct ListRow: View {
     @ObservedObject var session: ArchiveSession
     let node: Node
+    let depth: Int
     @State private var hover = false
 
     var body: some View {
         let selected = session.selection.contains(node.path)
         HStack(spacing: 10) {
+            disclosure
             Image(nsImage: Icons.forEntry(name: node.name, isDir: node.isDir))
                 .resizable()
                 .interpolation(.high)
@@ -463,13 +467,15 @@ private struct ListRow: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
-            if node.isDir || node.isArchive {
+            // A nested archive opens on a click; a folder has its triangle.
+            if node.isArchive {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, 4 + CGFloat(depth) * 16)
+        .padding(.trailing, 10)
         .frame(height: Metrics.rowHeight)
         .background(RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous)
             .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(hover ? 0.05 : 0)))
@@ -479,6 +485,32 @@ private struct ListRow: View {
         .dragsOut(node, in: session)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
+extension ListRow {
+    /// A folder's triangle opens it in place (Option: everything inside
+    /// too); the rest of the row still enters it. Search results are
+    /// listed flat, without triangles.
+    @ViewBuilder private var disclosure: some View {
+        if node.isDir && !session.isSearching {
+            let open = session.isExpanded(node)
+            Button {
+                let all = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+                session.setExpanded(node, !open, all: all)
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .frame(width: 14, height: Metrics.rowHeight)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(open ? Text("Collapse") : Text("Expand"))
+        } else {
+            Color.clear.frame(width: 14, height: 1)
+        }
     }
 }
 

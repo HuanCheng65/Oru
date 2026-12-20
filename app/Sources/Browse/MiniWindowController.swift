@@ -152,9 +152,28 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         case (126, _) where plain: session.moveSelection(by: -columns, extend: shift)
         case (124, _) where plain && columns > 1: session.moveSelection(by: 1, extend: shift)
         case (123, _) where plain && columns > 1: session.moveSelection(by: -1, extend: shift)
+        // In the list, → opens the folder at the cursor in place and ←
+        // closes it, or goes to the folder holding the row; Option: all
+        // folders inside too. As in Finder's list view.
+        case (124, []), (124, .option):
+            guard columns == 1, let node = cursorNode, node.isDir, !session.isSearching else { return false }
+            session.setExpanded(node, true, all: mods == .option)
+        case (123, []), (123, .option):
+            guard columns == 1, let node = cursorNode, !session.isSearching else { return false }
+            if node.isDir && session.isExpanded(node) {
+                session.setExpanded(node, false, all: mods == .option)
+            } else if let parent = session.visibleNodes.first(where: { $0.path == node.parent }) {
+                session.selection = [parent.path]
+                session.anchor = parent.path
+                session.cursor = parent.path
+            }
         default: return false
         }
         return true
+    }
+
+    private var cursorNode: Node? {
+        session.cursor.flatMap { c in session.visibleNodes.first { $0.path == c } }
     }
 
     /// For a right-click 解压: the extraction runs with no window. It appears

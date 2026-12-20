@@ -2,10 +2,11 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The workspace's list view: an NSTableView, which draws only the rows in
+/// The workspace's list view: an NSOutlineView, which draws only the rows in
 /// view and changes selection without touching the others. SwiftUI's Table
 /// re-compared every row on each click, which lagged in a folder of tens
-/// of thousands of files.
+/// of thousands of files. Folders open in place with their triangles; which
+/// are open is kept in the session, shared with the mini window.
 struct ArchiveTable: NSViewRepresentable {
     @ObservedObject var session: ArchiveSession
     let toggleQuickLook: () -> Void
@@ -23,13 +24,20 @@ struct ArchiveTable: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+    final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
         private let session: ArchiveSession
         private let toggleQuickLook: () -> Void
-        private let table = KeyTableView()
-        private var rows: [Node] = []
-        private var rowOf: [String: Int] = [:]
+        private let table = KeyOutlineView()
+        /// The rows at the top: the folder's items, or the search results.
+        private var roots: [Item] = []
+        /// Every row made so far, by path; a folder's rows are made when it opens.
+        private var made: [String: Item] = [:]
         private var listing: Listing?
+        /// The open folders last applied, to notice changes made elsewhere.
+        private var applied: Set<String> = []
+        /// Set while the session's open folders are applied to the outline,
+        /// so that its notices are not copied back.
+        private var expanding = false
         /// Set while the selection is copied from the session to the table,
         /// so that the table's notice is not copied back.
         private var syncing = false
@@ -45,6 +53,14 @@ struct ArchiveTable: NSViewRepresentable {
 
         private enum Column: String {
             case name, size, date
+        }
+
+        /// The outline keeps its rows by identity: one object per node, kept
+        /// while the listing stays, so open folders stay open across reloads.
+        final class Item: NSObject {
+            let node: Node
+            var children: [Item]?
+            init(_ node: Node) { self.node = node }
         }
 
         init(session: ArchiveSession, toggleQuickLook: @escaping () -> Void) {
@@ -66,7 +82,10 @@ struct ArchiveTable: NSViewRepresentable {
                     col.resizingMask = [.autoresizingMask, .userResizingMask]
                 }
                 table.addTableColumn(col)
+                if id == .name { table.outlineTableColumn = col }
             }
+            table.indentationPerLevel = 14
+            table.autoresizesOutlineColumn = false
             table.sortDescriptors = [NSSortDescriptor(key: Column.name.rawValue, ascending: true)]
             table.style = .inset
             table.usesAlternatingRowBackgroundColors = true
@@ -98,6 +117,7 @@ struct ArchiveTable: NSViewRepresentable {
                 listing = now
                 reloadRows()
             }
+            if session.expanded != applied { applyExpansion() }
             syncSelection()
             if case .browsing = session.phase { table.isEnabled = true } else { table.isEnabled = false }
         }
@@ -108,8 +128,19 @@ struct ArchiveTable: NSViewRepresentable {
                   let key = descriptor.key.flatMap(Column.init(rawValue:)) else {
                 preconditionFailure("unexpected sort descriptors \(table.sortDescriptors)")
             }
-            let up = descriptor.ascending
-            let sorted = session.items.sorted { a, b in
+            sortKey = (key, descriptor.ascending)
+            made = [:]
+            roots = items(for: session.items)
+            table.reloadData()
+            applyExpansion()
+        }
+
+        private var sortKey: (Column, Bool) = (.name, true)
+
+        /// Rows for `nodes` in the table's order, folders first as in Finder.
+        private func items(for nodes: [Node]) -> [Item] {
+            let (key, up) = sortKey
+            let sorted = nodes.sorted { a, b in
                 if a.isDir != b.isDir { return a.isDir }
                 let order: ComparisonResult = switch key {
                 case .name: a.name.localizedStandardCompare(b.name)
@@ -119,9 +150,37 @@ struct ArchiveTable: NSViewRepresentable {
                 let byName = order == .orderedSame ? a.name.localizedStandardCompare(b.name) : order
                 return up ? byName == .orderedAscending : byName == .orderedDescending
             }
-            rows = sorted
-            rowOf = Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1.path, $0) })
-            table.reloadData()
+            return sorted.map { n in
+                let item = Item(n)
+                made[n.path] = item
+                return item
+            }
+        }
+
+        private func children(of item: Item) -> [Item] {
+            if let c = item.children { return c }
+            let c = items(for: session.current?.tree.items(in: item.node.path) ?? [])
+            item.children = c
+            return c
+        }
+
+        /// Opens the folders the session has open and closes the others,
+        /// parents before children.
+        private func applyExpansion() {
+            expanding = true
+            func walk(_ list: [Item]) {
+                for item in list where item.node.isDir {
+                    if session.isExpanded(item.node) {
+                        if !table.isItemExpanded(item) { table.expandItem(item) }
+                        walk(children(of: item))
+                    } else if table.isItemExpanded(item) {
+                        table.collapseItem(item)
+                    }
+                }
+            }
+            if !session.isSearching { walk(roots) }
+            expanding = false
+            applied = session.expanded
         }
 
         private static func compare<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult {
@@ -129,7 +188,7 @@ struct ArchiveTable: NSViewRepresentable {
         }
 
         private func syncSelection() {
-            let wanted = IndexSet(session.selection.compactMap { rowOf[$0] })
+            let wanted = IndexSet(session.selection.compactMap { made[$0] }.map { table.row(forItem: $0) }.filter { $0 >= 0 })
             guard wanted != table.selectedRowIndexes else { return }
             syncing = true
             table.selectRowIndexes(wanted, byExtendingSelection: false)
@@ -139,11 +198,25 @@ struct ArchiveTable: NSViewRepresentable {
 
         // MARK: Data
 
-        func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+        func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+            guard let item = item as? Item else { return roots.count }
+            return children(of: item).count
+        }
 
-        func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+            guard let item = item as? Item else { return roots[index] }
+            return children(of: item)[index]
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
+            // Search results are listed flat.
+            (item as! Item).node.isDir && !session.isSearching
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, viewFor column: NSTableColumn?, item: Any) -> NSView? {
             guard let column, let id = Column(rawValue: column.identifier.rawValue) else { return nil }
-            let node = rows[row]
+            let node = (item as! Item).node
+            let tableView = outlineView
             switch id {
             case .name:
                 let cell = tableView.makeView(withIdentifier: column.identifier, owner: nil) as? NameCell ?? NameCell(id: column.identifier)
@@ -157,14 +230,26 @@ struct ArchiveTable: NSViewRepresentable {
             }
         }
 
-        func tableView(_ tableView: NSTableView, sortDescriptorsDidChange old: [NSSortDescriptor]) {
+        func outlineView(_ outlineView: NSOutlineView, sortDescriptorsDidChange old: [NSSortDescriptor]) {
             reloadRows()
             syncSelection()
         }
 
-        func tableViewSelectionDidChange(_ notification: Notification) {
+        func outlineViewItemDidExpand(_ notification: Notification) {
+            guard !expanding, let item = notification.userInfo?["NSObject"] as? Item else { return }
+            session.setExpanded(item.node, true)
+            applied = session.expanded
+        }
+
+        func outlineViewItemDidCollapse(_ notification: Notification) {
+            guard !expanding, let item = notification.userInfo?["NSObject"] as? Item else { return }
+            session.setExpanded(item.node, false)
+            applied = session.expanded
+        }
+
+        func outlineViewSelectionDidChange(_ notification: Notification) {
             guard !syncing else { return }
-            let paths = table.selectedRowIndexes.map { rows[$0].path }
+            let paths = table.selectedRowIndexes.compactMap { (table.item(atRow: $0) as? Item)?.node.path }
             session.selection = Set(paths)
             session.cursor = paths.last
         }
@@ -172,9 +257,8 @@ struct ArchiveTable: NSViewRepresentable {
         // MARK: Actions
 
         @objc private func doubleClicked() {
-            let row = table.clickedRow
-            guard row >= 0, row < rows.count else { return }
-            session.open(rows[row])
+            guard let item = table.item(atRow: table.clickedRow) as? Item else { return }
+            session.open(item.node)
         }
 
         private func openSelected() {
@@ -186,9 +270,7 @@ struct ArchiveTable: NSViewRepresentable {
         /// when it is part of it, and select it as Finder does.
         func menuNeedsUpdate(_ menu: NSMenu) {
             menu.removeAllItems()
-            let row = table.clickedRow
-            guard row >= 0, row < rows.count else { return }
-            let clicked = rows[row]
+            guard let clicked = (table.item(atRow: table.clickedRow) as? Item)?.node else { return }
             let paths = session.selection.contains(clicked.path) ? session.selection : [clicked.path]
             let nodes = paths.compactMap { session.current?.tree.node(at: $0) }
             if nodes.count == 1 {
@@ -208,8 +290,8 @@ struct ArchiveTable: NSViewRepresentable {
 
         // MARK: Drag out
 
-        func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
-            drags.item(for: rows[row], in: session)
+        func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
+            drags.item(for: (item as! Item).node, in: session)
         }
 
         // MARK: Text
@@ -235,7 +317,7 @@ struct ArchiveTable: NSViewRepresentable {
 }
 
 /// Space previews and Return opens, as in Finder's list.
-final class KeyTableView: NSTableView {
+final class KeyOutlineView: NSOutlineView {
     var onSpace: (() -> Void)?
     var onReturn: (() -> Void)?
 

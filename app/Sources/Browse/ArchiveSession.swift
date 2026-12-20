@@ -151,6 +151,74 @@ final class ArchiveSession: ObservableObject {
         return query.isEmpty ? l.tree.items(in: l.folder) : l.tree.search(query)
     }
 
+    /// Folders shown open in the list views, under the level they belong to
+    /// (see `expansionKey`): what a disclosure triangle toggles.
+    @Published private(set) var expanded: Set<String> = []
+
+    /// One line of a list view: a node, and how deep below the folder shown
+    /// it sits (0 for the folder's own items and for search results).
+    struct Row: Identifiable {
+        let node: Node
+        let depth: Int
+        var id: String { node.path }
+    }
+
+    /// The list views' lines: the folder's items with the contents of each
+    /// open folder below it, or the search results as they are.
+    var listRows: [Row] {
+        guard let l = current else { return [] }
+        if isSearching { return items.map { Row(node: $0, depth: 0) } }
+        var out: [Row] = []
+        func add(_ folder: String, _ depth: Int) {
+            for n in l.tree.items(in: folder) {
+                out.append(Row(node: n, depth: depth))
+                if n.isDir && isExpanded(n) { add(n.path, depth + 1) }
+            }
+        }
+        add(l.folder, 0)
+        return out
+    }
+
+    /// What the arrow keys and shift-clicks move through: the list's lines
+    /// in list view, the folder's items in icon view.
+    var visibleNodes: [Node] {
+        viewMode == .list ? listRows.map(\.node) : items
+    }
+
+    func isExpanded(_ node: Node) -> Bool {
+        guard let key = expansionKey(node.path) else { return false }
+        return expanded.contains(key)
+    }
+
+    /// Opens or closes a folder in the list; `all` does the same to every
+    /// folder inside it, as an Option-click on Finder's triangle does.
+    func setExpanded(_ node: Node, _ open: Bool, all: Bool = false) {
+        guard node.isDir, let tree = current?.tree else { return }
+        var folders = [node.path]
+        if all {
+            var i = 0
+            while i < folders.count {
+                folders += tree.items(in: folders[i]).filter(\.isDir).map(\.path)
+                i += 1
+            }
+        }
+        let keys = folders.compactMap(expansionKey)
+        if open {
+            expanded.formUnion(keys)
+        } else {
+            expanded.subtract(keys)
+            // What the folder hides is no longer selected, as in Finder.
+            let inside = node.path + "/"
+            let hidden = selection.filter { $0.hasPrefix(inside) }
+            if !hidden.isEmpty { selection.subtract(hidden) }
+            if let c = cursor, c.hasPrefix(inside) { cursor = node.path }
+        }
+    }
+
+    private func expansionKey(_ path: String) -> String? {
+        levelKey.map { $0 + "\u{0}" + path }
+    }
+
     /// The workspace's search field. Any move to another folder clears it.
     @Published var searchText = "" {
         didSet { if searchText != oldValue { selection = [] } }
@@ -318,7 +386,7 @@ final class ArchiveSession: ObservableObject {
     /// Arrow keys: moves the cursor `step` rows (tiles) and selects it, or
     /// with `extend` selects everything from the anchor to it.
     func moveSelection(by step: Int, extend: Bool) {
-        let list = items
+        let list = visibleNodes
         guard !list.isEmpty else { return }
         let here = cursor.flatMap { c in list.firstIndex { $0.path == c } }
         let target: Int
@@ -340,7 +408,7 @@ final class ArchiveSession: ObservableObject {
 
     /// ⌘↓: opens the row under the cursor, as a click on it would.
     func openCursor() {
-        guard let c = cursor, let node = items.first(where: { $0.path == c }) else { return }
+        guard let c = cursor, let node = visibleNodes.first(where: { $0.path == c }) else { return }
         open(node)
     }
 
