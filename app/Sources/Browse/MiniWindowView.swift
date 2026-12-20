@@ -319,6 +319,7 @@ private struct Browser: View {
     var body: some View {
         let items = session.items
         let rows = CGFloat(max(items.count, 1))
+        ScrollViewReader { proxy in
         Group {
             if session.viewMode == .list {
                 ScrollView {
@@ -342,6 +343,11 @@ private struct Browser: View {
                 }
                 .frame(height: min(tileRows, 3.5) * 92 + 14)
             }
+        }
+        .onChange(of: session.cursor) { _, cursor in
+            // Arrow keys keep the row they reach in view.
+            if let cursor { proxy.scrollTo(cursor) }
+        }
         }
         .scrollIndicators(.automatic)
         .disabled(isExtracting)
@@ -383,13 +389,17 @@ private func click(_ node: Node, in session: ArchiveSession) {
         } else {
             session.selection.insert(node.path)
         }
-    } else if flags.contains(.shift), let anchor = session.items.firstIndex(where: { session.selection.contains($0.path) }),
+    } else if flags.contains(.shift),
+              let anchor = (session.anchor.flatMap { a in session.items.firstIndex { $0.path == a } })
+                ?? session.items.firstIndex(where: { session.selection.contains($0.path) }),
               let here = session.items.firstIndex(of: node) {
         let range = min(anchor, here)...max(anchor, here)
         session.selection = Set(session.items[range].map(\.path))
     } else {
         session.selection = [node.path]
+        session.anchor = node.path
     }
+    session.cursor = node.path
 }
 
 @MainActor

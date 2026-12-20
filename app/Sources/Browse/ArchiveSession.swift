@@ -49,7 +49,19 @@ final class ArchiveSession: ObservableObject {
         didSet { AppState.shared.refresh() }
     }
     @Published private(set) var phase: Phase = .loading
-    @Published var selection: Set<String> = []
+    @Published var selection: Set<String> = [] {
+        didSet {
+            if selection.isEmpty {
+                cursor = nil
+                anchor = nil
+            }
+        }
+    }
+    /// Row the keyboard moves from: the last one clicked or reached by an
+    /// arrow key. The list scrolls to keep it visible.
+    @Published var cursor: String?
+    /// Row a shift-extended selection grows from.
+    var anchor: String?
     /// Row hit by the previous click, to tell a real double click apart.
     var lastClicked: String?
     @Published private(set) var viewMode: ViewMode = .list
@@ -170,6 +182,42 @@ final class ArchiveSession: ObservableObject {
         } else {
             openWithDefaultApp(node)
         }
+    }
+
+    /// Arrow keys: moves the cursor `step` rows (tiles) and selects it, or
+    /// with `extend` selects everything from the anchor to it.
+    func moveSelection(by step: Int, extend: Bool) {
+        let list = items
+        guard !list.isEmpty else { return }
+        let here = cursor.flatMap { c in list.firstIndex { $0.path == c } }
+        let target: Int
+        if let here {
+            target = min(max(here + step, 0), list.count - 1)
+        } else {
+            // Nothing chosen yet: down starts at the top, up at the bottom.
+            target = step > 0 ? 0 : list.count - 1
+        }
+        let path = list[target].path
+        if extend, let from = (anchor ?? cursor).flatMap({ a in list.firstIndex { $0.path == a } }) {
+            selection = Set(list[min(from, target)...max(from, target)].map(\.path))
+        } else {
+            selection = [path]
+            anchor = path
+        }
+        cursor = path
+    }
+
+    /// ⌘↓: opens the row under the cursor, as a click on it would.
+    func openCursor() {
+        guard let c = cursor, let node = items.first(where: { $0.path == c }) else { return }
+        open(node)
+    }
+
+    /// ⌘↑: back to the enclosing folder or archive.
+    func goUp() {
+        let path = crumbs
+        guard path.count >= 2 else { return }
+        go(to: path[path.count - 2])
     }
 
     func go(to crumb: Crumb) {

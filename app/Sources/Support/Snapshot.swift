@@ -167,6 +167,14 @@ enum Snapshot {
         case "esc": ("\u{1b}", 53, [])
         case "space": (" ", 49, [])
         case "cmda": ("a", 0, .command)
+        case "down": ("\u{F701}", 125, [.numericPad, .function])
+        case "up": ("\u{F700}", 126, [.numericPad, .function])
+        case "left": ("\u{F702}", 123, [.numericPad, .function])
+        case "right": ("\u{F703}", 124, [.numericPad, .function])
+        case "shiftdown": ("\u{F701}", 125, [.shift, .numericPad, .function])
+        case "shiftup": ("\u{F700}", 126, [.shift, .numericPad, .function])
+        case "cmddown": ("\u{F701}", 125, [.command, .numericPad, .function])
+        case "cmdup": ("\u{F700}", 126, [.command, .numericPad, .function])
         default: (key, 0, [])
         }
         for type in [NSEvent.EventType.keyDown, .keyUp] {

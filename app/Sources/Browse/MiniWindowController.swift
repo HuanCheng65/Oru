@@ -107,7 +107,24 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
             toggleQuickLook()
             return true
         }
-        return false
+        // Arrow keys as in Finder: up/down move (shift extends), left/right
+        // move between tiles in icon view, ⌘↓ opens, ⌘↑ goes up a level.
+        let columns = session.viewMode == .icons ? 4 : 1
+        // Arrow keys always carry .numericPad and .function; only the real
+        // modifiers decide.
+        let mods = flags.intersection([.command, .shift, .option, .control])
+        let shift = mods == .shift
+        let plain = mods.isEmpty || shift
+        switch (e.keyCode, mods) {
+        case (125, .command): session.openCursor()
+        case (126, .command): session.goUp()
+        case (125, _) where plain: session.moveSelection(by: columns, extend: shift)
+        case (126, _) where plain: session.moveSelection(by: -columns, extend: shift)
+        case (124, _) where plain && columns > 1: session.moveSelection(by: 1, extend: shift)
+        case (123, _) where plain && columns > 1: session.moveSelection(by: -1, extend: shift)
+        default: return false
+        }
+        return true
     }
 
     func windowWillClose(_ notification: Notification) {
