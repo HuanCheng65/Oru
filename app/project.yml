@@ -20,6 +20,8 @@ targets:
     dependencies:
       - target: ArcEngine
         embed: true
+      - target: FinderExtension
+        embed: true
     info:
       path: Sources/App/Info.plist
       properties:
@@ -98,6 +100,38 @@ targets:
           cp "$PROJECT_DIR/../vendor/7zip/lib/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
           cp "$PROJECT_DIR/../vendor/7zip/lib/License.txt" "$RES/7-Zip-License.txt"
           codesign --force --sign - "$FRAMEWORKS/lib7zarc.dylib"
+
+  # Finder's right-click menu. Sandboxed, as Finder requires of its
+  # extensions; it only forwards commands to the app (AppShared/Request).
+  FinderExtension:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: FinderExtension
+      - path: AppShared
+    info:
+      path: FinderExtension/Info.plist
+      properties:
+        CFBundleDisplayName: ProjectZip
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "26.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.FinderSync
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FinderSync
+    entitlements:
+      path: FinderExtension/FinderExtension.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.projectzip.app.finder
+        PRODUCT_NAME: FinderExtension
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        DEAD_CODE_STRIPPING: YES
 
   # Parses untrusted archives in its own process: a decoder crash ends this
   # service, not the app. Loads lib7zarc.dylib from the app's Frameworks.

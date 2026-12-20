@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Extensions.enableOnce()
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated {
                 let w = n.object as? NSWindow
@@ -123,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch r.verb {
         case .extract:
             for url in r.files {
-                guard Self.isArchive(url) else {
+                guard ArchiveFiles.isArchive(url) else {
                     NSLog("ProjectZip: 解压 request for a file that is not an archive: %@", url.path)
                     continue
                 }
@@ -165,18 +166,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func handle(_ urls: [URL]) {
-        let archives = urls.filter(Self.isArchive)
-        let others = urls.filter { !Self.isArchive($0) }
+        let archives = urls.filter(ArchiveFiles.isArchive)
+        let others = urls.filter { !ArchiveFiles.isArchive($0) }
         for a in archives { openArchive(a) }
         if !others.isEmpty { openCompress(others) }
-    }
-
-    static func isArchive(_ url: URL) -> Bool {
-        let name = url.lastPathComponent.lowercased()
-        if name.range(of: #"\.(part\d+\.rar|z\d\d|\d{3})$"#, options: .regularExpression) != nil { return true }
-        if Icons.archiveExtensions.contains(url.pathExtension.lowercased()) { return true }
-        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
-        return type.conforms(to: .archive) && !type.conforms(to: .diskImage) && !type.conforms(to: .package)
     }
 
     /// `unseen`: a right-click 解压. It extracts at once, and the window

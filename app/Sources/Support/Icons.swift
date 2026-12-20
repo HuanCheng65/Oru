@@ -23,7 +23,5 @@ enum Icons {
         NSWorkspace.shared.icon(forFile: url.path)
     }
 
-    static let archiveExtensions: Set<String> = ["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst", "tbz2", "txz"]
-
     static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "heic", "webp", "tif", "tiff", "bmp", "avif"]
 }

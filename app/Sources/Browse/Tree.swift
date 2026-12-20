@@ -15,7 +15,7 @@ struct Node: Identifiable, Hashable {
     var id: String { path }
 
     var ext: String { (name as NSString).pathExtension.lowercased() }
-    var isArchive: Bool { !isDir && Icons.archiveExtensions.contains(ext) }
+    var isArchive: Bool { !isDir && ArchiveFiles.extensions.contains(ext) }
     var isImage: Bool { !isDir && Icons.imageExtensions.contains(ext) }
 }
 

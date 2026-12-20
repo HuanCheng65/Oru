@@ -1,3 +1,5 @@
 ProjectZip.xcodeproj/
 Sources/App/Info.plist
 Service/Info.plist
+FinderExtension/Info.plist
+FinderExtension/FinderExtension.entitlements
