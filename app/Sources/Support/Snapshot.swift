@@ -8,7 +8,7 @@ import Combine
 /// replaces Engine.spaceFloor, so a small file can raise the low-space question.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · front:<bundle id> · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -16,6 +16,15 @@ enum Snapshot {
     private static var counter = 0
 
     static var enabled: Bool { dir != nil }
+    /// How an extraction would have been reported: "reveal" (select in
+    /// Finder) or "notify" (the user was in another app). Written to the
+    /// state file at once, as the window may close right after.
+    static func recordFeedback(_ feedback: String, for result: URL) {
+        guard let dir else { return }
+        let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
+        let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
+        try? (old + "extracted\tfeedback=\(feedback)\t\(result.lastPathComponent)\n").write(to: f, atomically: true, encoding: .utf8)
+    }
 
     static var compress: CompressModel?
     /// Set when the window under test is replaced (展开为完整窗口): later
@@ -84,6 +93,12 @@ enum Snapshot {
                 }
             case "keepboth": session?.resolveConflict(.keepBoth)
             case "proceed": session?.continueDespiteLowSpace()
+            case "front":
+                // Another app comes to the front, as when the user leaves.
+                guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: arg).first else {
+                    fatalError("front:\(arg): no such app running")
+                }
+                app.activate()
             case "replace": session?.resolveConflict(.replace)
             case "pw": session?.submitPassword(arg)
             case "remember": session?.rememberPassword = true

@@ -562,6 +562,7 @@ final class ArchiveSession: ObservableObject {
         self.sink = sink
         activeStaging = staging
         phase = .extracting(0)
+        Notifier.shared.extractionStarted()
         let handle = l.handle
         let name = l.title
         // Folder for several items is named after what is being extracted.
@@ -582,6 +583,7 @@ final class ArchiveSession: ObservableObject {
 
     private func didExtract(_ r: Result<Void, Error>, staging: URL, dest: URL, nameSource: URL,
                             retry: Pending, wholeArchive: Bool) {
+        Notifier.shared.extractionEnded()
         trashAfter = wholeArchive && Preferences.afterExtract == .trash
         sink = nil
         switch r {
@@ -645,14 +647,7 @@ final class ArchiveSession: ObservableObject {
     }
 
     private func finish(_ result: URL) {
-        // The result itself is the feedback: select it in Finder.
-        #if DEBUG
-        if Snapshot.enabled { NSLog("Oru: extracted to %@", result.path) } else {
-            NSWorkspace.shared.activateFileViewerSelecting([result])
-        }
-        #else
-        NSWorkspace.shared.activateFileViewerSelecting([result])
-        #endif
+        Notifier.shared.extracted(result, archiveName: displayName)
         if trashAfter {
             do {
                 try FileManager.default.trashItem(at: archiveURL, resultingItemURL: nil)

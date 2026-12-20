@@ -1,4 +1,5 @@
 import AppKit
+import UserNotifications
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -43,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         TempFiles.removeStale()
         NSApp.servicesProvider = self
+        // Set before launching ends, or a click that launched the app is lost.
+        UNUserNotificationCenter.current().delegate = Notifier.shared
+        Notifier.shared.settled = { [weak self] in self?.quitIfOnlyServedRequests() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -53,8 +57,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppState.shared.keySession = self?.archiveWindows.first { $0.window === w }?.session
             }
         }
-        // Launched to answer a 服务 command, which arrives after launch.
-        if Self.launchedAsServiceProvider() {
+        // Launched to answer a 服务 command, which arrives after launch, or
+        // by a click on a notification, which Notifier handles: no open
+        // panel, and the app quits once that is done.
+        if Self.launchedAsServiceProvider() || notification.userInfo?[NSApplication.launchUserNotificationUserInfoKey] != nil {
             startServing()
             return
         }
@@ -90,9 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Quit once the last request is done, as no Dock icon is there to
-    /// quit the app by.
+    /// quit the app by. A notification still being posted is waited for
+    /// (Notifier calls back once it is): termination would lose it.
     private func quitIfOnlyServedRequests() {
-        guard servingOnly, archiveWindows.isEmpty, compressWindows.isEmpty else { return }
+        guard servingOnly, archiveWindows.isEmpty, compressWindows.isEmpty, !Notifier.shared.isPosting else { return }
         NSApp.terminate(nil)
     }
 
