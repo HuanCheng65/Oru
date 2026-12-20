@@ -4,7 +4,7 @@ import Quartz
 import SwiftUI
 
 /// The full window for an archive (prototype Workspace.dc.html): a native
-/// toolbar with 全部解压, and the listing. What needs the user (password,
+/// toolbar with 全部解压, the listing, and an inspector on the right. What needs the user (password,
 /// progress, conflict, problem) comes up as a sheet showing the mini
 /// window's own content for it. Opened from the mini window, it takes over
 /// the same session: handle, password, encoding and folder.
@@ -28,10 +28,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         window.minSize = NSSize(width: 560, height: 360)
         window.toolbarStyle = .unified
         super.init(window: window)
-        let host = NSHostingController(rootView: WorkspaceView(session: session) { [weak self] in
+        let list = NSHostingController(rootView: WorkspaceView(session: session) { [weak self] in
             self?.toggleQuickLook()
         })
-        window.contentViewController = host
+        let inspector = NSSplitViewItem(inspectorWithViewController: NSHostingController(rootView: InspectorView(session: session)))
+        inspector.minimumThickness = 260
+        inspector.maximumThickness = 380
+        let split = NSSplitViewController()
+        split.splitViewItems = [NSSplitViewItem(viewController: list), inspector]
+        window.contentViewController = split
         window.setContentSize(NSSize(width: 1064, height: 664))
         window.delegate = self
         let toolbar = NSToolbar(identifier: "workspace")

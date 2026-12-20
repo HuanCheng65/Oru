@@ -1,0 +1,242 @@
+import AppKit
+import ImageIO
+import QuickLookThumbnailing
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Preview of the selected file: extracted into the window's temporary
+/// folder once the selection settles, then thumbnailed by Quick Look.
+@MainActor
+final class InspectorPreview: ObservableObject {
+    @Published private(set) var thumbnail: NSImage?
+    /// Pixel size, for images.
+    @Published private(set) var pixels: CGSize?
+    private var shown: String?
+    private var task: Task<Void, Never>?
+
+    /// Larger files are not extracted just to be previewed.
+    static let sizeLimit: UInt64 = 64_000_000
+
+    func show(_ node: Node?, in session: ArchiveSession) {
+        guard node?.path != shown else { return }
+        shown = node?.path
+        task?.cancel()
+        thumbnail = nil
+        pixels = nil
+        // Selecting never asks for a password: an encrypted file shows its icon.
+        guard let node, !node.isDir, let size = node.size, size <= Self.sizeLimit,
+              !session.needsPassword(for: node) else { return }
+        task = Task { [weak self, weak session] in
+            // Arrow keys pass over rows quickly: extract only where they stop.
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            guard let session else { return }
+            session.materialize([node]) { result in
+                guard let self, self.shown == node.path else { return }
+                switch result {
+                case .success(let urls):
+                    self.render(urls[0], for: node.path)
+                case .failure(let error):
+                    // The preview is a convenience: the file's own icon stays,
+                    // and opening or extracting it reports the error.
+                    NSLog("ProjectZip: no preview for %@: %@", node.path, String(describing: error))
+                }
+            }
+        }
+    }
+
+    private func render(_ url: URL, for path: String) {
+        if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+           let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int {
+            pixels = CGSize(width: w, height: h)
+        }
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 260, height: 162),
+                                                   scale: scale, representationTypes: .thumbnail)
+        QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { rep, error in
+            DispatchQueue.main.async {
+                guard self.shown == path else { return }
+                if let rep {
+                    self.thumbnail = rep.nsImage
+                } else if let error {
+                    // No thumbnail for this kind of file: its icon stays.
+                    NSLog("ProjectZip: no thumbnail for %@: %@", path, error.localizedDescription)
+                }
+            }
+        }
+    }
+}
+
+/// The workspace's right column (prototype Workspace.dc.html): what is
+/// selected, what can be done with it, and facts about the archive.
+struct InspectorView: View {
+    @ObservedObject var session: ArchiveSession
+    @StateObject private var preview = InspectorPreview()
+    @State private var showingEncoding = false
+
+    var body: some View {
+        let nodes = session.selectedNodes
+        VStack(alignment: .leading, spacing: 16) {
+            previewBox(nodes)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title(nodes))
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                Text(meta(nodes))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            if !nodes.isEmpty {
+                HStack(spacing: 8) {
+                    if nodes.count == 1 {
+                        Button { session.open(nodes[0]) } label: { Text("打开").frame(maxWidth: .infinity) }
+                    }
+                    Button { chooseDestination() } label: { Text("解压到…").frame(maxWidth: .infinity) }
+                }
+                .controlSize(.regular)
+                .buttonBorderShape(.capsule)
+                .disabled(!isBrowsing)
+            }
+            Divider()
+            facts
+            Spacer(minLength: 0)
+        }
+        .padding(EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 20))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { preview.show(nodes.count == 1 ? nodes[0] : nil, in: session) }
+        .onChange(of: session.selection) { preview.show(single, in: session) }
+        .onChange(of: session.levels.count) { preview.show(single, in: session) }
+    }
+
+    private var single: Node? {
+        let nodes = session.selectedNodes
+        return nodes.count == 1 ? nodes[0] : nil
+    }
+
+    private var isBrowsing: Bool {
+        if case .browsing = session.phase { return true }
+        return false
+    }
+
+    @ViewBuilder private func previewBox(_ nodes: [Node]) -> some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(Color.primary.opacity(0.04))
+            .frame(height: 162)
+            .overlay {
+                if nodes.count == 1, let thumb = preview.thumbnail {
+                    Image(nsImage: thumb)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .padding(8)
+                } else {
+                    Image(nsImage: icon(nodes))
+                        .resizable()
+                        .frame(width: 72, height: 72)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+
+    private func icon(_ nodes: [Node]) -> NSImage {
+        switch nodes.count {
+        case 0: return Icons.forFile(session.archiveURL)
+        case 1: return Icons.forEntry(name: nodes[0].name, isDir: nodes[0].isDir)
+        default: return NSImage(systemSymbolName: "square.stack", accessibilityDescription: nil)!
+        }
+    }
+
+    private func title(_ nodes: [Node]) -> String {
+        switch nodes.count {
+        case 0:
+            // The folder the list shows, or the archive at its top.
+            let crumbs = session.crumbs
+            return crumbs.count > 1 ? crumbs[crumbs.count - 1].title : session.displayName
+        case 1: return nodes[0].name
+        default: return Format.items(nodes.count)
+        }
+    }
+
+    /// Kind · size · pixel size, as Finder's Get Info gives them; whatever
+    /// is unknown is left out.
+    private func meta(_ nodes: [Node]) -> String {
+        switch nodes.count {
+        case 0:
+            return session.subtitle
+        case 1:
+            let n = nodes[0]
+            if n.isDir {
+                return Format.joined("文件夹", Format.items(session.current?.tree.childCount(of: n.path) ?? 0))
+            }
+            var parts: [String] = []
+            if let kind = UTType(filenameExtension: n.ext)?.localizedDescription { parts.append(kind) }
+            if let size = n.size { parts.append(Format.size(size)) }
+            if let px = preview.pixels { parts.append("\(Int(px.width))×\(Int(px.height))") }
+            return parts.joined(separator: " · ")
+        default:
+            let files = nodes.filter { !$0.isDir }
+            let sizes = files.compactMap(\.size)
+            // A total is shown only when every selected file's size is known.
+            guard nodes.allSatisfy({ !$0.isDir }), sizes.count == files.count else { return "" }
+            return Format.size(sizes.reduce(0, +))
+        }
+    }
+
+    @ViewBuilder private var facts: some View {
+        VStack(spacing: 10) {
+            if let total = session.current?.info.totalSize {
+                fact("解压后大小") { Text(Format.size(total)) }
+            }
+            if let enc = session.encoding {
+                fact("文件名编码") {
+                    HStack(spacing: 8) {
+                        Text(label(of: enc))
+                        Button("更改…") { showingEncoding = true }
+                            .buttonStyle(.link)
+                            .disabled(!session.canChangeEncoding)
+                            .popover(isPresented: $showingEncoding, arrowEdge: .bottom) {
+                                EncodingMenu(info: enc) { id in
+                                    showingEncoding = false
+                                    session.setEncoding(id)
+                                }
+                            }
+                    }
+                }
+            }
+        }
+        .font(.system(size: 12))
+        // 显示 › 更改编码… opens the menu here.
+        .onReceive(NotificationCenter.default.publisher(for: .showEncodingMenu)) { n in
+            if n.object as AnyObject === session, session.canChangeEncoding { showingEncoding = true }
+        }
+    }
+
+    /// The engine detects and switches only among the encodings it lists.
+    private func label(of enc: EncodingInfo) -> String {
+        guard let choice = enc.choices.first(where: { $0.id == enc.current }) else {
+            preconditionFailure("encoding \(enc.current) is not among the engine's choices")
+        }
+        return choice.label
+    }
+
+    private func fact<V: View>(_ label: String, @ViewBuilder value: () -> V) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            value()
+        }
+    }
+
+    /// 解压到…: the selection, into a folder the user picks.
+    private func chooseDestination() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "解压"
+        panel.directoryURL = session.archiveURL.deletingLastPathComponent()
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        session.extractSelected(to: dest)
+    }
+}

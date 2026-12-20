@@ -89,7 +89,8 @@ final class ArchiveSession: ObservableObject {
     var closesAfterExtract = true
 
     private enum Pending {
-        case extract(indices: [UInt32]?, strip: String, renameCaseCollisions: Bool)
+        /// `dest`: a folder the user chose (解压到…); nil for the usual place.
+        case extract(indices: [UInt32]?, strip: String, renameCaseCollisions: Bool, dest: URL?)
         /// The archive hides its file names until a password is given.
         case openThenExtractAll
     }
@@ -140,6 +141,16 @@ final class ArchiveSession: ObservableObject {
     }
 
     var isAtRoot: Bool { levels.count <= 1 && (current?.folder ?? "").isEmpty }
+
+    /// Whether `node`'s data is encrypted with a password not given yet:
+    /// what needs no password can be read without asking.
+    func needsPassword(for node: Node) -> Bool {
+        guard let l = current, l.password == nil, let i = node.entryIndex else { return false }
+        guard let entry = l.info.entries.first(where: { $0.index == i }) else {
+            preconditionFailure("\(node.path) names entry \(i), which the archive does not list")
+        }
+        return entry.encrypted
+    }
 
     var canGoUp: Bool {
         if case .browsing = phase { return !isAtRoot }
@@ -317,20 +328,21 @@ final class ArchiveSession: ObservableObject {
     // MARK: - Extracting
 
     func extractAll() {
-        extract(indices: nil, strip: "", renameCaseCollisions: false)
+        extract(indices: nil, strip: "", renameCaseCollisions: false, dest: nil)
     }
 
-    func extractSelected() {
+    /// `dest`: 解压到… a folder the user chose; nil for the usual place.
+    func extractSelected(to dest: URL? = nil) {
         guard let l = current else { return }
-        extract(indices: l.tree.indices(for: selectedNodes), strip: l.folder, renameCaseCollisions: false)
+        extract(indices: l.tree.indices(for: selectedNodes), strip: l.folder, renameCaseCollisions: false, dest: dest)
     }
 
     /// The user chose to extract after all, numbering the later of each
     /// pair of names that differ only in case.
     func extractRenamingCaseCollisions() {
-        guard case .caseCollision = phase, case .extract(let indices, let strip, _) = pending else { return }
+        guard case .caseCollision = phase, case .extract(let indices, let strip, _, let dest) = pending else { return }
         pending = nil
-        extract(indices: indices, strip: strip, renameCaseCollisions: true)
+        extract(indices: indices, strip: strip, renameCaseCollisions: true, dest: dest)
     }
 
     private func needsPassword(_ indices: [UInt32]?) -> Bool {
@@ -340,16 +352,16 @@ final class ArchiveSession: ObservableObject {
         return l.info.entries.contains { set.contains($0.index) && $0.encrypted }
     }
 
-    private func extract(indices: [UInt32]?, strip: String, renameCaseCollisions: Bool) {
+    private func extract(indices: [UInt32]?, strip: String, renameCaseCollisions: Bool, dest chosen: URL?) {
         guard let l = current else { return }
         // "移到废纸篓" applies only when the opened archive was fully extracted.
         let wholeArchive = indices == nil && levels.count == 1
         if needsPassword(indices) {
-            pending = .extract(indices: indices, strip: strip, renameCaseCollisions: renameCaseCollisions)
+            pending = .extract(indices: indices, strip: strip, renameCaseCollisions: renameCaseCollisions, dest: chosen)
             phase = .password(wrong: false)
             return
         }
-        let dest = Preferences.destination(for: archiveURL)
+        let dest = chosen ?? Preferences.destination(for: archiveURL)
         let staging: URL
         do {
             staging = try Placement.makeStaging(in: dest, for: archiveURL)
@@ -381,7 +393,7 @@ final class ArchiveSession: ObservableObject {
             sink.markFinished()
             await MainActor.run {
                 self.didExtract(r, staging: staging, dest: dest, nameSource: nameSource,
-                                retry: .extract(indices: indices, strip: strip, renameCaseCollisions: renameCaseCollisions),
+                                retry: .extract(indices: indices, strip: strip, renameCaseCollisions: renameCaseCollisions, dest: chosen),
                                 wholeArchive: wholeArchive)
             }
         }
@@ -493,8 +505,8 @@ final class ArchiveSession: ObservableObject {
         levels.append(l)
         let p = pending
         pending = nil
-        if case .extract(let indices, let strip, let rename) = p {
-            extract(indices: indices, strip: strip, renameCaseCollisions: rename)
+        if case .extract(let indices, let strip, let rename, let dest) = p {
+            extract(indices: indices, strip: strip, renameCaseCollisions: rename, dest: dest)
         } else {
             phase = .browsing
         }
