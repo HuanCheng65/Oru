@@ -114,10 +114,20 @@ final class ArchiveSession: ObservableObject {
 
     var current: Level? { levels.last }
 
+    /// What the list shows: the current folder, or what the search found
+    /// anywhere in the current archive.
     var items: [Node] {
         guard let l = current else { return [] }
-        return l.tree.items(in: l.folder)
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        return query.isEmpty ? l.tree.items(in: l.folder) : l.tree.search(query)
     }
+
+    /// The workspace's search field. Any move to another folder clears it.
+    @Published var searchText = "" {
+        didSet { if searchText != oldValue { selection = [] } }
+    }
+
+    var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var displayName: String { archiveURL.lastPathComponent }
 
@@ -209,6 +219,7 @@ final class ArchiveSession: ObservableObject {
             guard var l = levels.popLast() else { return }
             l.folder = node.path
             levels.append(l)
+            searchText = ""
             selection = []
         } else if node.isArchive {
             enterNested(node)
@@ -257,6 +268,7 @@ final class ArchiveSession: ObservableObject {
         guard crumb.level < levels.count else { return }
         levels.removeLast(levels.count - 1 - crumb.level)
         levels[crumb.level].folder = crumb.folder
+        searchText = ""
         selection = []
     }
 
@@ -287,6 +299,7 @@ final class ArchiveSession: ObservableObject {
         switch r {
         case .success(let (h, info)):
             levels.append(Level(url: url, title: node.name, handle: h, info: info, tree: Tree(entries: info.entries)))
+            searchText = ""
             selection = []
             phase = .browsing
         case .failure(let e):
@@ -333,8 +346,9 @@ final class ArchiveSession: ObservableObject {
 
     /// `dest`: 解压到… a folder the user chose; nil for the usual place.
     func extractSelected(to dest: URL? = nil) {
-        guard let l = current else { return }
-        extract(indices: l.tree.indices(for: selectedNodes), strip: l.folder, renameCaseCollisions: false, dest: dest)
+        let nodes = selectedNodes
+        guard let l = current, !nodes.isEmpty else { return }
+        extract(indices: l.tree.indices(for: nodes), strip: Node.commonFolder(nodes), renameCaseCollisions: false, dest: dest)
     }
 
     /// The user chose to extract after all, numbering the later of each
@@ -574,13 +588,15 @@ final class ArchiveSession: ObservableObject {
                      completion: @escaping (Result<[URL], Error>) -> Void) {
         guard let l = level ?? current else { return }
         let dir = outlivesWindow ? TempFiles.newFolder() : windowTemps.newFolder()
+        // Search results may come from several folders.
+        let strip = Node.commonFolder(nodes)
         let req = ExtractRequest(indices: l.tree.indices(for: nodes), dest: dir.path,
-                                 stripPrefix: l.folder, password: l.password, quarantineFrom: archiveURL.path,
+                                 stripPrefix: strip, password: l.password, quarantineFrom: archiveURL.path,
                                  renameCaseCollisions: false)
         let handle = l.handle
         Task.detached(priority: .userInitiated) {
             let r = Result { try Engine.extract(handle, req, sink: ProgressSink { _ in }) }
-                .map { nodes.map { dir.appendingPathComponent($0.name) } }
+                .map { nodes.map { dir.appendingPathComponent($0.path(below: strip)) } }
             await MainActor.run { completion(r) }
         }
     }

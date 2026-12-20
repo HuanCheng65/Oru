@@ -7,7 +7,7 @@ import Combine
 /// window's content after each `snap`, then quits.
 ///
 /// Steps: snap[:name] · snapsheet[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · keepboth · replace · pw:<password> · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · search:<text> · keepboth · replace · pw:<password> · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -65,6 +65,7 @@ enum Snapshot {
             case "extract": session?.extractAll()
             case "extractsel": session?.extractSelected()
             case "extractto": session?.extractSelected(to: URL(fileURLWithPath: arg))
+            case "search": session?.searchText = arg
             case "keepboth": session?.resolveConflict(.keepBoth)
             case "replace": session?.resolveConflict(.replace)
             case "pw": session?.submitPassword(arg)

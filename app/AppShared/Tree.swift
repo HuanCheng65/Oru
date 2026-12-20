@@ -15,6 +15,25 @@ struct Node: Identifiable, Hashable {
     var id: String { path }
 
     var ext: String { (name as NSString).pathExtension.lowercased() }
+    /// The folder it is in; "" at the top.
+    var parent: String { (path as NSString).deletingLastPathComponent }
+
+    /// The deepest folder holding all of `nodes`: what extraction strips
+    /// so they land as they appear, whichever folders they come from.
+    static func commonFolder(_ nodes: [Node]) -> String {
+        guard let first = nodes.first else { return "" }
+        var common = first.parent.split(separator: "/")
+        for n in nodes.dropFirst() {
+            let parts = n.parent.split(separator: "/")
+            common = Array(zip(common, parts).prefix { $0 == $1 }.map(\.0))
+        }
+        return common.joined(separator: "/")
+    }
+
+    /// The path below `folder` (which holds it).
+    func path(below folder: String) -> String {
+        folder.isEmpty ? path : String(path.dropFirst(folder.count + 1))
+    }
     var isArchive: Bool { !isDir && ArchiveFiles.extensions.contains(ext) }
     var isImage: Bool { !isDir && Icons.imageExtensions.contains(ext) }
 }
@@ -68,6 +87,11 @@ struct Tree {
     }
 
     func items(in folder: String) -> [Node] { children[folder] ?? [] }
+
+    /// Files and folders anywhere in the archive whose name contains `query`.
+    func search(_ query: String) -> [Node] {
+        children.values.flatMap { $0 }.filter { $0.name.localizedStandardContains(query) }
+    }
 
     func childCount(of folder: String) -> Int { children[folder]?.count ?? 0 }
 

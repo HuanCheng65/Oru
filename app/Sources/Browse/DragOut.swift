@@ -10,7 +10,8 @@ enum DragOut {
         guard let level = session.current else { return provider }
         let handle = level.handle
         let indices = level.tree.indices(for: [node])
-        let strip = level.folder
+        // The node's own folder: a search result need not be in the current one.
+        let strip = node.parent
         let password = level.password
         let quarantine = session.archiveURL.path
         let temps = session.windowTemps

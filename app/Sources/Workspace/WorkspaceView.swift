@@ -19,6 +19,13 @@ struct WorkspaceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 table
+                    .overlay {
+                        if session.isSearching, session.items.isEmpty {
+                            Text("没有结果")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
             }
         }
         .frame(minWidth: 480, minHeight: 300)
@@ -39,6 +46,13 @@ struct WorkspaceView: View {
                     Text(node.name)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                    // A search finds files anywhere: say which folder.
+                    if session.isSearching, let place = location(node) {
+                        Text(place)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    }
                 }
             }
             TableColumn("大小", value: \.sortSize) { node in
@@ -94,6 +108,12 @@ struct WorkspaceView: View {
     private var isBrowsing: Bool {
         if case .browsing = session.phase { return true }
         return false
+    }
+
+    /// The folder a search result is in, as a path from the archive's top;
+    /// nil for one at the top.
+    private func location(_ node: Node) -> String? {
+        node.parent.isEmpty ? nil : node.parent.replacingOccurrences(of: "/", with: " › ")
     }
 
     private func sizeText(_ node: Node) -> String {

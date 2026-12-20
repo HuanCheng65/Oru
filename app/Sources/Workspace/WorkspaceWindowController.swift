@@ -17,6 +17,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     private var observers: Set<AnyCancellable> = []
 
     private static let extractAllItem = NSToolbarItem.Identifier("extractAll")
+    private static let searchItem = NSToolbarItem.Identifier("search")
+    private weak var searchField: NSSearchField?
 
     init(session: ArchiveSession) {
         self.session = session
@@ -47,6 +49,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         // Changes land after the publisher fires: read the new state on the next turn.
         session.$phase.sink { [weak self] _ in DispatchQueue.main.async { self?.phaseChanged() } }.store(in: &observers)
         session.$levels.sink { [weak self] _ in DispatchQueue.main.async { self?.updateTitle() } }.store(in: &observers)
+        // Moving to another folder clears the search: the field follows.
+        session.$searchText.sink { [weak self] text in
+            if let field = self?.searchField, field.stringValue != text { field.stringValue = text }
+        }.store(in: &observers)
         updateTitle()
     }
 
@@ -109,7 +115,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, Self.extractAllItem]
+        [.flexibleSpace, Self.searchItem, Self.extractAllItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -119,6 +125,14 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch id {
+        case Self.searchItem:
+            let item = NSSearchToolbarItem(itemIdentifier: id)
+            item.searchField.placeholderString = "搜索"
+            item.searchField.target = self
+            item.searchField.action = #selector(search(_:))
+            item.preferredWidthForSearchField = 210
+            searchField = item.searchField
+            return item
         case Self.extractAllItem:
             let item = NSToolbarItem(itemIdentifier: id)
             item.title = "全部解压"
@@ -135,7 +149,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     @objc private func extractAll() { session.extractAll() }
 
+    @objc private func search(_ sender: NSSearchField) {
+        session.searchText = sender.stringValue
+    }
+
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        if item.itemIdentifier == Self.searchItem { return session.current != nil }
         if case .browsing = session.phase { return session.current != nil }
         return false
     }
