@@ -8,6 +8,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use rayon::prelude::*;
 use unicode_normalization::UnicodeNormalization;
@@ -15,7 +16,8 @@ use zip::write::{FileOptions, SimpleFileOptions};
 use zip::{AesMode, CompressionMethod, ZipWriter};
 
 use crate::error::{ArcError, Result};
-use crate::model::{CompressRequest, CompressResult, Level, ZipEncryption};
+use crate::model::{ArchiveFormat, CompressRequest, CompressResult, Level, ZipEncryption};
+use crate::sevenzip::{self, Create7z, NewItem};
 use crate::sink::Progress;
 
 /// Files larger than this are streamed one at a time; smaller ones are
@@ -65,12 +67,12 @@ pub fn windows_safe(component: &str) -> String {
 }
 
 enum Item {
-    Dir { name: String, mtime: zip::DateTime },
-    File { name: String, path: PathBuf, size: u64, mode: u32, mtime: zip::DateTime },
-    Symlink { name: String, target: String },
+    Dir { name: String, mode: u32, mtime: SystemTime },
+    File { name: String, path: PathBuf, size: u64, mode: u32, mtime: SystemTime },
+    Symlink { name: String, target: String, mode: u32, mtime: SystemTime },
 }
 
-fn dos_time(t: std::time::SystemTime) -> zip::DateTime {
+fn dos_time(t: SystemTime) -> zip::DateTime {
     // Files dated before 1970 are clamped to the epoch; the DOS range below
     // clamps them again to 1980 anyway.
     let secs = t.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
@@ -89,6 +91,17 @@ fn dos_time(t: std::time::SystemTime) -> zip::DateTime {
         tm.tm_sec.min(59) as u8,
     )
     .expect("clamped fields form a valid DOS date")
+}
+
+/// An I/O error on a source, naming the file (the OS error alone does not).
+fn at(path: &Path) -> impl Fn(io::Error) -> ArcError + '_ {
+    move |e| {
+        let e = ArcError::from(e);
+        match e {
+            ArcError::Other(m) => ArcError::Other(format!("{}: {m}", path.display())),
+            other => other,
+        }
+    }
 }
 
 struct Walk {
@@ -113,14 +126,19 @@ impl Walk {
         if let Some(prev) = self.used.insert(name.to_lowercase(), orig.clone()) {
             return Err(ArcError::NameCollision(format!("{prev} / {orig}")));
         }
-        let md = fs::symlink_metadata(fs_path)?;
-        let mtime = dos_time(md.modified()?);
+        let md = fs::symlink_metadata(fs_path).map_err(at(fs_path))?;
+        let mtime = md.modified().map_err(at(fs_path))?;
+        let mode = md.permissions().mode() & 0o777;
         if md.file_type().is_symlink() {
-            let target = fs::read_link(fs_path)?.to_string_lossy().into_owned();
-            self.items.push(Item::Symlink { name, target });
+            let target = fs::read_link(fs_path).map_err(at(fs_path))?.to_string_lossy().into_owned();
+            self.items.push(Item::Symlink { name, target, mode, mtime });
         } else if md.is_dir() {
-            self.items.push(Item::Dir { name: name.clone(), mtime });
-            let mut children: Vec<PathBuf> = fs::read_dir(fs_path)?.map(|e| e.map(|e| e.path())).collect::<io::Result<_>>()?;
+            self.items.push(Item::Dir { name: name.clone(), mode, mtime });
+            let mut children: Vec<PathBuf> = fs::read_dir(fs_path)
+                .map_err(at(fs_path))?
+                .map(|e| e.map(|e| e.path()))
+                .collect::<io::Result<_>>()
+                .map_err(at(fs_path))?;
             children.sort();
             for c in children {
                 self.add(&c, &name)?;
@@ -130,7 +148,7 @@ impl Walk {
                 name,
                 path: fs_path.to_owned(),
                 size: md.len(),
-                mode: md.permissions().mode() & 0o777,
+                mode,
                 mtime,
             });
         }
@@ -179,18 +197,54 @@ fn options<'a>(req: &'a CompressRequest) -> Result<FileOptions<'a, 'static, ()>>
     })
 }
 
+/// Options that only make sense for the other format are refused, not
+/// ignored: a request carrying them was built for something else.
+fn validate(req: &CompressRequest) -> Result<()> {
+    let bad = |why: &str| Err(ArcError::Other(format!("invalid compress request: {why}")));
+    match req.format {
+        ArchiveFormat::Zip => {
+            if req.encrypt_names {
+                return bad("ZIP cannot encrypt file names");
+            }
+            if req.volume_size.is_some() {
+                return bad("ZIP volumes are not supported");
+            }
+        }
+        ArchiveFormat::SevenZ => {
+            if req.encryption.is_some() {
+                return bad("7z has one encryption method; `encryption` is for ZIP");
+            }
+            if req.encrypt_names && req.password.is_none() {
+                return bad("encrypting names needs a password");
+            }
+            if req.volume_size == Some(0) {
+                return bad("volume size must be more than 0 bytes");
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<CompressResult> {
+    validate(req)?;
     let mut walk = Walk { items: Vec::new(), renamed: Vec::new(), used: HashMap::new() };
     for s in &req.sources {
         walk.add(Path::new(s), "")?;
     }
+    let files = walk.items.iter().filter(|i| matches!(i, Item::File { .. })).count() as u64;
+    let out = Path::new(&req.output);
+    if req.format == ArchiveFormat::SevenZ {
+        let outputs = compress_7z(req, &walk.items, out, cb)?;
+        return Ok(CompressResult {
+            renamed: walk.renamed,
+            files,
+            outputs: outputs.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+        });
+    }
     let total: u64 = walk.items.iter().map(|i| if let Item::File { size, .. } = i { *size } else { 0 }).sum();
     let progress = Progress::new(total.max(1), cb);
     let opts = options(req)?;
-
-    let out = Path::new(&req.output);
-    let dir = out.parent().ok_or_else(|| ArcError::Other("output has no folder".into()))?;
-    let tmp = tempfile_in(dir, out)?;
+    let tmp = tempfile_in(out)?;
     // The crate's parallel path cannot encrypt; encrypted archives are written
     // one file at a time.
     let parallel = req.password.is_none();
@@ -201,11 +255,66 @@ pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -
     }
     fs::rename(&tmp, out)?;
     progress.finish()?;
-    let files = walk.items.iter().filter(|i| matches!(i, Item::File { .. })).count() as u64;
-    Ok(CompressResult { renamed: walk.renamed, files })
+    Ok(CompressResult { renamed: walk.renamed, files, outputs: vec![req.output.clone()] })
 }
 
-fn tempfile_in(dir: &Path, out: &Path) -> Result<PathBuf> {
+fn compress_7z(req: &CompressRequest, items: &[Item], out: &Path, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Vec<PathBuf>> {
+    const S_IFDIR: u32 = 0o040000;
+    const S_IFREG: u32 = 0o100000;
+    const S_IFLNK: u32 = 0o120000;
+    let new_items: Vec<NewItem> = items
+        .iter()
+        .map(|i| match i {
+            Item::Dir { name, mode, mtime } => NewItem {
+                path: name.clone(),
+                source: None,
+                link_target: None,
+                size: 0,
+                mtime: *mtime,
+                mode: S_IFDIR | mode,
+                is_dir: true,
+            },
+            Item::File { name, path, size, mode, mtime } => NewItem {
+                path: name.clone(),
+                source: Some(path.clone()),
+                link_target: None,
+                size: *size,
+                mtime: *mtime,
+                mode: S_IFREG | mode,
+                is_dir: false,
+            },
+            Item::Symlink { name, target, mode, mtime } => NewItem {
+                path: name.clone(),
+                source: None,
+                link_target: Some(target.clone()),
+                size: target.len() as u64,
+                mtime: *mtime,
+                mode: S_IFLNK | mode,
+                is_dir: false,
+            },
+        })
+        .collect();
+    let level = match req.level {
+        Level::Fast => 1,
+        Level::Normal => 5,
+        Level::Small => 9,
+    };
+    sevenzip::create_7z(
+        &new_items,
+        out,
+        &Create7z {
+            password: req.password.as_deref(),
+            level,
+            encrypt_names: req.encrypt_names,
+            volume_size: req.volume_size,
+        },
+        cb,
+    )
+}
+
+/// A free hidden name next to `out` for writing before the final rename.
+pub(crate) fn tempfile_in(out: &Path) -> Result<PathBuf> {
+    let dir = out.parent().ok_or_else(|| ArcError::Other("output has no folder".into()))?;
     let base = out.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for i in 0..1000 {
         let p = dir.join(format!(".{base}.{}.{i}.partial", std::process::id()));
@@ -235,14 +344,14 @@ fn write_all<'a>(items: &[Item], opts: FileOptions<'a, 'static, ()>, level: i64,
     for item in items {
         progress.check()?;
         match item {
-            Item::Dir { name, mtime } => {
-                zw.add_directory(name.as_str(), opts.last_modified_time(*mtime))?;
+            Item::Dir { name, mtime, .. } => {
+                zw.add_directory(name.as_str(), opts.last_modified_time(dos_time(*mtime)))?;
             }
-            Item::Symlink { name, target } => {
+            Item::Symlink { name, target, .. } => {
                 zw.add_symlink(name.as_str(), target.as_str(), opts)?;
             }
             Item::File { name, path, size, mode, mtime } => {
-                let mut src = File::open(path)?;
+                let mut src = File::open(path).map_err(at(path))?;
                 let mut head = vec![0u8; (*size).min(64 * 1024) as usize];
                 src.read_exact(&mut head)?;
                 let method = if worth_deflating(path, &head) { CompressionMethod::Deflated } else { CompressionMethod::Stored };
@@ -250,7 +359,7 @@ fn write_all<'a>(items: &[Item], opts: FileOptions<'a, 'static, ()>, level: i64,
                     .compression_method(method)
                     .compression_level(if method == CompressionMethod::Stored { None } else { Some(level) })
                     .unix_permissions(*mode)
-                    .last_modified_time(*mtime)
+                    .last_modified_time(dos_time(*mtime))
                     .large_file(*size >= u32::MAX as u64 - (1 << 20));
                 if parallel && *size <= SMALL {
                     let mut data = head;

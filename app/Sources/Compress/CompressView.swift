@@ -108,8 +108,11 @@ final class CompressModel: ObservableObject {
         }
         let req = CompressRequest(
             sources: sources.map(\.path), output: staging.appendingPathComponent(out.lastPathComponent).path,
+            format: .zip,
             password: usePassword ? password : nil,
             encryption: usePassword ? encryption : nil,
+            encryptNames: false,
+            volumeSize: nil,
             level: level)
         let sink = ProgressSink { [weak self] p in
             Task { @MainActor in

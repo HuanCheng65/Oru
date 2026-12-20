@@ -38,6 +38,8 @@ struct ArchiveInfo: Decodable {
 
 struct CompressResult: Decodable {
     let files: UInt64
+    /// The files written: the archive, or its volumes in order.
+    let outputs: [String]
 }
 
 struct EngineError: Error, Decodable {
@@ -165,12 +167,19 @@ struct ExtractRequest: Encodable {
 }
 
 struct CompressRequest: Encodable {
+    enum Format: String, Encodable { case zip, sevenZ = "7z" }
     enum Encryption: String, Encodable { case standard, aes256 = "aes256" }
     enum Level: String, Encodable { case fast, normal, small }
     var sources: [String]
     var output: String
+    var format: Format
     var password: String?
+    /// ZIP only, and required with a password.
     var encryption: Encryption?
+    /// 7z only.
+    var encryptNames: Bool
+    /// 7z only: split into volumes of this many bytes.
+    var volumeSize: UInt64?
     var level: Level
 }
 

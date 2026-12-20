@@ -95,6 +95,42 @@ int32_t arc7_extract(arc7_archive *a, const uint32_t *indices, uint32_t count, c
 
 void arc7_close(arc7_archive *a);
 
+/* ---- Writing ---- */
+
+typedef struct {
+  const char *path;        /* name in the archive: UTF-8, '/' separators */
+  const char *source;      /* file whose data is read; NULL for folders and links */
+  const char *link_target; /* a symlink's target, stored as its data; NULL otherwise */
+  uint64_t size;           /* bytes of data (the target's length for a link) */
+  int64_t mtime;           /* seconds since the Unix epoch */
+  uint32_t mtime_nsec;
+  uint32_t posix_mode;     /* st_mode: type bits and permissions */
+  uint8_t is_dir;
+} arc7_new_item;
+
+/* The archive's bytes go to the caller, which owns the file or volumes.
+ * Each returns 0 on success, anything else to stop (E_FAIL). */
+typedef struct {
+  void *ctx;
+  int32_t (*progress)(void *ctx, uint64_t done, uint64_t total);
+  int32_t (*write)(void *ctx, const uint8_t *data, size_t len);
+  /* origin: 0 set, 1 current, 2 end. */
+  int32_t (*seek)(void *ctx, int64_t offset, int32_t origin, uint64_t *new_position);
+  int32_t (*set_size)(void *ctx, uint64_t size);
+} arc7_create_callbacks;
+
+typedef struct {
+  int32_t level;          /* 7-Zip's 1..9 */
+  int32_t encrypt_names;  /* 7z header encryption; needs a password */
+} arc7_create_options;
+
+/* Writes a 7z archive of `items`, in order. `password` may be NULL.
+ * Returns 0 when 7-Zip's UpdateItems returned S_OK and every item was
+ * stored; otherwise `st` says what happened (a file that could not be read
+ * is named in st->message). */
+int32_t arc7_create_7z(const arc7_new_item *items, uint32_t count, const char *password,
+                       const arc7_create_options *opt, const arc7_create_callbacks *cb, arc7_status *st);
+
 #ifdef __cplusplus
 }
 #endif

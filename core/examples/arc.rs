@@ -4,13 +4,13 @@
 //!   arc x <archive> <empty-dest> [password]
 //!   arc xs <archive> <empty-dest> <strip-prefix> <index,...> [password]
 //!   arc enc <archive> <encoding-id>
-//!   arc c <output.zip> <source>... [--pw <password> [--aes]]
+//!   arc c <output> <source>... [--pw <password> [--aes]] [--7z [--encrypt-names] [--volume <bytes>]] [--level fast|normal|small] [--cancel-midway]
 //!
 //! ARC_7Z_LIB must point at lib7zarc.dylib (vendor/7zip/build-lib.sh).
 use std::path::Path;
 
 use arccore::archive::Archive;
-use arccore::model::{CompressRequest, ExtractRequest, Level, ZipEncryption};
+use arccore::model::{ArchiveFormat, CompressRequest, ExtractRequest, Level, ZipEncryption};
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -55,24 +55,50 @@ fn main() {
             let mut sources = Vec::new();
             let mut pw = None;
             let mut aes = false;
+            let mut seven = false;
+            let mut encrypt_names = false;
+            let mut volume_size = None;
+            let mut cancel_midway = false;
+            let mut level = Level::Normal;
             let mut it = a[3..].iter();
             while let Some(s) = it.next() {
                 match s.as_str() {
                     "--pw" => pw = it.next().cloned(),
                     "--aes" => aes = true,
+                    "--7z" => seven = true,
+                    "--encrypt-names" => encrypt_names = true,
+                    "--volume" => volume_size = Some(it.next().expect("--volume needs bytes").parse().expect("bytes")),
+                    "--cancel-midway" => cancel_midway = true,
+                    "--level" => {
+                        level = match it.next().expect("--level needs a value").as_str() {
+                            "fast" => Level::Fast,
+                            "normal" => Level::Normal,
+                            "small" => Level::Small,
+                            other => panic!("unknown level {other}"),
+                        }
+                    }
                     _ => sources.push(s.clone()),
                 }
             }
             let req = CompressRequest {
                 sources,
                 output: a[2].clone(),
-                encryption: pw.as_ref().map(|_| if aes { ZipEncryption::Aes256 } else { ZipEncryption::Standard }),
+                format: if seven { ArchiveFormat::SevenZ } else { ArchiveFormat::Zip },
+                encryption: if seven {
+                    None
+                } else {
+                    pw.as_ref().map(|_| if aes { ZipEncryption::Aes256 } else { ZipEncryption::Standard })
+                },
                 password: pw,
-                level: Level::Normal,
+                encrypt_names,
+                volume_size,
+                level,
             };
             let t = std::time::Instant::now();
-            arccore::compress::compress(&req, &progress)
-                .map(|r| format!("\n{} files, renamed {:?}, {:.3}s", r.files, r.renamed, t.elapsed().as_secs_f64()))
+            // Answers "stop" once half is done, as the app's cancel does.
+            let halfway = |d: u64, total: u64| !(cancel_midway && d * 2 >= total.max(1));
+            arccore::compress::compress(&req, &halfway)
+                .map(|r| format!("\n{} files, renamed {:?}, outputs {:?}, {:.3}s", r.files, r.renamed, r.outputs, t.elapsed().as_secs_f64()))
         }
         other => panic!("unknown command {other}"),
     };

@@ -12,6 +12,7 @@ pub mod select;
 pub mod sevenzip;
 pub mod sink;
 pub mod tarfmt;
+pub mod volumes;
 pub mod zipfmt;
 
 use std::ffi::{c_char, c_void, CStr, CString};

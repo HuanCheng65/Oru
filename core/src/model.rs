@@ -78,14 +78,29 @@ pub enum Level {
     Small,
 }
 
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveFormat {
+    #[serde(rename = "zip")]
+    Zip,
+    #[serde(rename = "7z")]
+    SevenZ,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CompressRequest {
     /// Files and folders to add; each becomes a top-level item in the archive.
     pub sources: Vec<String>,
-    /// Final archive path. Written via a temporary file in the same folder.
+    /// Final archive path. Written via a temporary file in the same folder;
+    /// with `volume_size`, the volumes are this path plus ".001", ".002", ….
     pub output: String,
+    pub format: ArchiveFormat,
     pub password: Option<String>,
+    /// ZIP only, and required with a password.
     pub encryption: Option<ZipEncryption>,
+    /// 7z only: encrypt the file list too, so names need the password.
+    pub encrypt_names: bool,
+    /// 7z only: split into volumes of this many bytes.
+    pub volume_size: Option<u64>,
     pub level: Level,
 }
 
@@ -94,4 +109,6 @@ pub struct CompressResult {
     /// Names changed so Windows can use them: (original, written).
     pub renamed: Vec<(String, String)>,
     pub files: u64,
+    /// The files written: the archive, or its volumes in order.
+    pub outputs: Vec<String>,
 }

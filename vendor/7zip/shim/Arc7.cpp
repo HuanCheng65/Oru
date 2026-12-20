@@ -17,6 +17,7 @@
 #include "../../../Common/UTFConvert.h"
 #include "../../../Windows/PropVariant.h"
 #include "../../Common/FileStreams.h"
+#include "../../Common/StreamObjects.h"
 #include "../../Archive/IArchive.h"
 #include "../../IPassword.h"
 #include "../../PropID.h"
@@ -637,4 +638,259 @@ void arc7_close(arc7_archive *a)
 {
   // Releasing the handlers closes them.
   delete a;
+}
+
+// ---------------------------------------------------------------------------
+// Writing
+
+class CCallbackOutStream Z7_final:
+  public IOutStream,
+  public CMyUnknownImp
+{
+  Z7_IFACES_IMP_UNK_1(IOutStream)
+  Z7_IFACE_COM7_IMP(ISequentialOutStream)
+public:
+  const arc7_create_callbacks *Cb;
+};
+
+Z7_COM7F_IMF(CCallbackOutStream::Write(const void *data, UInt32 size, UInt32 *processedSize))
+{
+  if (processedSize)
+    *processedSize = 0;
+  if (size == 0)
+    return S_OK;
+  if (Cb->write(Cb->ctx, (const uint8_t *)data, size) != 0)
+    return E_FAIL;
+  if (processedSize)
+    *processedSize = size;
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CCallbackOutStream::Seek(Int64 offset, UInt32 seekOrigin, UInt64 *newPosition))
+{
+  uint64_t pos = 0;
+  if (Cb->seek(Cb->ctx, offset, (int32_t)seekOrigin, &pos) != 0)
+    return E_FAIL;
+  if (newPosition)
+    *newPosition = pos;
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CCallbackOutStream::SetSize(UInt64 newSize))
+{
+  return Cb->set_size(Cb->ctx, newSize) != 0 ? E_FAIL : S_OK;
+}
+
+class CUpdateCallback Z7_final:
+  public IArchiveUpdateCallback,
+  public ICryptoGetTextPassword2,
+  public CMyUnknownImp
+{
+  Z7_IFACES_IMP_UNK_2(IArchiveUpdateCallback, ICryptoGetTextPassword2)
+  Z7_IFACE_COM7_IMP(IProgress)
+public:
+  const arc7_new_item *Items;
+  UInt32 Count;
+  const arc7_create_callbacks *Cb;
+  UInt64 Total;
+  bool HasPassword;
+  UString Password;
+  /// First failure that 7-Zip's HRESULT would not explain on its own.
+  std::string Failure;
+
+  CUpdateCallback(): Items(NULL), Count(0), Cb(NULL), Total(0), HasPassword(false) {}
+};
+
+Z7_COM7F_IMF(CUpdateCallback::SetTotal(UInt64 size))
+{
+  Total = size;
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CUpdateCallback::SetCompleted(const UInt64 *completeValue))
+{
+  return Cb->progress(Cb->ctx, completeValue ? *completeValue : 0, Total) != 0 ? E_ABORT : S_OK;
+}
+
+Z7_COM7F_IMF(CUpdateCallback::GetUpdateItemInfo(UInt32 /* index */, Int32 *newData, Int32 *newProps, UInt32 *indexInArchive))
+{
+  // A new archive: every item is new, none comes from an existing one.
+  if (newData)
+    *newData = 1;
+  if (newProps)
+    *newProps = 1;
+  if (indexInArchive)
+    *indexInArchive = (UInt32)(Int32)-1;
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CUpdateCallback::GetProperty(UInt32 index, PROPID propID, PROPVARIANT *value))
+{
+  if (index >= Count)
+    return E_INVALIDARG;
+  const arc7_new_item &it = Items[index];
+  CPropVariant prop;
+  switch (propID)
+  {
+    case kpidPath: prop = FromUtf8(it.path); break;
+    case kpidIsDir: prop = (it.is_dir != 0); break;
+    case kpidSize: prop = (UInt64)it.size; break;
+    case kpidMTime:
+    {
+      // FILETIME counts 100 ns ticks from 1601-01-01 UTC.
+      const UInt64 ticks = (UInt64)(it.mtime + (Int64)11644473600) * 10000000 + it.mtime_nsec / 100;
+      FILETIME ft;
+      ft.dwLowDateTime = (DWORD)ticks;
+      ft.dwHighDateTime = (DWORD)(ticks >> 32);
+      prop = ft;
+      break;
+    }
+    case kpidAttrib:
+    {
+      // FILE_ATTRIBUTE_UNIX_EXTENSION: st_mode in the high 16 bits, read
+      // back by every 7-Zip as the POSIX type and permissions.
+      UInt32 a = 0x8000 | ((UInt32)it.posix_mode << 16);
+      // Directories carry DIRECTORY, everything else ARCHIVE, as the 7zz
+      // command line writes them, so Windows tools show the same bits.
+      a |= it.is_dir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_ARCHIVE;
+      prop = a;
+      break;
+    }
+    case kpidIsAnti: prop = false; break;
+    default: break;
+  }
+  prop.Detach(value);
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CUpdateCallback::GetStream(UInt32 index, ISequentialInStream **inStream))
+{
+  *inStream = NULL;
+  if (index >= Count)
+    return E_INVALIDARG;
+  const arc7_new_item &it = Items[index];
+  if (it.is_dir)
+    return S_OK;
+  if (it.link_target)
+  {
+    Create_BufInStream_WithNewBuffer(it.link_target, strlen(it.link_target), inStream);
+    return S_OK;
+  }
+  CInFileStream *spec = new CInFileStream;
+  CMyComPtr<ISequentialInStream> s(spec);
+  if (!spec->Open(AString(it.source)))
+  {
+    // S_FALSE would make 7-Zip skip the file and still report success.
+    if (Failure.empty())
+      Failure = std::string("cannot read ") + it.source + ": " + strerror(errno);
+    return E_FAIL;
+  }
+  *inStream = s.Detach();
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CUpdateCallback::SetOperationResult(Int32 operationResult))
+{
+  if (operationResult != NArchive::NUpdate::NOperationResult::kOK && Failure.empty())
+    Failure = "7-Zip reported operation result " + std::to_string(operationResult) + " while storing an item";
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CUpdateCallback::CryptoGetTextPassword2(Int32 *passwordIsDefined, BSTR *password))
+{
+  *passwordIsDefined = HasPassword ? 1 : 0;
+  return StringToBstr(HasPassword ? Password : UString(), password);
+}
+
+static int32_t Create7zImpl(const arc7_new_item *items, uint32_t count, const char *password,
+                            const arc7_create_options *opt, const arc7_create_callbacks *cb, arc7_status *st)
+{
+  std::vector<CFormat> formats;
+  const HRESULT fr = LoadFormats(formats);
+  if (fr != S_OK)
+  {
+    st->hresult = (int32_t)fr;
+    CopyOut(st->message, sizeof(st->message), "cannot read 7-Zip's format table");
+    return 1;
+  }
+  const CFormat *sevenZ = NULL;
+  for (const CFormat &f : formats)
+    if (f.Name == "7z")
+      sevenZ = &f;
+  if (!sevenZ)
+  {
+    st->hresult = (int32_t)E_FAIL;
+    CopyOut(st->message, sizeof(st->message), "7-Zip has no 7z format");
+    return 1;
+  }
+  CMyComPtr<IOutArchive> out;
+  HRESULT r = CreateObject(&sevenZ->ClassId, &IID_IOutArchive, (void **)&out);
+  if (r != S_OK)
+  {
+    st->hresult = (int32_t)r;
+    CopyOut(st->message, sizeof(st->message), "cannot create the 7z writer");
+    return 1;
+  }
+  CopyOut(st->format, sizeof(st->format), "7z");
+  {
+    // Names as 7-Zip's handlers parse them (Common/HandlerOut.cpp: "x";
+    // 7z/7zHandlerOut.cpp: "he").
+    CMyComPtr<ISetProperties> setProps;
+    out.QueryInterface(IID_ISetProperties, (void **)&setProps);
+    if (!setProps)
+    {
+      st->hresult = (int32_t)E_NOINTERFACE;
+      CopyOut(st->message, sizeof(st->message), "the 7z writer takes no properties");
+      return 1;
+    }
+    const wchar_t *names[2] = { L"x", L"he" };
+    CPropVariant values[2];
+    values[0] = (UInt32)opt->level;
+    values[1] = (opt->encrypt_names != 0);
+    r = setProps->SetProperties(names, values, opt->encrypt_names ? 2 : 1);
+    if (r != S_OK)
+    {
+      st->hresult = (int32_t)r;
+      CopyOut(st->message, sizeof(st->message), "the 7z writer refused the compression options");
+      return 1;
+    }
+  }
+  CCallbackOutStream *streamSpec = new CCallbackOutStream;
+  CMyComPtr<IOutStream> stream(streamSpec);
+  streamSpec->Cb = cb;
+  CUpdateCallback *ucSpec = new CUpdateCallback;
+  CMyComPtr<IArchiveUpdateCallback> uc(ucSpec);
+  ucSpec->Items = items;
+  ucSpec->Count = count;
+  ucSpec->Cb = cb;
+  if (password)
+  {
+    ucSpec->HasPassword = true;
+    ucSpec->Password = FromUtf8(password);
+  }
+  r = out->UpdateItems(stream, count, uc);
+  st->hresult = (int32_t)r;
+  CopyOut(st->message, sizeof(st->message), ucSpec->Failure);
+  return (r == S_OK && ucSpec->Failure.empty()) ? 0 : 1;
+}
+
+int32_t arc7_create_7z(const arc7_new_item *items, uint32_t count, const char *password,
+                       const arc7_create_options *opt, const arc7_create_callbacks *cb, arc7_status *st)
+{
+  memset(st, 0, sizeof(*st));
+  try
+  {
+    ForceUtf8();
+    return Create7zImpl(items, count, password, opt, cb, st);
+  }
+  catch (const std::bad_alloc &)
+  {
+    CopyOut(st->message, sizeof(st->message), "out of memory");
+  }
+  catch (...)
+  {
+    CopyOut(st->message, sizeof(st->message), "exception inside 7-Zip while creating a 7z");
+  }
+  st->hresult = (int32_t)E_FAIL;
+  return 1;
 }

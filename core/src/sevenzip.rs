@@ -67,6 +67,42 @@ type ExtractFn =
     unsafe extern "C" fn(*mut c_void, *const u32, u32, *const c_char, *const Callbacks, *mut Status) -> i32;
 type CloseFn = unsafe extern "C" fn(*mut c_void);
 
+#[repr(C)]
+struct NewItemC {
+    path: *const c_char,
+    source: *const c_char,
+    link_target: *const c_char,
+    size: u64,
+    mtime: i64,
+    mtime_nsec: u32,
+    posix_mode: u32,
+    is_dir: u8,
+}
+
+#[repr(C)]
+struct CreateOptions {
+    level: i32,
+    encrypt_names: i32,
+}
+
+#[repr(C)]
+struct CreateCallbacks {
+    ctx: *mut c_void,
+    progress: extern "C" fn(*mut c_void, u64, u64) -> i32,
+    write: extern "C" fn(*mut c_void, *const u8, usize) -> i32,
+    seek: extern "C" fn(*mut c_void, i64, i32, *mut u64) -> i32,
+    set_size: extern "C" fn(*mut c_void, u64) -> i32,
+}
+
+type Create7zFn = unsafe extern "C" fn(
+    *const NewItemC,
+    u32,
+    *const c_char,
+    *const CreateOptions,
+    *const CreateCallbacks,
+    *mut Status,
+) -> i32;
+
 struct Lib {
     path: PathBuf,
     open: OpenFn,
@@ -74,6 +110,7 @@ struct Lib {
     item: ItemFn,
     extract: ExtractFn,
     close: CloseFn,
+    create_7z: Create7zFn,
 }
 
 static LIB: OnceLock<Lib> = OnceLock::new();
@@ -120,6 +157,7 @@ pub fn load_library(path: &Path) -> Result<()> {
             item: std::mem::transmute::<*mut c_void, ItemFn>(sym("arc7_item_info")?),
             extract: std::mem::transmute::<*mut c_void, ExtractFn>(sym("arc7_extract")?),
             close: std::mem::transmute::<*mut c_void, CloseFn>(sym("arc7_close")?),
+            create_7z: std::mem::transmute::<*mut c_void, Create7zFn>(sym("arc7_create_7z")?),
         }
     };
     if LIB.set(lib).is_err() {
@@ -659,6 +697,246 @@ extern "C" fn on_write(ctx: *mut c_void, data: *const u8, len: usize) -> i32 {
 
 extern "C" fn on_end(ctx: *mut c_void, index: u32, op: i32, ask_mode: i32) -> i32 {
     with_ctx(ctx, |c| c.end(index, op, ask_mode))
+}
+
+// ---------------------------------------------------------------------------
+// Writing 7z
+
+/// One entry of a new archive.
+pub struct NewItem {
+    /// Name in the archive, '/' separators.
+    pub path: String,
+    /// File whose data is stored; `None` for folders and links.
+    pub source: Option<PathBuf>,
+    /// A symlink's target, stored as its data.
+    pub link_target: Option<String>,
+    pub size: u64,
+    pub mtime: std::time::SystemTime,
+    /// st_mode: type bits and permissions.
+    pub mode: u32,
+    pub is_dir: bool,
+}
+
+pub struct Create7z<'a> {
+    pub password: Option<&'a str>,
+    /// 7-Zip's 1..9.
+    pub level: i32,
+    pub encrypt_names: bool,
+    pub volume_size: Option<u64>,
+}
+
+/// Where the archive's bytes go: a temporary file renamed into place at
+/// the end, or volumes written under their final names.
+enum Out {
+    File { file: std::fs::File, tmp: PathBuf },
+    Volumes(crate::volumes::Volumes),
+}
+
+impl Out {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<()> {
+        use std::io::Write;
+        match self {
+            Out::File { file, .. } => file.write_all(data),
+            Out::Volumes(v) => v.write_all(data),
+        }
+    }
+
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        use std::io::Seek;
+        match self {
+            Out::File { file, .. } => file.seek(to),
+            Out::Volumes(v) => v.seek(to),
+        }
+    }
+
+    fn set_size(&mut self, size: u64) -> std::io::Result<()> {
+        match self {
+            Out::File { file, .. } => file.set_len(size),
+            Out::Volumes(v) => v.set_size(size),
+        }
+    }
+
+    fn finish(self, output: &Path) -> Result<Vec<PathBuf>> {
+        match self {
+            Out::File { file, tmp } => {
+                file.sync_all()?;
+                drop(file);
+                std::fs::rename(&tmp, output)?;
+                Ok(vec![output.to_owned()])
+            }
+            Out::Volumes(v) => v.finish(),
+        }
+    }
+
+    fn discard(self) -> Result<()> {
+        match self {
+            Out::File { file, tmp } => {
+                drop(file);
+                std::fs::remove_file(&tmp)?;
+                Ok(())
+            }
+            Out::Volumes(v) => v.discard(),
+        }
+    }
+}
+
+struct CreateCtx<'a> {
+    out: Mutex<Option<Out>>,
+    progress: Progress<'a>,
+    failure: Mutex<Option<ArcError>>,
+}
+
+impl CreateCtx<'_> {
+    fn with_out<T>(&self, f: impl FnOnce(&mut Out) -> std::io::Result<T>) -> Result<T> {
+        let mut out = self.out.lock().expect("out lock");
+        let out = out.as_mut().ok_or_else(|| ArcError::Other("7-Zip wrote after the archive was closed".into()))?;
+        f(out).map_err(ArcError::from)
+    }
+}
+
+fn with_create_ctx(ctx: *mut c_void, f: impl FnOnce(&CreateCtx) -> Result<()>) -> i32 {
+    // SAFETY: ctx is the &CreateCtx passed to arc7_create_7z, alive for the call.
+    let ctx = unsafe { &*(ctx as *const CreateCtx) };
+    let outcome = match catch_unwind(AssertUnwindSafe(|| f(ctx))) {
+        Ok(r) => r,
+        Err(_) => Err(ArcError::Other("internal error in a 7z writer callback".into())),
+    };
+    match outcome {
+        Ok(()) => 0,
+        Err(e) => {
+            let mut slot = ctx.failure.lock().expect("failure lock");
+            if slot.is_none() {
+                *slot = Some(e);
+            }
+            1
+        }
+    }
+}
+
+extern "C" fn on_create_progress(ctx: *mut c_void, done: u64, total: u64) -> i32 {
+    with_create_ctx(ctx, |c| {
+        if total == 0 {
+            return c.progress.check();
+        }
+        let frac = (done as u128 * PROGRESS_SCALE as u128 / total as u128).min(PROGRESS_SCALE as u128);
+        c.progress.set(frac as u64)
+    })
+}
+
+extern "C" fn on_create_write(ctx: *mut c_void, data: *const u8, len: usize) -> i32 {
+    // SAFETY: the shim passes a buffer of `len` bytes valid for this call.
+    let slice = unsafe { std::slice::from_raw_parts(data, len) };
+    with_create_ctx(ctx, |c| c.with_out(|o| o.write(slice)))
+}
+
+extern "C" fn on_create_seek(ctx: *mut c_void, offset: i64, origin: i32, new_position: *mut u64) -> i32 {
+    with_create_ctx(ctx, |c| {
+        let to = match origin {
+            0 => std::io::SeekFrom::Start(u64::try_from(offset).map_err(|_| ArcError::Other(format!("7-Zip sought to {offset}")))?),
+            1 => std::io::SeekFrom::Current(offset),
+            2 => std::io::SeekFrom::End(offset),
+            other => return Err(ArcError::Other(format!("7-Zip used seek origin {other}"))),
+        };
+        let pos = c.with_out(|o| o.seek(to))?;
+        // SAFETY: the shim passes a valid out-pointer.
+        unsafe { *new_position = pos };
+        Ok(())
+    })
+}
+
+extern "C" fn on_create_set_size(ctx: *mut c_void, size: u64) -> i32 {
+    with_create_ctx(ctx, |c| c.with_out(|o| o.set_size(size)))
+}
+
+/// Writes `items` as a 7z archive at `output` (or its volumes). On any
+/// failure, cancel included, nothing written is left behind.
+pub fn create_7z(
+    items: &[NewItem],
+    output: &Path,
+    opts: &Create7z,
+    cb: &(dyn Fn(u64, u64) -> bool + Sync),
+) -> Result<Vec<PathBuf>> {
+    let lib = lib()?;
+    let cstring = |s: &[u8]| CString::new(s).map_err(|_| ArcError::Other("a name contains a NUL byte".into()));
+    // Owned C strings for every pointer in `citems`; moving a CString keeps
+    // its buffer in place.
+    let mut keep: Vec<CString> = Vec::new();
+    let mut citems = Vec::with_capacity(items.len());
+    for it in items {
+        let mut ptr = |s: Option<&[u8]>| -> Result<*const c_char> {
+            match s {
+                None => Ok(std::ptr::null()),
+                Some(bytes) => {
+                    let c = cstring(bytes)?;
+                    let p = c.as_ptr();
+                    keep.push(c);
+                    Ok(p)
+                }
+            }
+        };
+        // Files dated before 1970 are stored at the epoch, as the ZIP path
+        // clamps them too.
+        let since = it.mtime.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        citems.push(NewItemC {
+            path: ptr(Some(it.path.as_bytes()))?,
+            source: ptr(it.source.as_ref().map(|p| p.as_os_str().as_bytes()))?,
+            link_target: ptr(it.link_target.as_ref().map(|t| t.as_bytes()))?,
+            size: it.size,
+            mtime: since.as_secs() as i64,
+            mtime_nsec: since.subsec_nanos(),
+            posix_mode: it.mode,
+            is_dir: it.is_dir as u8,
+        });
+    }
+    let out = match opts.volume_size {
+        Some(size) => Out::Volumes(crate::volumes::Volumes::new(output, size)?),
+        None => {
+            let tmp = crate::compress::tempfile_in(output)?;
+            let file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&tmp)?;
+            Out::File { file, tmp }
+        }
+    };
+    let ctx = CreateCtx {
+        out: Mutex::new(Some(out)),
+        progress: Progress::new(PROGRESS_SCALE, cb),
+        failure: Mutex::new(None),
+    };
+    let callbacks = CreateCallbacks {
+        ctx: &ctx as *const CreateCtx as *mut c_void,
+        progress: on_create_progress,
+        write: on_create_write,
+        seek: on_create_seek,
+        set_size: on_create_set_size,
+    };
+    let options = CreateOptions { level: opts.level, encrypt_names: opts.encrypt_names as i32 };
+    let cpw = opts.password.map(|p| cstring(p.as_bytes())).transpose()?;
+    let mut st = new_status();
+    // SAFETY: every pointer is valid for the call; see arc7.h.
+    let rc = unsafe {
+        (lib.create_7z)(
+            citems.as_ptr(),
+            citems.len() as u32,
+            cpw.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
+            &options,
+            &callbacks,
+            &mut st,
+        )
+    };
+    let out = ctx.out.into_inner().expect("out lock").expect("the archive stays open until here");
+    // One owner per error: a failure raised in our callbacks (disk, cancel)
+    // is what stopped 7-Zip, so it comes first.
+    let failure = ctx.failure.into_inner().expect("failure lock");
+    if rc != 0 || failure.is_some() {
+        out.discard()?;
+        if let Some(e) = failure {
+            return Err(e);
+        }
+        let message = cstr(&st.message);
+        return Err(ArcError::Other(if message.is_empty() { describe(&st) } else { message }));
+    }
+    let written = out.finish(output)?;
+    ctx.progress.finish()?;
+    Ok(written)
 }
 
 #[cfg(test)]
