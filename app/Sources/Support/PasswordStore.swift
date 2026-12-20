@@ -57,8 +57,7 @@ enum PasswordStore {
         return pw
     }
 
-    #if DEBUG
-    /// For the snapshot harness: forget what a test remembered.
+    /// Forgets the password remembered for this fingerprint, if any.
     static func forget(_ fingerprint: String) throws {
         let status = SecItemDelete([
             kSecClass as String: kSecClassGenericPassword,
@@ -67,7 +66,6 @@ enum PasswordStore {
         ] as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.keychain(status) }
     }
-    #endif
 
     /// Remembers `password`, replacing an earlier one for the same archive.
     static func save(_ password: String, for fingerprint: String, archiveName: String) throws {
@@ -78,7 +76,7 @@ enum PasswordStore {
         ]
         let values: [String: Any] = [
             kSecValueData as String: Data(password.utf8),
-            kSecAttrLabel as String: "ProjectZip：\(archiveName)",
+            kSecAttrLabel as String: String(localized: "ProjectZip：\(archiveName)", comment: "Keychain item name"),
         ]
         var status = SecItemUpdate(match as CFDictionary, values as CFDictionary)
         if status == errSecItemNotFound {

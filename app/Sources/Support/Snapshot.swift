@@ -7,7 +7,7 @@ import Combine
 /// window's content after each `snap`, then quits.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · 7z · backup · encnames · split:<MB> · keepbothc · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -85,6 +85,13 @@ enum Snapshot {
             case "replace": session?.resolveConflict(.replace)
             case "pw": session?.submitPassword(arg)
             case "remember": session?.rememberPassword = true
+            case "haspw":
+                // Logs whether the keychain holds a password for the archive.
+                if let s = session, let w = (replacement ?? window)() {
+                    let fp = try! PasswordStore.fingerprint(of: s.archiveURL)
+                    let has = (try! PasswordStore.password(for: fp)) != nil
+                    logState(s, w, label: has ? "haspw-yes" : "haspw-no")
+                }
             case "storepw", "forgetpw":
                 // storepw:<password> remembers a password for the archive as
                 // if it had proven right; forgetpw removes it.

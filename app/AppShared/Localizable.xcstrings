@@ -128,6 +128,17 @@
         }
       }
     },
+    "ProjectZip：%@": {
+      "comment": "Keychain item name",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ProjectZip: %@"
+          }
+        }
+      }
+    },
     "Unicode（UTF-8）": {
       "localizations": {
         "en": {

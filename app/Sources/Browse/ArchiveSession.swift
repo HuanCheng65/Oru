@@ -229,6 +229,19 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
+    /// The remembered password failed: it is removed from the keychain, so
+    /// it is not tried again. Failing to remove it costs only that retry
+    /// next time, so it is logged rather than put before the user.
+    private func forgetStored() {
+        storedPassword = nil
+        guard let fp = fingerprint else { return }
+        do {
+            try PasswordStore.forget(fp)
+        } catch {
+            NSLog("ProjectZip: could not forget the password for %@: %@", archiveURL.path, String(describing: error))
+        }
+    }
+
     /// Saves the password just proven right, if 记住密码 was on for it.
     private func rememberIfAsked(_ proven: String?) {
         guard let pw = proven, pw == unsavedPassword, let fp = fingerprint else { return }
@@ -272,7 +285,7 @@ final class ArchiveSession: ObservableObject {
             pending = .openThenExtractAll
             // A remembered password that no longer fits is not the user's mistake.
             let remembered = password != nil && password == storedPassword
-            if remembered { storedPassword = nil }
+            if remembered { forgetStored() }
             phase = .password(wrong: !remembered)
         case .failure(let error):
             phase = .problem(Self.problem(for: error, name: title, archive: self.archiveURL))
@@ -596,7 +609,7 @@ final class ArchiveSession: ObservableObject {
                     l.password = nil
                     levels.append(l)
                 }
-                if remembered { storedPassword = nil }
+                if remembered { forgetStored() }
                 pending = retry
                 phase = .password(wrong: ee.kind == .wrongPassword && !remembered)
             case .nameCollision:
