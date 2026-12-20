@@ -26,7 +26,7 @@ extension Color {
 
 struct MiniWindowView: View {
     @ObservedObject var session: ArchiveSession
-    /// Shown as a sheet on the workspace window, for what the mini window
+    /// Shown as a card on the workspace window, for what the mini window
     /// shows in place of its list (password, progress, conflict, problem):
     /// the workspace has the list and its own view controls.
     var inSheet = false

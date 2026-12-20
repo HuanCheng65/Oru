@@ -4,16 +4,19 @@ import Quartz
 import SwiftUI
 
 /// The full window for an archive (prototype Workspace.dc.html): a native
-/// toolbar with 全部解压, the listing, and an inspector on the right. What needs the user (password,
-/// progress, conflict, problem) comes up as a sheet showing the mini
-/// window's own content for it. Opened from the mini window, it takes over
+/// toolbar with 全部解压, the listing, and an inspector on the right. What
+/// needs the user (password, progress, conflict, problem) comes up as a
+/// card showing the mini window's own content for it. Opened from the mini window, it takes over
 /// the same session: handle, password, encoding and folder.
 @MainActor
 final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSToolbarItemValidation {
     let session: ArchiveSession
     var onClosed: ((WorkspaceWindowController) -> Void)?
     private let quickLook = QuickLookSource()
-    private var sheet: MiniPanel?
+    /// The card over the window. A child window, not a sheet: AppKit will
+    /// neither quit nor close a window while a sheet is attached to it, so
+    /// a sheet would trap the user in a long extraction or a conflict.
+    private var card: MiniPanel?
     private var observers: Set<AnyCancellable> = []
 
     private static let navigationItem = NSToolbarItem.Identifier("navigation")
@@ -99,9 +102,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         }
     }
 
-    // MARK: Sheet
+    // MARK: Card
 
-    private var needsSheet: Bool {
+    private var needsCard: Bool {
         switch session.phase {
         case .password, .extracting, .conflict, .caseCollision, .problem: return true
         case .loading, .browsing: return false
@@ -110,20 +113,39 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     private func phaseChanged() {
         guard let window, window.isVisible else { return }
-        if needsSheet, sheet == nil {
+        if needsCard, card == nil {
             let panel = MiniPanel(contentRect: NSRect(x: 0, y: 0, width: Metrics.width, height: 160),
                                   styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
+            panel.titlebarAppearsTransparent = true
+            panel.titleVisibility = .hidden
+            for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                panel.standardWindowButton(b)?.isHidden = true
+            }
+            panel.isReleasedWhenClosed = false
             let host = NSHostingController(rootView: MiniWindowView(session: session, inSheet: true))
             host.sizingOptions = [.preferredContentSize]
             host.safeAreaRegions = []
             panel.contentViewController = host
             panel.onCancel = { [weak session] in session?.cancel() }
-            sheet = panel
-            window.beginSheet(panel)
-        } else if !needsSheet, let panel = sheet {
-            sheet = nil
-            window.endSheet(panel)
+            panel.layoutIfNeeded()
+            // Where a sheet would drop: centered, just below the toolbar.
+            let frame = window.frame
+            let top = window.contentLayoutRect.maxY + frame.minY
+            panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: top - 12 - panel.frame.height))
+            window.addChildWindow(panel, ordered: .above)
+            panel.makeKeyAndOrderFront(nil)
+            card = panel
+        } else if !needsCard {
+            dismissCard()
         }
+    }
+
+    private func dismissCard() {
+        guard let panel = card, let window else { return }
+        card = nil
+        window.removeChildWindow(panel)
+        panel.orderOut(nil)
+        window.makeKey()
     }
 
     // MARK: Toolbar
@@ -228,10 +250,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     func windowWillClose(_ notification: Notification) {
         QuickLookSource.closePanel()
-        if let panel = sheet {
-            sheet = nil
-            window?.endSheet(panel)
-        }
+        dismissCard()
         session.windowTemps.removeAll()
         onClosed?(self)
     }
