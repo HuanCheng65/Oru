@@ -62,6 +62,11 @@ struct MiniWindowView: View {
         case .problem(let p):
             MessageView(symbol: "exclamationmark", tint: .orange,
                         title: p.title, message: p.message, detail: p.detail)
+        case .lowSpace(let free, _):
+            MessageView(symbol: "externaldrive.badge.exclamationmark", tint: .orange,
+                        title: String(localized: "Your disk is almost full"),
+                        message: String(localized: "The full size of \(Format.quoted(session.displayName)) isn’t known, and only \(Format.size(free)) is left on the disk."),
+                        detail: nil)
         case .caseCollision(let names):
             MessageView(symbol: "doc.on.doc", tint: .secondary,
                         title: String(localized: "Duplicate file names"),
@@ -656,6 +661,12 @@ private struct Footer: View {
                 Spacer()
                 Button("Replace") { session.resolveConflict(.replace) }
                 Button("Keep Both") { session.resolveConflict(.keepBoth) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .lowSpace:
+                Spacer()
+                Button("Continue Extracting") { session.continueDespiteLowSpace() }
+                Button("Stop") { session.cancel() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .caseCollision:

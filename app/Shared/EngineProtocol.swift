@@ -19,11 +19,17 @@ enum EngineService {
     func extract(handle: Int64, request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
     func compress(request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
     /// Asks a running operation to stop; its reply then carries "cancelled".
+    /// An operation waiting on a low-space question stops too.
     func cancel(operation: Int64)
+    /// The answer to lowSpace: go on writing.
+    func proceedDespiteLowSpace(operation: Int64)
     func close(handle: Int64)
 }
 
 /// Exported by the app on the same connection.
 @objc protocol EngineProgressProtocol {
     func progress(operation: Int64, done: UInt64, total: UInt64)
+    /// A file of unknown size has brought free space below the request's
+    /// space_floor. The operation waits for proceedDespiteLowSpace or cancel.
+    func lowSpace(operation: Int64, free: UInt64)
 }

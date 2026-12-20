@@ -11,6 +11,9 @@
 
 typedef struct ArcHandle ArcHandle;
 typedef bool (*ArcProgressFn)(void *ctx, uint64_t done, uint64_t total);
+/* Asked whether to go on once free space falls below the request's
+ * space_floor; may block until the user answers. */
+typedef bool (*ArcLowSpaceFn)(void *ctx, uint64_t free_bytes);
 
 /* Load the bundled lib7zarc.dylib. Call once at startup. Result: null. */
 char *arc_load_sevenzip(const char *path);
@@ -22,7 +25,7 @@ char *arc_open(const char *path, const char *password, ArcHandle **out_handle);
 char *arc_set_encoding(ArcHandle *h, const char *encoding_id);
 
 /* request_json: ExtractRequest. Result: null. */
-char *arc_extract(ArcHandle *h, const char *request_json, ArcProgressFn cb, void *ctx);
+char *arc_extract(ArcHandle *h, const char *request_json, ArcProgressFn cb, ArcLowSpaceFn low_space, void *ctx);
 
 /* request_json: CompressRequest. Result: CompressResult. */
 char *arc_compress(const char *request_json, ArcProgressFn cb, void *ctx);

@@ -75,10 +75,18 @@ impl Archive {
         }
     }
 
-    pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {
+    /// `low_space` is asked, with the free bytes, whether to go on once a
+    /// file of unknown size brings free space below `req.space_floor`. Only
+    /// 7-Zip's formats have such files: ZIP and tar record every size.
+    pub fn extract(
+        &mut self,
+        req: &ExtractRequest,
+        cb: &(dyn Fn(u64, u64) -> bool + Sync),
+        low_space: &(dyn Fn(u64) -> bool + Sync),
+    ) -> Result<()> {
         match self {
             Archive::Zip(z) => z.extract(req, cb),
-            Archive::Seven(s) => s.extract(req, cb),
+            Archive::Seven(s) => s.extract(req, cb, low_space),
             Archive::Tar(t) => t.extract(req, cb),
         }
     }

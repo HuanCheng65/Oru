@@ -19,7 +19,7 @@ use crate::macmeta;
 use crate::error::{ArcError, Result};
 use crate::model::{ArchiveInfo, Entry, ExtractRequest};
 use crate::select::{plan, Planned};
-use crate::sink::{ensure_space, FileOut, Progress, Sink};
+use crate::sink::{ensure_space, free_space, FileOut, Progress, Sink};
 
 // ---------------------------------------------------------------------------
 // The shim's C interface (vendor/7zip/shim/arc7.h)
@@ -404,13 +404,18 @@ impl SevenBackend {
         }
     }
 
-    pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {
+    pub fn extract(
+        &mut self,
+        req: &ExtractRequest,
+        cb: &(dyn Fn(u64, u64) -> bool + Sync),
+        low_space: &(dyn Fn(u64) -> bool + Sync),
+    ) -> Result<()> {
         let lib = lib()?;
         let hidden = macmeta::Hidden::find(self.metas.iter().enumerate().map(|(i, m)| (m.path.as_str(), i as u32)));
         let Planned { items, total, meta } = plan(&self.entries, &hidden, req)?;
         let dest = Path::new(&req.dest);
         // Entries of unknown size (see Entry::size) cannot be checked
-        // ahead; a full disk then surfaces as DiskFull while writing.
+        // ahead: SpaceWatch follows them as they are written.
         ensure_space(dest, total)?;
         let password = req.password.as_deref().or(self.password.as_deref());
         if password.is_none() && items.iter().any(|(i, _)| self.metas[*i as usize].encrypted) {
@@ -449,6 +454,7 @@ impl SevenBackend {
             wanted,
             sink: &sink,
             progress: &progress,
+            space: SpaceWatch { dest, floor: req.space_floor, ask: low_space, state: Mutex::new((0, false)) },
             current: Mutex::new(Current::Idle),
             failure: Mutex::new(None),
             item_errors: Mutex::new(Vec::new()),
@@ -570,6 +576,7 @@ struct ExtractCtx<'a> {
     wanted: HashMap<u32, PathBuf>,
     sink: &'a Sink,
     progress: &'a Progress<'a>,
+    space: SpaceWatch<'a>,
     current: Mutex<Current<'a>>,
     failure: Mutex<Option<ArcError>>,
     item_errors: Mutex<Vec<(u32, i32)>>,
@@ -578,6 +585,41 @@ struct ExtractCtx<'a> {
     /// Entries created without their data (hard links); 7-Zip may skip
     /// end() for them.
     no_data: Mutex<HashSet<u32>>,
+}
+
+/// Free space is read again after this many bytes of unknown-size output.
+const SPACE_CHECK_EVERY: u64 = 64 << 20;
+
+/// Follows the files whose size the archive does not declare, which nothing
+/// checked before writing (see `ExtractRequest::space_floor`).
+struct SpaceWatch<'a> {
+    dest: &'a Path,
+    floor: Option<u64>,
+    ask: &'a (dyn Fn(u64) -> bool + Sync),
+    /// Bytes written since free space was last read; whether the user was asked.
+    state: Mutex<(u64, bool)>,
+}
+
+impl SpaceWatch<'_> {
+    fn wrote(&self, n: u64) -> Result<()> {
+        let Some(floor) = self.floor else { return Ok(()) };
+        let mut st = self.state.lock().expect("space lock");
+        // Asked once per extraction: after a yes, a full disk ends it with DiskFull.
+        if st.1 {
+            return Ok(());
+        }
+        st.0 += n;
+        if st.0 < SPACE_CHECK_EVERY {
+            return Ok(());
+        }
+        st.0 = 0;
+        let free = free_space(self.dest)?;
+        if free >= floor {
+            return Ok(());
+        }
+        st.1 = true;
+        if (self.ask)(free) { Ok(()) } else { Err(ArcError::Cancelled) }
+    }
 }
 
 /// begin() answers that the caller creates the entry without its data.
@@ -631,7 +673,13 @@ impl ExtractCtx<'_> {
         // take effect within one write.
         self.progress.check()?;
         match &mut *self.current.lock().expect("current lock") {
-            Current::File(f) => f.write(data),
+            Current::File(f) => {
+                f.write(data)?;
+                if f.is_unbounded() {
+                    self.space.wrote(data.len() as u64)?;
+                }
+                Ok(())
+            }
             Current::LinkData(_, buf) => {
                 buf.extend_from_slice(data);
                 Ok(())

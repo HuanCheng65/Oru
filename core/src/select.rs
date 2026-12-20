@@ -140,6 +140,7 @@ mod tests {
             password: None,
             quarantine_from: None,
             rename_case_collisions: rename,
+            space_floor: None,
         }
     }
 

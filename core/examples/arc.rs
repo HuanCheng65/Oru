@@ -20,6 +20,12 @@ fn main() {
         eprint!("\r{:>5.1}%", d as f64 * 100.0 / t.max(1) as f64);
         true
     };
+    // ARC_LOW_SPACE=continue answers the low-space question with yes.
+    let low_space = |free: u64| {
+        let go = std::env::var("ARC_LOW_SPACE").is_ok_and(|v| v == "continue");
+        eprintln!("\nlow space: {free} bytes free; {}", if go { "continuing" } else { "stopping" });
+        go
+    };
     let r = match a[1].as_str() {
         "info" => Archive::open(Path::new(&a[2]), a.get(3).map(|s| s.as_str()))
             .map(|ar| serde_json::to_string_pretty(&ar.info()).expect("json")),
@@ -35,9 +41,10 @@ fn main() {
                 password: a.get(4).cloned(),
                 quarantine_from: Some(a[2].clone()),
                 rename_case_collisions: false,
+                space_floor: std::env::var("ARC_SPACE_FLOOR").ok().map(|v| v.parse().expect("ARC_SPACE_FLOOR: bytes")),
             };
             let t = std::time::Instant::now();
-            ar.extract(&req, &progress)?;
+            ar.extract(&req, &progress, &low_space)?;
             Ok(format!("\nextracted in {:.3}s", t.elapsed().as_secs_f64()))
         }),
         // Selective extraction, as 解压所选 and drag-out do it.
@@ -49,8 +56,9 @@ fn main() {
                 password: a.get(6).cloned(),
                 quarantine_from: Some(a[2].clone()),
                 rename_case_collisions: false,
+                space_floor: std::env::var("ARC_SPACE_FLOOR").ok().map(|v| v.parse().expect("ARC_SPACE_FLOOR: bytes")),
             };
-            ar.extract(&req, &progress)?;
+            ar.extract(&req, &progress, &low_space)?;
             Ok("extracted".to_owned())
         }),
         "c" => {

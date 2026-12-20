@@ -553,6 +553,22 @@
         }
       }
     },
+    "Continue Extracting": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续解压"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "繼續解壓縮"
+          }
+        }
+      }
+    },
     "Cyrillic (DOS)": {
       "localizations": {
         "zh-Hans": {
@@ -1706,6 +1722,22 @@
         }
       }
     },
+    "Stop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "停止"
+          }
+        }
+      }
+    },
     "The archive is incomplete. It may still be downloading.": {
       "localizations": {
         "zh-Hans": {
@@ -1718,6 +1750,28 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "壓縮檔不完整，可能還沒有下載完成。"
+          }
+        }
+      }
+    },
+    "The full size of %@ isn’t known, and only %@ is left on the disk.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "The full size of %1$@ isn’t known, and only %2$@ is left on the disk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@解压后的大小事先不知道，磁盘现在只剩 %2$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%1$@解壓縮後的大小事先不知道，磁碟現在只剩 %2$@。"
           }
         }
       }
@@ -1894,6 +1948,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "按兩下壓縮檔時："
+          }
+        }
+      }
+    },
+    "Your disk is almost full": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "磁盘空间快用完了"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "磁碟空間快用完了"
           }
         }
       }

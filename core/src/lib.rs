@@ -27,6 +27,9 @@ use model::{CompressRequest, ExtractRequest};
 pub struct ArcHandle(Archive);
 
 pub type ArcProgressFn = extern "C" fn(ctx: *mut c_void, done: u64, total: u64) -> bool;
+/// Asked, with the free bytes, whether to go on once free space falls below
+/// the request's space_floor. It may block until the user answers.
+pub type ArcLowSpaceFn = extern "C" fn(ctx: *mut c_void, free: u64) -> bool;
 
 /// The callback context crosses threads; the Swift side guarantees it is thread-safe.
 struct Ctx(*mut c_void);
@@ -106,6 +109,7 @@ pub unsafe extern "C" fn arc_extract(
     h: *mut ArcHandle,
     request_json: *const c_char,
     cb: ArcProgressFn,
+    low_space: ArcLowSpaceFn,
     ctx: *mut c_void,
 ) -> *mut c_char {
     let ctx = Ctx(ctx);
@@ -113,7 +117,7 @@ pub unsafe extern "C" fn arc_extract(
         let a = unsafe { h.as_mut() }.ok_or_else(|| ArcError::Other("null handle".into()))?;
         let req: ExtractRequest = serde_json::from_str(unsafe { str_arg(request_json) }?).map_err(ArcError::other)?;
         let ctx = &ctx;
-        a.0.extract(&req, &move |done, total| cb(ctx.0, done, total))
+        a.0.extract(&req, &move |done, total| cb(ctx.0, done, total), &move |free| low_space(ctx.0, free))
     })
 }
 

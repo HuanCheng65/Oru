@@ -42,6 +42,9 @@ final class ArchiveSession: ObservableObject {
         /// `wrong`: the last password was rejected.
         case password(wrong: Bool)
         case extracting(Double)
+        /// A file of unknown size would leave less than `Engine.spaceFloor`
+        /// free; the extraction waits for an answer. `progress` is where it stopped.
+        case lowSpace(free: UInt64, progress: Double)
         /// The extracted item's name already exists at the destination.
         case conflict(String)
         /// Files whose names are the same or differ only in case; the detail names them.
@@ -543,12 +546,19 @@ final class ArchiveSession: ObservableObject {
         let req = ExtractRequest(indices: indices, dest: staging.path, stripPrefix: strip,
                                  password: l.password, quarantineFrom: archiveURL.path,
                                  renameCaseCollisions: renameCaseCollisions)
-        let sink = ProgressSink { [weak self] p in
+        let sink = ProgressSink(onProgress: { [weak self] p in
             Task { @MainActor in
                 guard let self, case .extracting = self.phase else { return }
                 self.phase = .extracting(p)
             }
-        }
+        }, onLowSpace: { [weak self] free in
+            Task { @MainActor in
+                // A cancel or a closed window that crossed the question has
+                // already answered the engine; the extraction may be over.
+                guard let self, self.sink?.isCancelled == false, case .extracting(let p) = self.phase else { return }
+                self.phase = .lowSpace(free: free, progress: p)
+            }
+        })
         self.sink = sink
         activeStaging = staging
         phase = .extracting(0)
@@ -697,9 +707,19 @@ final class ArchiveSession: ObservableObject {
     // MARK: - Cancel / close
 
     /// Esc and 取消: stop what is running, or step back, or close.
+    /// The answer to a low-space question: go on writing.
+    func continueDespiteLowSpace() {
+        guard case .lowSpace(_, let p) = phase else { return }
+        phase = .extracting(p)
+        sink?.proceedDespiteLowSpace()
+    }
+
     func cancel() {
         switch phase {
         case .extracting:
+            sink?.cancel()
+        case .lowSpace(_, let p):
+            phase = .extracting(p)
             sink?.cancel()
         case .password:
             pending = nil

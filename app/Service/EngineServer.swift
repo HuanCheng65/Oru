@@ -13,6 +13,8 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
     private var running: Set<Int64> = []
     /// The app is gone: nothing will read replies or clean up after us.
     private var ended = false
+    /// Operations waiting for the answer to a low-space question.
+    private var asks: [Int64: Ask] = [:]
     private let work = DispatchQueue(label: "moe.rion.oru.engine.work", qos: .userInitiated, attributes: .concurrent)
 
     init(connection: NSXPCConnection) {
@@ -62,7 +64,7 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
             self.start(operation)
             h.lock.lock()
             let raw = String(decoding: request, as: UTF8.self).withCString {
-                arc_extract(h.ptr, $0, progressCallback, op.toOpaque())
+                arc_extract(h.ptr, $0, progressCallback, lowSpaceCallback, op.toOpaque())
             }
             h.lock.unlock()
             if self.finish(operation) {
@@ -90,6 +92,13 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
     func cancel(operation: Int64) {
         lock.lock()
         cancelled.insert(operation)
+        answer(operation, proceed: false)
+        lock.unlock()
+    }
+
+    func proceedDespiteLowSpace(operation: Int64) {
+        lock.lock()
+        answer(operation, proceed: true)
         lock.unlock()
     }
 
@@ -106,6 +115,7 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
         lock.lock()
         ended = true
         cancelled.formUnion(running)
+        for id in Array(asks.keys) { answer(id, proceed: false) }
         let had = !handles.isEmpty
         handles.removeAll()
         lock.unlock()
@@ -170,6 +180,35 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
         }
     }
 
+    /// One question to the app, answered once.
+    private final class Ask {
+        let answered = DispatchSemaphore(value: 0)
+        var proceed = false
+    }
+
+    /// Wakes an operation waiting on a low-space question. Call with `lock` held.
+    private func answer(_ operation: Int64, proceed: Bool) {
+        guard let ask = asks.removeValue(forKey: operation) else { return }
+        ask.proceed = proceed
+        ask.answered.signal()
+    }
+
+    /// Asks the app whether to go on, and waits for its answer. A cancel or
+    /// the app's loss is a no; one that came first answers at once.
+    fileprivate func askLowSpace(_ operation: Int64, _ free: UInt64) -> Bool {
+        let ask = Ask()
+        lock.lock()
+        if ended || cancelled.contains(operation) {
+            lock.unlock()
+            return false
+        }
+        asks[operation] = ask
+        lock.unlock()
+        (connection.remoteObjectProxy as? EngineProgressProtocol)?.lowSpace(operation: operation, free: free)
+        ask.answered.wait()
+        return ask.proceed
+    }
+
     fileprivate func progress(_ operation: Int64, _ done: UInt64, _ total: UInt64) {
         (connection.remoteObjectProxy as? EngineProgressProtocol)?.progress(operation: operation, done: done, total: total)
     }
@@ -223,6 +262,13 @@ private let progressCallback: ArcProgressFn = { ctx, done, total in
     guard let server = op.server else { return false }
     server.progress(op.id, done, total)
     return !server.isCancelled(op.id)
+}
+
+private let lowSpaceCallback: ArcLowSpaceFn = { ctx, free in
+    guard let ctx else { fatalError("low-space callback without context") }
+    let op = Unmanaged<Operation>.fromOpaque(ctx).takeUnretainedValue()
+    guard let server = op.server else { return false }
+    return server.askLowSpace(op.id, free)
 }
 
 /// While any archive is open, the service must not exit for being idle:

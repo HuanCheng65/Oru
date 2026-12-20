@@ -198,7 +198,8 @@ impl Sink {
     /// Start a file whose data the backend pushes in with `FileOut::write`.
     /// `size` is the size the archive declares; `None` when the format does
     /// not record it (a bare .bz2 or .gz stream, or a .zst one whose frames
-    /// do not all record it), which leaves the output unbounded.
+    /// do not all record it), which leaves the output unbounded: the
+    /// backend then watches free space itself (`FileOut::is_unbounded`).
     pub fn create(&self, rel: &Path, size: Option<u64>, mode: Option<u32>, mtime: Option<FileTime>) -> Result<FileOut<'_>> {
         let path = self.claim(rel, false)?;
         self.make_dirs(path.parent().expect("an entry path has a parent: root"))?;
@@ -262,6 +263,11 @@ pub struct FileOut<'s> {
 }
 
 impl FileOut<'_> {
+    /// The archive declares no size for this file.
+    pub fn is_unbounded(&self) -> bool {
+        self.size.is_none()
+    }
+
     pub fn write(&mut self, data: &[u8]) -> Result<()> {
         self.written += data.len() as u64;
         // Declared size bounds the output: guards against decompression bombs
@@ -392,14 +398,19 @@ pub fn set_xattr(p: &Path, name: &str, value: &[u8]) -> Result<()> {
 
 /// Fail early when the destination volume cannot hold `needed` bytes.
 pub fn ensure_space(dir: &Path, needed: u64) -> Result<()> {
+    if needed > free_space(dir)? { Err(ArcError::DiskFull) } else { Ok(()) }
+}
+
+/// Bytes available to this user on the volume holding `dir`. APFS purgeable
+/// space is not counted, so Finder may show more.
+pub fn free_space(dir: &Path) -> Result<u64> {
     let cp = CString::new(dir.as_os_str().as_bytes()).map_err(ArcError::other)?;
     // SAFETY: statfs fills the zeroed struct; path is NUL-terminated.
     let mut st: libc::statfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statfs(cp.as_ptr(), &mut st) } != 0 {
         return Err(io::Error::last_os_error().into());
     }
-    let free = st.f_bavail as u64 * st.f_bsize as u64;
-    if needed > free { Err(ArcError::DiskFull) } else { Ok(()) }
+    Ok(st.f_bavail as u64 * st.f_bsize as u64)
 }
 
 /// Apply the quarantine attribute to everything below `root` (for backends

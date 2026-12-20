@@ -64,6 +64,14 @@ pub struct ExtractRequest {
     /// a case-insensitive volume. False: refuse before writing anything.
     /// True: the later one in the archive gets " 2" (or 3, …) added.
     pub rename_case_collisions: bool,
+    /// Free space, in bytes, that writing a file of unknown size may not
+    /// bring the destination below unasked. Once it would, the extraction
+    /// asks once, through its low-space callback, whether to go on; no ends
+    /// it as Cancelled. `None`: it never asks, and a full disk ends it with
+    /// DiskFull. Files of known size were checked against free space before
+    /// anything was written.
+    #[serde(default)]
+    pub space_floor: Option<u64>,
 }
 
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]

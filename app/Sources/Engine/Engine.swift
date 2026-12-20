@@ -11,10 +11,26 @@ final class ProgressSink: @unchecked Sendable {
     private var finished = false
     /// Sends the cancel to the service once the operation has started there.
     private var sendCancel: (() -> Void)?
+    private var sendProceed: (() -> Void)?
     private let onProgress: @Sendable (Double) -> Void
+    /// Asked, with the free bytes, when an extraction would leave less than
+    /// `Engine.spaceFloor` free; answer with `proceedDespiteLowSpace` or
+    /// `cancel`. Without it the extraction never asks, and a full disk ends
+    /// it: for extractions with no window to ask in.
+    fileprivate let onLowSpace: (@Sendable (UInt64) -> Void)?
 
-    init(onProgress: @escaping @Sendable (Double) -> Void) {
+    init(onProgress: @escaping @Sendable (Double) -> Void, onLowSpace: (@Sendable (UInt64) -> Void)? = nil) {
         self.onProgress = onProgress
+        self.onLowSpace = onLowSpace
+    }
+
+    /// The answer to `onLowSpace`: go on writing. The operation may have
+    /// ended meanwhile (the service was lost); then there is no one to tell.
+    func proceedDespiteLowSpace() {
+        lock.lock()
+        let send = sendProceed
+        lock.unlock()
+        send?()
     }
 
     func cancel() {
@@ -41,16 +57,24 @@ final class ProgressSink: @unchecked Sendable {
     }
 
     /// Ties the sink to a running operation; a cancel that came first is sent now.
-    fileprivate func attach(_ send: @escaping () -> Void) {
+    fileprivate func attach(cancel: @escaping () -> Void, proceed: @escaping () -> Void) {
         lock.lock()
-        sendCancel = send
+        sendCancel = cancel
+        sendProceed = proceed
         let already = cancelled
         lock.unlock()
-        if already { send() }
+        if already { cancel() }
     }
 
     fileprivate func detach() {
-        lock.lock(); sendCancel = nil; lock.unlock()
+        lock.lock(); sendCancel = nil; sendProceed = nil; lock.unlock()
+    }
+
+    fileprivate func lowSpace(free: UInt64) {
+        guard let onLowSpace else {
+            preconditionFailure("the engine asked about free space for an operation that set no space floor")
+        }
+        onLowSpace(free)
     }
 
     fileprivate func report(done: UInt64, total: UInt64) {
@@ -81,6 +105,8 @@ struct ExtractRequest: Encodable {
     /// False: names differing only in case fail before anything is written.
     /// True: the later one gets a number added.
     var renameCaseCollisions: Bool
+    /// Set by `Engine.extract` from the sink: see `ProgressSink.onLowSpace`.
+    fileprivate(set) var spaceFloor: UInt64? = nil
 }
 
 struct CompressRequest: Encodable {
@@ -175,7 +201,8 @@ private final class EngineClient: NSObject, EngineProgressProtocol, @unchecked S
         nextOperation += 1
         sinks[op] = sink
         lock.unlock()
-        sink.attach { [weak self] in self?.cancel(op) }
+        sink.attach(cancel: { [weak self] in self?.cancel(op) },
+                    proceed: { [weak self] in self?.proceed(op) })
         defer {
             sink.detach()
             lock.lock(); sinks[op] = nil; lock.unlock()
@@ -186,6 +213,11 @@ private final class EngineClient: NSObject, EngineProgressProtocol, @unchecked S
     private func cancel(_ op: Int64) {
         let (c, _) = current()
         (c.remoteObjectProxy as? EngineServiceProtocol)?.cancel(operation: op)
+    }
+
+    private func proceed(_ op: Int64) {
+        let (c, _) = current()
+        (c.remoteObjectProxy as? EngineServiceProtocol)?.proceedDespiteLowSpace(operation: op)
     }
 
     func close(_ handle: ArchiveHandle) {
@@ -200,6 +232,16 @@ private final class EngineClient: NSObject, EngineProgressProtocol, @unchecked S
         let sink = sinks[operation]
         lock.unlock()
         sink?.report(done: done, total: total)
+    }
+
+    func lowSpace(operation: Int64, free: UInt64) {
+        lock.lock()
+        let sink = sinks[operation]
+        lock.unlock()
+        // A cancel can cross the question: the service then answered no and
+        // the operation may already be over, which leaves nothing to ask.
+        guard let sink, !sink.isCancelled else { return }
+        sink.lowSpace(free: free)
     }
 }
 
@@ -226,7 +268,23 @@ enum Engine {
         return info
     }
 
+    /// Free space an extraction asks about before going below, when its
+    /// sink can ask: room for the system and other apps to keep working.
+    static let spaceFloor: UInt64 = {
+        #if DEBUG
+        // The snapshot harness raises it above the free space, so a small
+        // file asks.
+        if let v = ProcessInfo.processInfo.environment["PZ_SPACE_FLOOR"] {
+            guard let floor = UInt64(v) else { fatalError("PZ_SPACE_FLOOR is not a byte count: \(v)") }
+            return floor
+        }
+        #endif
+        return 2 << 30
+    }()
+
     static func extract(_ h: ArchiveHandle, _ req: ExtractRequest, sink: ProgressSink) throws {
+        var req = req
+        req.spaceFloor = sink.onLowSpace == nil ? nil : spaceFloor
         let json = try encoder.encode(req)
         let client = EngineClient.shared
         let envelope = try client.operation(sink) { op in
