@@ -138,9 +138,28 @@ impl Sink {
         Ok(())
     }
 
+    /// Create `dir` and its missing parents under `root`, marking each folder
+    /// this call creates, so folders that exist only as parents of entries
+    /// carry the quarantine too. Parallel workers may race to create the
+    /// same folder; the one whose create_dir succeeds marks it.
+    fn make_dirs(&self, dir: &Path) -> Result<()> {
+        let rel = dir.strip_prefix(&self.root).expect("paths are joined onto root");
+        let mut cur = self.root.clone();
+        for c in rel.components() {
+            cur.push(c);
+            match fs::create_dir(&cur) {
+                Ok(()) => self.mark(&cur)?,
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Ok(())
+    }
+
     pub fn dir(&self, rel: &Path, mtime: Option<i64>) -> Result<()> {
         let p = self.claim(rel, true)?;
-        fs::create_dir_all(&p)?;
+        self.make_dirs(&p)?;
+        // An entry for a folder created earlier as a parent: mark it anyway.
         self.mark(&p)?;
         if let Some(t) = mtime {
             filetime::set_file_mtime(&p, filetime::FileTime::from_unix_time(t, 0))?;
@@ -180,9 +199,7 @@ impl Sink {
     /// unbounded.
     pub fn create(&self, rel: &Path, size: Option<u64>, mode: Option<u32>, mtime: Option<i64>) -> Result<FileOut<'_>> {
         let path = self.claim(rel, false)?;
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
+        self.make_dirs(path.parent().expect("an entry path has a parent: root"))?;
         let f = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -218,11 +235,10 @@ impl Sink {
     }
 
     pub fn finish(self) -> Result<()> {
-        for (rel, target) in self.symlinks.into_inner().expect("symlink lock") {
+        let links = std::mem::take(&mut *self.symlinks.lock().expect("symlink lock"));
+        for (rel, target) in links {
             let p = self.root.join(&rel);
-            if let Some(parent) = p.parent() {
-                fs::create_dir_all(parent)?;
-            }
+            self.make_dirs(p.parent().expect("an entry path has a parent: root"))?;
             std::os::unix::fs::symlink(&target, &p)?;
         }
         Ok(())
@@ -380,23 +396,6 @@ pub fn ensure_space(dir: &Path, needed: u64) -> Result<()> {
 
 /// Apply the quarantine attribute to everything below `root` (for backends
 /// that write through an external tool instead of `Sink`).
-pub fn quarantine_tree(root: &Path, from: &str) -> Result<()> {
-    let Some(q) = get_xattr(Path::new(from), QUARANTINE)? else { return Ok(()) };
-    walk(root, &mut |p| set_xattr(p, QUARANTINE, &q))
-}
-
-pub fn walk(root: &Path, f: &mut dyn FnMut(&Path) -> Result<()>) -> Result<()> {
-    for e in fs::read_dir(root)? {
-        let p = e?.path();
-        f(&p)?;
-        let md = fs::symlink_metadata(&p)?;
-        if md.is_dir() {
-            walk(&p, f)?;
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
