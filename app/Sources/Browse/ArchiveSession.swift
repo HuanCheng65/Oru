@@ -250,7 +250,7 @@ final class ArchiveSession: ObservableObject {
             try PasswordStore.save(pw, for: fp, archiveName: displayName)
             storedPassword = pw
         } catch {
-            pendingProblem = Problem(title: String(localized: "无法记住\(Format.quoted(displayName))的密码"), message: nil,
+            pendingProblem = Problem(title: String(localized: "Can’t remember the password for \(Format.quoted(displayName))"), message: nil,
                                      detail: String(describing: error))
         }
     }
@@ -647,7 +647,7 @@ final class ArchiveSession: ObservableObject {
             do {
                 try FileManager.default.trashItem(at: archiveURL, resultingItemURL: nil)
             } catch {
-                phase = .problem(Problem(title: String(localized: "无法将\(Format.quoted(displayName))移到废纸篓"),
+                phase = .problem(Problem(title: String(localized: "Can’t move \(Format.quoted(displayName)) to the Trash"),
                                          message: nil, detail: error.localizedDescription))
                 return
             }
@@ -819,38 +819,38 @@ final class ArchiveSession: ObservableObject {
     /// `archive` is the archive the user opened (not a nested one), to tell
     /// a first engine crash from a repeat.
     static func problem(for error: Error, name: String, archive: URL) -> Problem {
-        let title = String(localized: "无法解压\(Format.quoted(name))")
+        let title = String(localized: "Can’t extract \(Format.quoted(name))")
         guard let e = error as? EngineError else {
             return Problem(title: title, message: nil, detail: String(describing: error))
         }
         let detail = [e.kind.rawValue, e.detail].compactMap { $0 }.joined(separator: ": ")
         switch e.kind {
         case .truncated:
-            return Problem(title: title, message: String(localized: "压缩包不完整，可能还没有下载完。"), detail: detail)
+            return Problem(title: title, message: String(localized: "The archive is incomplete. It may still be downloading."), detail: detail)
         case .missingVolume:
             let vol = (e.detail?.isEmpty == false) ? Format.quoted((e.detail! as NSString).lastPathComponent) : ""
-            return Problem(title: String(localized: "缺少分卷\(vol)"), message: String(localized: "把它放到其他分卷所在的文件夹后再试。"), detail: detail)
+            return Problem(title: String(localized: "Missing part \(vol)"), message: String(localized: "Put it in the folder with the other parts and try again."), detail: detail)
         case .unsupported:
-            return Problem(title: title, message: String(localized: "无法识别这个文件的格式。"), detail: detail)
+            return Problem(title: title, message: String(localized: "This file’s format isn’t recognized."), detail: detail)
         case .unsafePath:
-            return Problem(title: title, message: String(localized: "压缩包里有文件会被写到目标文件夹以外。"), detail: detail)
+            return Problem(title: title, message: String(localized: "Some files in the archive would land outside the destination folder."), detail: detail)
         case .nameCollision:
-            return Problem(title: title, message: String(localized: "压缩包里有两个文件的名称只差大小写，无法放在同一个文件夹里。"), detail: detail)
+            return Problem(title: title, message: String(localized: "Two files in the archive differ only in case and can’t share a folder."), detail: detail)
         case .diskFull:
-            return Problem(title: title, message: String(localized: "磁盘空间不足。"), detail: detail)
+            return Problem(title: title, message: String(localized: "There isn’t enough disk space."), detail: detail)
         case .serviceLost:
             // The service ended mid-call: a decoder bug, or the process was
             // killed. Damage alone yields an engine error, not a crash, so
             // only a repeat on the same archive points at the archive.
             if crashedOn.contains(archive) {
-                return Problem(title: title, message: String(localized: "这个压缩包无法处理。"), detail: detail, closesWindow: true)
+                return Problem(title: title, message: String(localized: "This archive can’t be processed."), detail: detail, closesWindow: true)
             }
             crashedOn.insert(archive)
-            return Problem(title: title, message: String(localized: "解压时出了意外，重新打开这个压缩包可以再试一次。"), detail: detail, closesWindow: true)
+            return Problem(title: title, message: String(localized: "Something went wrong while extracting. Open the archive again to retry."), detail: detail, closesWindow: true)
         case .handleLost:
             // The engine crashed on another archive; this one is intact but
             // its handle died with that process.
-            return Problem(title: title, message: String(localized: "需要重新打开这个压缩包。"), detail: detail, closesWindow: true)
+            return Problem(title: title, message: String(localized: "Open this archive again."), detail: detail, closesWindow: true)
         case .needPassword, .wrongPassword, .cancelled, .other:
             return Problem(title: title, message: nil, detail: detail)
         }

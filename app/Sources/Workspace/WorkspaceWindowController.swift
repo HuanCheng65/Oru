@@ -164,9 +164,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         case Self.navigationItem:
             let group = NSToolbarItemGroup(
                 itemIdentifier: id,
-                images: [NSImage(systemSymbolName: "chevron.left", accessibilityDescription: String(localized: "返回"))!,
-                         NSImage(systemSymbolName: "chevron.right", accessibilityDescription: String(localized: "前进"))!],
-                selectionMode: .momentary, labels: [String(localized: "返回"), String(localized: "前进")], target: self, action: #selector(navigate(_:)))
+                images: [NSImage(systemSymbolName: "chevron.left", accessibilityDescription: String(localized: "Back"))!,
+                         NSImage(systemSymbolName: "chevron.right", accessibilityDescription: String(localized: "Forward"))!],
+                selectionMode: .momentary, labels: [String(localized: "Back"), String(localized: "Forward")], target: self, action: #selector(navigate(_:)))
             group.isNavigational = true
             group.autovalidates = false
             navigation = group
@@ -175,15 +175,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         case Self.viewModeItem:
             let group = NSToolbarItemGroup(
                 itemIdentifier: id,
-                images: [NSImage(systemSymbolName: "list.bullet", accessibilityDescription: String(localized: "列表"))!,
-                         NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: String(localized: "图标"))!],
-                selectionMode: .selectOne, labels: [String(localized: "列表"), String(localized: "图标")], target: self, action: #selector(chooseViewMode(_:)))
+                images: [NSImage(systemSymbolName: "list.bullet", accessibilityDescription: String(localized: "List"))!,
+                         NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: String(localized: "Icons"))!],
+                selectionMode: .selectOne, labels: [String(localized: "List"), String(localized: "Icons")], target: self, action: #selector(chooseViewMode(_:)))
             group.selectedIndex = session.viewMode == .icons ? 1 : 0
             viewModes = group
             return group
         case Self.searchItem:
             let item = NSSearchToolbarItem(itemIdentifier: id)
-            item.searchField.placeholderString = String(localized: "搜索")
+            item.searchField.placeholderString = String(localized: "Search")
             item.searchField.target = self
             item.searchField.action = #selector(search(_:))
             item.preferredWidthForSearchField = 210
@@ -191,8 +191,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             return item
         case Self.extractAllItem:
             let item = NSToolbarItem(itemIdentifier: id)
-            item.title = String(localized: "全部解压")
-            item.label = String(localized: "全部解压")
+            item.title = String(localized: "Extract All")
+            item.label = String(localized: "Extract All")
             item.isBordered = true
             item.style = .prominent
             item.target = self

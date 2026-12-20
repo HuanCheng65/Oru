@@ -11,25 +11,25 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Picker("双击压缩包时：", selection: $doubleClick) {
-                Text("打开迷你窗口").tag(Preferences.DoubleClick.miniWindow.rawValue)
-                Text("直接解压").tag(Preferences.DoubleClick.extract.rawValue)
+            Picker("When you double-click an archive:", selection: $doubleClick) {
+                Text("Open the mini window").tag(Preferences.DoubleClick.miniWindow.rawValue)
+                Text("Extract right away").tag(Preferences.DoubleClick.extract.rawValue)
             }
             .pickerStyle(.radioGroup)
 
-            LabeledContent("解压后，原压缩包：") {
-                Picker("解压后，原压缩包：", selection: $afterExtract) {
-                    Text("保留").tag(Preferences.AfterExtract.keep.rawValue)
-                    Text("移到废纸篓").tag(Preferences.AfterExtract.trash.rawValue)
+            LabeledContent("After extracting, the archive:") {
+                Picker("After extracting, the archive:", selection: $afterExtract) {
+                    Text("Keep it").tag(Preferences.AfterExtract.keep.rawValue)
+                    Text("Move it to the Trash").tag(Preferences.AfterExtract.trash.rawValue)
                 }
                 .labelsHidden()
                 .fixedSize()
                 Spacer(minLength: 0)
             }
 
-            LabeledContent("解压到：") {
-            Picker("解压到：", selection: destinationBinding) {
-                Text("压缩包所在位置").tag(Preferences.Destination.besideArchive.rawValue)
+            LabeledContent("Extract to:") {
+            Picker("Extract to:", selection: destinationBinding) {
+                Text("Next to the archive").tag(Preferences.Destination.besideArchive.rawValue)
                 if !customFolder.isEmpty {
                     Label {
                         Text((customFolder as NSString).lastPathComponent)
@@ -39,7 +39,7 @@ struct SettingsView: View {
                     .tag(Preferences.Destination.custom.rawValue)
                 }
                 Divider()
-                Text("其他位置…").tag(Self.chooseTag)
+                Text("Other Location…").tag(Self.chooseTag)
             }
             .labelsHidden()
             .fixedSize()
@@ -49,7 +49,7 @@ struct SettingsView: View {
         .formStyle(.columns)
         .padding(EdgeInsets(top: 20, leading: 28, bottom: 24, trailing: 28))
         .frame(width: 420)
-        .navigationTitle("通用")
+        .navigationTitle("General")
     }
 
     private static let chooseTag = "choose"
@@ -71,7 +71,7 @@ struct SettingsView: View {
         p.canChooseFiles = false
         p.canChooseDirectories = true
         p.canCreateDirectories = true
-        p.prompt = String(localized: "选择")
+        p.prompt = String(localized: "Choose")
         if p.runModal() == .OK, let url = p.url {
             customFolder = url.path
             destination = Preferences.Destination.custom.rawValue

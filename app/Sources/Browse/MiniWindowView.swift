@@ -58,14 +58,14 @@ struct MiniWindowView: View {
             PasswordView(session: session, wrong: wrong)
         case .conflict(let name):
             MessageView(symbol: "doc.on.doc", tint: .secondary,
-                        title: String(localized: "\(Format.quoted(name))已存在"), message: nil, detail: nil)
+                        title: String(localized: "\(Format.quoted(name)) already exists"), message: nil, detail: nil)
         case .problem(let p):
             MessageView(symbol: "exclamationmark", tint: .orange,
                         title: p.title, message: p.message, detail: p.detail)
         case .caseCollision(let names):
             MessageView(symbol: "doc.on.doc", tint: .secondary,
-                        title: String(localized: "有文件重名"),
-                        message: String(localized: "这些文件名相同或只差大小写，不能放进同一个文件夹，解压时会给其中一个加上编号。"),
+                        title: String(localized: "Duplicate file names"),
+                        message: String(localized: "These names are the same or differ only in case, so they can’t share a folder. Extracting adds a number to one of them."),
                         detail: names)
         case .browsing, .extracting:
             if !inSheet { Browser(session: session) }
@@ -110,8 +110,8 @@ private struct Header: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
-                        .help("展开为完整窗口")
-                        .accessibilityLabel("展开为完整窗口")
+                        .help("Open in Full Window")
+                        .accessibilityLabel("Open in Full Window")
                     }
                 }
             }
@@ -153,8 +153,8 @@ private struct ViewModePicker: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            segment(.list, symbol: "list.bullet", label: "列表")
-            segment(.icons, symbol: "square.grid.2x2", label: "图标")
+            segment(.list, symbol: "list.bullet", label: "List")
+            segment(.icons, symbol: "square.grid.2x2", label: "Icons")
         }
         .padding(2)
         .background(Capsule().fill(Color.primary.opacity(0.06)))
@@ -217,10 +217,10 @@ struct EncodingBanner: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text("文件名可能有乱码")
+            Text("File names may be garbled")
                 .font(.system(size: 12))
             Spacer()
-            Button("更改编码…") { showing = true }
+            Button("Change Encoding…") { showing = true }
                 .disabled(!session.canChangeEncoding)
                 .buttonStyle(.plain)
                 .font(.system(size: 12, weight: .medium))
@@ -266,7 +266,7 @@ struct EncodingMenu: View {
                 Button {
                     showAll = true
                 } label: {
-                    Text("其他编码…")
+                    Text("Other Encoding…")
                         .font(.system(size: 13))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.leading, 32)
@@ -520,10 +520,10 @@ private struct PasswordView: View {
                 .fill(Color.primary.opacity(0.06))
                 .frame(width: 44, height: 44)
                 .overlay(Image(systemName: "lock").font(.system(size: 18, weight: .medium)))
-            Text(wrong ? String(localized: "密码不正确") : String(localized: "输入\(Format.quoted(session.displayName))的密码"))
+            Text(wrong ? String(localized: "Incorrect password") : String(localized: "Enter the password for \(Format.quoted(session.displayName))"))
                 .font(.system(size: 15, weight: .semibold))
                 .multilineTextAlignment(.center)
-            SecureField("密码", text: $text)
+            SecureField("Password", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.large)
                 .focused($focused)
@@ -591,7 +591,7 @@ private struct MessageView: View {
                             .lineLimit(8)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        Button("显示详细信息") { showDetail = true }
+                        Button("Show Details") { showDetail = true }
                             .buttonStyle(.plain)
                             .font(.system(size: 12))
                             .foregroundStyle(Color.accentColor)
@@ -615,17 +615,17 @@ private struct Footer: View {
             switch session.phase {
             case .loading:
                 Spacer()
-                Button("取消") { session.cancel() }
+                Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
             case .browsing:
                 Spacer()
                 if session.selection.isEmpty {
-                    Button("全部解压") { session.extractAll() }
+                    Button("Extract All") { session.extractAll() }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 } else {
-                    Button("全部解压") { session.extractAll() }
-                    Button("解压所选") { session.extractSelected() }
+                    Button("Extract All") { session.extractAll() }
+                    Button("Extract Selected") { session.extractSelected() }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 }
@@ -635,39 +635,39 @@ private struct Footer: View {
                     .controlSize(.small)
                     .frame(maxWidth: .infinity)
                     .padding(.trailing, 6)
-                Button("取消") { session.cancel() }
+                Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
             case .password(let wrong):
                 // Remembered for the opened file only, not for an archive inside it.
                 if session.levels.count <= 1 {
-                    Toggle("记住密码", isOn: $session.rememberPassword)
+                    Toggle("Remember password", isOn: $session.rememberPassword)
                         .toggleStyle(.checkbox)
                         .controlSize(.regular)
                 }
                 Spacer()
-                Button("取消") { session.cancel() }
+                Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button(wrong ? String(localized: "重试") : String(localized: "解压")) {
+                Button(wrong ? String(localized: "Try Again") : String(localized: "Extract")) {
                     NotificationCenter.default.post(name: .submitPassword, object: session)
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
             case .conflict:
                 Spacer()
-                Button("替换") { session.resolveConflict(.replace) }
-                Button("保留两者") { session.resolveConflict(.keepBoth) }
+                Button("Replace") { session.resolveConflict(.replace) }
+                Button("Keep Both") { session.resolveConflict(.keepBoth) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .caseCollision:
                 Spacer()
-                Button("取消") { session.cancel() }
+                Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button("编号解压") { session.extractRenamingCaseCollisions() }
+                Button("Extract with Numbers") { session.extractRenamingCaseCollisions() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .problem:
                 Spacer()
-                Button { session.cancel() } label: { Text("好").frame(minWidth: 36) }
+                Button { session.cancel() } label: { Text("OK").frame(minWidth: 36) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }

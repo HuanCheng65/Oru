@@ -18,7 +18,7 @@ enum PasswordStore {
             switch self {
             case .keychain(let s):
                 let text = SecCopyErrorMessageString(s, nil).map { $0 as String } ?? "OSStatus \(s)"
-                return String(localized: "钥匙串：\(text)")
+                return String(localized: "Keychain: \(text)")
             }
         }
     }
@@ -76,7 +76,7 @@ enum PasswordStore {
         ]
         let values: [String: Any] = [
             kSecValueData as String: Data(password.utf8),
-            kSecAttrLabel as String: String(localized: "ProjectZip：\(archiveName)", comment: "Keychain item name"),
+            kSecAttrLabel as String: String(localized: "ProjectZip: \(archiveName)", comment: "Keychain item name"),
         ]
         var status = SecItemUpdate(match as CFDictionary, values as CFDictionary)
         if status == errSecItemNotFound {

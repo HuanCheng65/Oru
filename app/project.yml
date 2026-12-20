@@ -1,9 +1,9 @@
 name: ProjectZip
 options:
   bundleIdPrefix: dev.projectzip
-  # Chinese is written first; the source strings are the keys of
-  # AppShared/Localizable.xcstrings, which every target shares.
-  developmentLanguage: zh-Hans
+  # Strings are written in English in the code: English is the source
+  # language of AppShared/Localizable.xcstrings, which every target shares.
+  developmentLanguage: en
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
@@ -37,10 +37,11 @@ targets:
         CFBundleDisplayName: ProjectZip
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
-        CFBundleDevelopmentRegion: zh-Hans
-        # Chinese is the source language: it has no .lproj of its own, so it
-        # is declared here, or an English-capable bundle could be preferred.
-        CFBundleLocalizations: [zh-Hans, en]
+        # English, the source language, is also the fallback for languages
+        # the app does not have. Its strings live in the code rather than in
+        # a table, so the languages are declared here.
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, zh-Hans]
         LSApplicationCategoryType: public.app-category.utilities
         LSMinimumSystemVersion: "26.0"
         NSHumanReadableCopyright: ""
@@ -48,19 +49,19 @@ targets:
           - CFBundleURLName: dev.projectzip.app.request
             CFBundleURLSchemes: [projectzip]
         # Where Finder shows no extension menu (the desktop) the same
-        # commands are in 服务. An empty NSRequiredContext shows them by default.
+        # commands are in Services. An empty NSRequiredContext shows them by default.
         NSServices:
-          - NSMenuItem: {default: 用 ProjectZip 压缩}
+          - NSMenuItem: {default: Compress with ProjectZip}
             NSMessage: compressService
             NSPortName: ProjectZip
             NSSendFileTypes: [public.item]
             NSRequiredContext: {}
-          - NSMenuItem: {default: 用 ProjectZip 压缩…}
+          - NSMenuItem: {default: Compress with ProjectZip…}
             NSMessage: compressPanelService
             NSPortName: ProjectZip
             NSSendFileTypes: [public.item]
             NSRequiredContext: {}
-          - NSMenuItem: {default: 用 ProjectZip 解压}
+          - NSMenuItem: {default: Extract with ProjectZip}
             NSMessage: extractService
             NSPortName: ProjectZip
             NSSendFileTypes: [public.archive, public.zip-archive, org.7-zip.7-zip-archive, com.rarlab.rar-archive, public.tar-archive, org.gnu.gnu-zip-archive, org.gnu.gnu-zip-tar-archive, public.bzip2-archive, org.tukaani.xz-archive]
@@ -68,7 +69,7 @@ targets:
         # Alternate rank: the app is offered in "Open With" but never becomes
         # the default handler on its own.
         CFBundleDocumentTypes:
-          - CFBundleTypeName: 压缩包
+          - CFBundleTypeName: Archive
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes:
@@ -81,7 +82,7 @@ targets:
               - public.bzip2-archive
               - org.tukaani.xz-archive
               - public.archive
-          - CFBundleTypeName: 文件
+          - CFBundleTypeName: File
             CFBundleTypeRole: Viewer
             LSHandlerRank: None
             LSItemContentTypes:
@@ -121,6 +122,8 @@ targets:
       path: FinderExtension/Info.plist
       properties:
         CFBundleDisplayName: ProjectZip
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, zh-Hans]
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
         LSMinimumSystemVersion: "26.0"
@@ -159,6 +162,8 @@ targets:
       path: QuickLookExtension/Info.plist
       properties:
         CFBundleDisplayName: ProjectZip
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, zh-Hans]
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
         LSMinimumSystemVersion: "26.0"

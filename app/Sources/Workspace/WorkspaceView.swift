@@ -22,7 +22,7 @@ struct WorkspaceView: View {
                 }
                     .overlay {
                         if session.isSearching, session.items.isEmpty {
-                            Text("没有结果")
+                            Text("No Results")
                                 .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
                         }
@@ -41,16 +41,16 @@ struct WorkspaceView: View {
     @ViewBuilder private func menu(for paths: Set<String>) -> some View {
         let nodes = session.items.filter { paths.contains($0.path) }
         if nodes.count == 1 {
-            Button("打开") { session.open(nodes[0]) }
+            Button("Open") { session.open(nodes[0]) }
         }
         if nodes.contains(where: { !$0.isDir }) {
-            Button("快速查看") {
+            Button("Quick Look") {
                 session.selection = paths
                 toggleQuickLook()
             }
         }
         if !nodes.isEmpty {
-            Button("解压所选") {
+            Button("Extract Selected") {
                 session.selection = paths
                 session.extractSelected()
             }

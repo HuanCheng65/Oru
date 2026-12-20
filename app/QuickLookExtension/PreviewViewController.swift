@@ -123,11 +123,11 @@ struct PreviewView: View {
         case .listed(let info):
             ListedView(info: info, tree: Tree(entries: info.entries))
         case .namesEncrypted:
-            Notice(symbol: "lock", title: "文件名已加密")
+            Notice(symbol: "lock", title: "File names are encrypted")
         case .tooLarge:
-            Notice(symbol: "archivebox", title: "压缩包较大，未列出内容")
+            Notice(symbol: "archivebox", title: "Archive too large to list")
         case .volume:
-            Notice(symbol: "square.stack", title: "分卷压缩包，未列出内容")
+            Notice(symbol: "square.stack", title: "Split archive, contents not listed")
         }
     }
 }

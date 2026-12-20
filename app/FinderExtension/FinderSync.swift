@@ -15,10 +15,10 @@ final class FinderSync: FIFinderSync {
               let items = FIFinderSyncController.default().selectedItemURLs(), !items.isEmpty else { return nil }
         let menu = NSMenu()
         if items.allSatisfy(ArchiveFiles.isArchive) {
-            menu.addItem(withTitle: String(localized: "用 ProjectZip 解压"), action: #selector(extract(_:)), keyEquivalent: "")
+            menu.addItem(withTitle: String(localized: "Extract with ProjectZip"), action: #selector(extract(_:)), keyEquivalent: "")
         }
-        menu.addItem(withTitle: String(localized: "用 ProjectZip 压缩"), action: #selector(compress(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: String(localized: "用 ProjectZip 压缩…"), action: #selector(compressPanel(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "Compress with ProjectZip"), action: #selector(compress(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "Compress with ProjectZip…"), action: #selector(compressPanel(_:)), keyEquivalent: "")
         return menu
     }
 

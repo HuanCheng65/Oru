@@ -5,7 +5,7 @@ import Foundation
 enum Format {
     /// Decimal units, as Finder shows sizes.
     static func size(_ bytes: UInt64) -> String {
-        if bytes < 1000 { return String(localized: "\(bytes) 字节") }
+        if bytes < 1000 { return String(localized: "\(bytes) bytes") }
         let units = ["KB", "MB", "GB", "TB"]
         var v = Double(bytes) / 1000
         var i = 0
@@ -19,9 +19,9 @@ enum Format {
         return (s.hasSuffix(".0") ? String(s.dropLast(2)) : s) + " " + units[i]
     }
 
-    static func files(_ n: Int) -> String { String(localized: "\(n) 个文件") }
+    static func files(_ n: Int) -> String { String(localized: "\(n) files") }
 
-    static func items(_ n: Int) -> String { String(localized: "\(n) 项") }
+    static func items(_ n: Int) -> String { String(localized: "\(n) items") }
 
     static func joined(_ parts: String...) -> String { parts.joined(separator: " · ") }
 

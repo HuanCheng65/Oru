@@ -1,98 +1,127 @@
 {
-  "sourceLanguage": "zh-Hans",
+  "sourceLanguage": "en",
   "strings": {
-    " 等": {
+    " and more": {
       "comment": "After the first three names when more are being compressed",
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": " and more"
+            "state": "translated",
+            "value": " 等"
           }
         }
       }
     },
-    "%@已存在": {
+    "%@ already exists": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "%@ already exists"
+            "state": "translated",
+            "value": "%@已存在"
           }
         }
       }
     },
-    "%lld 个文件": {
+    "%lld files": {
       "localizations": {
         "en": {
           "variations": {
             "plural": {
               "one": {
                 "stringUnit": {
-                  "state": "needs_review",
+                  "state": "translated",
                   "value": "%lld file"
                 }
               },
               "other": {
                 "stringUnit": {
-                  "state": "needs_review",
+                  "state": "translated",
                   "value": "%lld files"
                 }
               }
             }
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个文件"
+          }
         }
       }
     },
-    "%lld 项": {
+    "%lld items": {
       "localizations": {
         "en": {
           "variations": {
             "plural": {
               "one": {
                 "stringUnit": {
-                  "state": "needs_review",
+                  "state": "translated",
                   "value": "%lld item"
                 }
               },
               "other": {
                 "stringUnit": {
-                  "state": "needs_review",
+                  "state": "translated",
                   "value": "%lld items"
                 }
               }
             }
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 项"
+          }
         }
       }
     },
-    "%llu 字节": {
+    "%llu bytes": {
       "localizations": {
         "en": {
           "variations": {
             "plural": {
               "one": {
                 "stringUnit": {
-                  "state": "needs_review",
+                  "state": "translated",
                   "value": "%llu byte"
                 }
               },
               "other": {
                 "stringUnit": {
-                  "state": "needs_review",
+                  "state": "translated",
                   "value": "%llu bytes"
                 }
               }
             }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%llu 字节"
+          }
+        }
+      }
+    },
+    ", ": {
+      "comment": "Between file names in a list",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、"
           }
         }
       }
     },
     ".7z": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": ".7z"
           }
         }
@@ -100,1092 +129,1081 @@
     },
     ".zip": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": ".zip"
           }
         }
       }
     },
-    "AES-256（更安全）": {
+    "AES-256 (more secure)": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "AES-256 (more secure)"
+            "state": "translated",
+            "value": "AES-256（更安全）"
+          }
+        }
+      }
+    },
+    "After extracting, the archive:": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压后，原压缩包："
+          }
+        }
+      }
+    },
+    "Archive too large to list": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩包较大，未列出内容"
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        }
+      }
+    },
+    "Backup": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "Can’t Compress": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法压缩"
+          }
+        }
+      }
+    },
+    "Can’t extract %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解压%@"
+          }
+        }
+      }
+    },
+    "Can’t move %@ to the Trash": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将%@移到废纸篓"
+          }
+        }
+      }
+    },
+    "Can’t move the originals to the Trash": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将原文件移到废纸篓"
+          }
+        }
+      }
+    },
+    "Can’t remember the password for %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法记住%@的密码"
+          }
+        }
+      }
+    },
+    "Change Encoding…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改编码…"
+          }
+        }
+      }
+    },
+    "Change…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改…"
+          }
+        }
+      }
+    },
+    "Chinese, Simplified (GBK)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简体中文（GBK）"
+          }
+        }
+      }
+    },
+    "Chinese, Traditional (Big5)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繁体中文（Big5）"
+          }
+        }
+      }
+    },
+    "Choose": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择"
+          }
+        }
+      }
+    },
+    "Choose an archive, or files to compress": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择压缩包，或选择要压缩的文件"
+          }
+        }
+      }
+    },
+    "Compress": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩"
+          }
+        }
+      }
+    },
+    "Compress %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩 %@"
+          }
+        }
+      }
+    },
+    "Compress with ProjectZip": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 ProjectZip 压缩"
+          }
+        }
+      }
+    },
+    "Compress with ProjectZip…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 ProjectZip 压缩…"
+          }
+        }
+      }
+    },
+    "Compression": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩程度"
+          }
+        }
+      }
+    },
+    "Compress…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩…"
+          }
+        }
+      }
+    },
+    "Cyrillic (DOS)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "西里尔文（DOS）"
+          }
+        }
+      }
+    },
+    "Cyrillic (Windows)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "西里尔文（Windows）"
+          }
+        }
+      }
+    },
+    "Date Modified": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改日期"
+          }
+        }
+      }
+    },
+    "Default": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认"
+          }
+        }
+      }
+    },
+    "Duplicate file names": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有文件重名"
+          }
+        }
+      }
+    },
+    "Enclosing Folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上层文件夹"
+          }
+        }
+      }
+    },
+    "Encrypt file names": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加密文件名"
+          }
+        }
+      }
+    },
+    "Encryption": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加密方式"
+          }
+        }
+      }
+    },
+    "Enter the password for %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入%@的密码"
+          }
+        }
+      }
+    },
+    "Extract": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压"
+          }
+        }
+      }
+    },
+    "Extract All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部解压"
+          }
+        }
+      }
+    },
+    "Extract Selected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压所选"
+          }
+        }
+      }
+    },
+    "Extract To…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压到…"
+          }
+        }
+      }
+    },
+    "Extract right away": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直接解压"
+          }
+        }
+      }
+    },
+    "Extract to:": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压到："
+          }
+        }
+      }
+    },
+    "Extract with Numbers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编号解压"
+          }
+        }
+      }
+    },
+    "Extract with ProjectZip": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 ProjectZip 解压"
+          }
+        }
+      }
+    },
+    "Extracted Size": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压后大小"
+          }
+        }
+      }
+    },
+    "Faster": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "较快"
+          }
+        }
+      }
+    },
+    "File Name Encoding": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件名编码"
+          }
+        }
+      }
+    },
+    "File names are encrypted": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件名已加密"
+          }
+        }
+      }
+    },
+    "File names may be garbled": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件名可能有乱码"
+          }
+        }
+      }
+    },
+    "Folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹"
+          }
+        }
+      }
+    },
+    "Format": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "格式"
+          }
+        }
+      }
+    },
+    "Forward": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前进"
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用"
+          }
+        }
+      }
+    },
+    "Go": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往"
+          }
+        }
+      }
+    },
+    "Icons": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图标"
+          }
+        }
+      }
+    },
+    "Incorrect password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码不正确"
+          }
+        }
+      }
+    },
+    "Japanese (Shift_JIS)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日文（Shift_JIS）"
+          }
+        }
+      }
+    },
+    "Keep Both": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留两者"
+          }
+        }
+      }
+    },
+    "Keep it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留"
+          }
+        }
+      }
+    },
+    "Keeps Mac info, smaller": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留 Mac 信息，体积更小"
+          }
+        }
+      }
+    },
+    "Keychain: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "钥匙串：%@"
+          }
+        }
+      }
+    },
+    "Korean (EUC-KR)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "韩文（EUC-KR）"
+          }
+        }
+      }
+    },
+    "List": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列表"
           }
         }
       }
     },
     "MB": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "MB"
           }
         }
       }
     },
-    "ProjectZip：%@": {
+    "Missing part %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少分卷%@"
+          }
+        }
+      }
+    },
+    "More Options": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多选项"
+          }
+        }
+      }
+    },
+    "Move it to the Trash": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到废纸篓"
+          }
+        }
+      }
+    },
+    "Move originals to the Trash afterwards": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩后将原文件移到废纸篓"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称"
+          }
+        }
+      }
+    },
+    "Next to the archive": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩包所在位置"
+          }
+        }
+      }
+    },
+    "No Results": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有结果"
+          }
+        }
+      }
+    },
+    "No files were received.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有收到文件。"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开"
+          }
+        }
+      }
+    },
+    "Open in Full Window": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开为完整窗口"
+          }
+        }
+      }
+    },
+    "Open the mini window": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开迷你窗口"
+          }
+        }
+      }
+    },
+    "Open this archive again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要重新打开这个压缩包。"
+          }
+        }
+      }
+    },
+    "Opens anywhere": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用，谁都能打开"
+          }
+        }
+      }
+    },
+    "Open…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开…"
+          }
+        }
+      }
+    },
+    "Other Encoding…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他编码…"
+          }
+        }
+      }
+    },
+    "Other Location…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他位置…"
+          }
+        }
+      }
+    },
+    "Part size": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每卷大小"
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码"
+          }
+        }
+      }
+    },
+    "ProjectZip: %@": {
       "comment": "Keychain item name",
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "ProjectZip: %@"
+            "state": "translated",
+            "value": "ProjectZip：%@"
           }
         }
       }
     },
-    "Unicode（UTF-8）": {
+    "Put it in the folder with the other parts and try again.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Unicode (UTF-8)"
+            "state": "translated",
+            "value": "把它放到其他分卷所在的文件夹后再试。"
           }
         }
       }
     },
-    "、": {
-      "comment": "Between file names in a list",
+    "Quick Look": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": ", "
+            "state": "translated",
+            "value": "快速查看"
           }
         }
       }
     },
-    "上层文件夹": {
+    "Remember password": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Enclosing Folder"
+            "state": "translated",
+            "value": "记住密码"
           }
         }
       }
     },
-    "保留": {
+    "Replace": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Keep it"
+            "state": "translated",
+            "value": "替换"
           }
         }
       }
     },
-    "保留 Mac 信息，体积更小": {
+    "Search": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Keeps Mac info, smaller"
+            "state": "translated",
+            "value": "搜索"
           }
         }
       }
     },
-    "保留两者": {
+    "Show Details": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Keep Both"
+            "state": "translated",
+            "value": "显示详细信息"
           }
         }
       }
     },
-    "修改日期": {
+    "Size": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Date Modified"
+            "state": "translated",
+            "value": "大小"
           }
         }
       }
     },
-    "全部解压": {
+    "Smaller": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Extract All"
+            "state": "translated",
+            "value": "较小"
           }
         }
       }
     },
-    "其他位置…": {
+    "Some files in the archive would land outside the destination folder.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Other Location…"
+            "state": "translated",
+            "value": "压缩包里有文件会被写到目标文件夹以外。"
           }
         }
       }
     },
-    "其他编码…": {
+    "Something went wrong while compressing. You can try again.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Other Encoding…"
+            "state": "translated",
+            "value": "压缩时出了意外，可以再试一次。"
           }
         }
       }
     },
-    "分卷压缩包，未列出内容": {
+    "Something went wrong while extracting. Open the archive again to retry.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Split archive, contents not listed"
+            "state": "translated",
+            "value": "解压时出了意外，重新打开这个压缩包可以再试一次。"
           }
         }
       }
     },
-    "分卷，每卷不超过": {
+    "Split archive, contents not listed": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Split into parts of up to"
+            "state": "translated",
+            "value": "分卷压缩包，未列出内容"
           }
         }
       }
     },
-    "列表": {
+    "Split into parts of up to": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "List"
+            "state": "translated",
+            "value": "分卷，每卷不超过"
           }
         }
       }
     },
-    "前往": {
+    "Standard": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Go"
+            "state": "translated",
+            "value": "标准"
           }
         }
       }
     },
-    "前进": {
+    "Standard (opens with Windows’ built-in tool)": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Forward"
+            "state": "translated",
+            "value": "通用（Windows 自带工具可打开）"
           }
         }
       }
     },
-    "加密文件名": {
+    "The archive is incomplete. It may still be downloading.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Encrypt file names"
+            "state": "translated",
+            "value": "压缩包不完整，可能还没有下载完。"
           }
         }
       }
     },
-    "加密方式": {
+    "There isn’t enough disk space.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Encryption"
+            "state": "translated",
+            "value": "磁盘空间不足。"
           }
         }
       }
     },
-    "压缩": {
+    "These names are the same or differ only in case, so they can’t share a folder. Extracting adds a number to one of them.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Compress"
+            "state": "translated",
+            "value": "这些文件名相同或只差大小写，不能放进同一个文件夹，解压时会给其中一个加上编号。"
           }
         }
       }
     },
-    "压缩 %@": {
+    "This archive can’t be processed.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Compress %@"
+            "state": "translated",
+            "value": "这个压缩包无法处理。"
           }
         }
       }
     },
-    "压缩…": {
+    "This file’s format isn’t recognized.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Compress…"
+            "state": "translated",
+            "value": "无法识别这个文件的格式。"
           }
         }
       }
     },
-    "压缩包不完整，可能还没有下载完。": {
+    "Try Again": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "The archive is incomplete. It may still be downloading."
+            "state": "translated",
+            "value": "重试"
           }
         }
       }
     },
-    "压缩包所在位置": {
+    "Two files in the archive differ only in case and can’t share a folder.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Next to the archive"
+            "state": "translated",
+            "value": "压缩包里有两个文件的名称只差大小写，无法放在同一个文件夹里。"
           }
         }
       }
     },
-    "压缩包较大，未列出内容": {
+    "Two files would get the same name once made usable on Windows.": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Archive too large to list"
+            "state": "translated",
+            "value": "有两个文件改成 Windows 可用的名称后重名了。"
           }
         }
       }
     },
-    "压缩包里有两个文件的名称只差大小写，无法放在同一个文件夹里。": {
+    "Unicode (UTF-8)": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Two files in the archive differ only in case and can’t share a folder."
+            "state": "translated",
+            "value": "Unicode（UTF-8）"
           }
         }
       }
     },
-    "压缩包里有文件会被写到目标文件夹以外。": {
+    "Western (DOS)": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Some files in the archive would land outside the destination folder."
+            "state": "translated",
+            "value": "西文（DOS）"
           }
         }
       }
     },
-    "压缩后将原文件移到废纸篓": {
+    "Western (Windows)": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Move originals to the Trash afterwards"
+            "state": "translated",
+            "value": "西文（Windows）"
           }
         }
       }
     },
-    "压缩时出了意外，可以再试一次。": {
+    "When you double-click an archive:": {
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Something went wrong while compressing. You can try again."
-          }
-        }
-      }
-    },
-    "压缩程度": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Compression"
-          }
-        }
-      }
-    },
-    "双击压缩包时：": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "When you double-click an archive:"
-          }
-        }
-      }
-    },
-    "取消": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Cancel"
-          }
-        }
-      }
-    },
-    "名称": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Name"
-          }
-        }
-      }
-    },
-    "图标": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Icons"
-          }
-        }
-      }
-    },
-    "备份": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Backup"
-          }
-        }
-      }
-    },
-    "大小": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Size"
-          }
-        }
-      }
-    },
-    "好": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "OK"
-          }
-        }
-      }
-    },
-    "密码": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Password"
-          }
-        }
-      }
-    },
-    "密码不正确": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Incorrect password"
-          }
-        }
-      }
-    },
-    "展开为完整窗口": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Open in Full Window"
-          }
-        }
-      }
-    },
-    "快速查看": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Quick Look"
-          }
-        }
-      }
-    },
-    "打开": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Open"
-          }
-        }
-      }
-    },
-    "打开…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Open…"
-          }
-        }
-      }
-    },
-    "打开迷你窗口": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Open the mini window"
-          }
-        }
-      }
-    },
-    "把它放到其他分卷所在的文件夹后再试。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Put it in the folder with the other parts and try again."
-          }
-        }
-      }
-    },
-    "搜索": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Search"
-          }
-        }
-      }
-    },
-    "文件名可能有乱码": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "File names may be garbled"
-          }
-        }
-      }
-    },
-    "文件名已加密": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "File names are encrypted"
-          }
-        }
-      }
-    },
-    "文件名编码": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "File Name Encoding"
-          }
-        }
-      }
-    },
-    "文件夹": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Folder"
-          }
-        }
-      }
-    },
-    "无法压缩": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Can’t Compress"
-          }
-        }
-      }
-    },
-    "无法将%@移到废纸篓": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Can’t move %@ to the Trash"
-          }
-        }
-      }
-    },
-    "无法将原文件移到废纸篓": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Can’t move the originals to the Trash"
-          }
-        }
-      }
-    },
-    "无法解压%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Can’t extract %@"
-          }
-        }
-      }
-    },
-    "无法记住%@的密码": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Can’t remember the password for %@"
-          }
-        }
-      }
-    },
-    "无法识别这个文件的格式。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "This file’s format isn’t recognized."
-          }
-        }
-      }
-    },
-    "日文（Shift_JIS）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Japanese (Shift_JIS)"
-          }
-        }
-      }
-    },
-    "显示详细信息": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Show Details"
-          }
-        }
-      }
-    },
-    "更多选项": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "More Options"
-          }
-        }
-      }
-    },
-    "更改…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Change…"
-          }
-        }
-      }
-    },
-    "更改编码…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Change Encoding…"
-          }
-        }
-      }
-    },
-    "替换": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Replace"
-          }
-        }
-      }
-    },
-    "有两个文件改成 Windows 可用的名称后重名了。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Two files would get the same name once made usable on Windows."
-          }
-        }
-      }
-    },
-    "有文件重名": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Duplicate file names"
-          }
-        }
-      }
-    },
-    "标准": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Standard"
-          }
-        }
-      }
-    },
-    "格式": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Format"
-          }
-        }
-      }
-    },
-    "每卷大小": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Part size"
-          }
-        }
-      }
-    },
-    "没有收到文件。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "No files were received."
-          }
-        }
-      }
-    },
-    "没有结果": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "No Results"
-          }
-        }
-      }
-    },
-    "用 ProjectZip 压缩": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Compress with ProjectZip"
-          }
-        }
-      }
-    },
-    "用 ProjectZip 压缩…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Compress with ProjectZip…"
-          }
-        }
-      }
-    },
-    "用 ProjectZip 解压": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Extract with ProjectZip"
-          }
-        }
-      }
-    },
-    "直接解压": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Extract right away"
-          }
-        }
-      }
-    },
-    "磁盘空间不足。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "There isn’t enough disk space."
-          }
-        }
-      }
-    },
-    "移到废纸篓": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Move it to the Trash"
-          }
-        }
-      }
-    },
-    "简体中文（GBK）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Chinese, Simplified (GBK)"
-          }
-        }
-      }
-    },
-    "繁体中文（Big5）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Chinese, Traditional (Big5)"
-          }
-        }
-      }
-    },
-    "编号解压": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Extract with Numbers"
-          }
-        }
-      }
-    },
-    "缺少分卷%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Missing part %@"
-          }
-        }
-      }
-    },
-    "西文（DOS）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Western (DOS)"
-          }
-        }
-      }
-    },
-    "西文（Windows）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Western (Windows)"
-          }
-        }
-      }
-    },
-    "西里尔文（DOS）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Cyrillic (DOS)"
-          }
-        }
-      }
-    },
-    "西里尔文（Windows）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Cyrillic (Windows)"
-          }
-        }
-      }
-    },
-    "解压": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Extract"
-          }
-        }
-      }
-    },
-    "解压到…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Extract To…"
-          }
-        }
-      }
-    },
-    "解压到：": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Extract to:"
-          }
-        }
-      }
-    },
-    "解压后大小": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Extracted Size"
-          }
-        }
-      }
-    },
-    "解压后，原压缩包：": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "After extracting, the archive:"
-          }
-        }
-      }
-    },
-    "解压所选": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Extract Selected"
-          }
-        }
-      }
-    },
-    "解压时出了意外，重新打开这个压缩包可以再试一次。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Something went wrong while extracting. Open the archive again to retry."
-          }
-        }
-      }
-    },
-    "记住密码": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Remember password"
-          }
-        }
-      }
-    },
-    "较小": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Smaller"
-          }
-        }
-      }
-    },
-    "较快": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Faster"
-          }
-        }
-      }
-    },
-    "输入%@的密码": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Enter the password for %@"
-          }
-        }
-      }
-    },
-    "返回": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Back"
-          }
-        }
-      }
-    },
-    "这个压缩包无法处理。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "This archive can’t be processed."
-          }
-        }
-      }
-    },
-    "这些文件名相同或只差大小写，不能放进同一个文件夹，解压时会给其中一个加上编号。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "These names are the same or differ only in case, so they can’t share a folder. Extracting adds a number to one of them."
-          }
-        }
-      }
-    },
-    "选择": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Choose"
-          }
-        }
-      }
-    },
-    "选择压缩包，或选择要压缩的文件": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Choose an archive, or files to compress"
-          }
-        }
-      }
-    },
-    "通用": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "General"
-          }
-        }
-      }
-    },
-    "通用（Windows 自带工具可打开）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Standard (opens with Windows’ built-in tool)"
-          }
-        }
-      }
-    },
-    "通用，谁都能打开": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Opens anywhere"
-          }
-        }
-      }
-    },
-    "重试": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Try Again"
-          }
-        }
-      }
-    },
-    "钥匙串：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Keychain: %@"
-          }
-        }
-      }
-    },
-    "需要重新打开这个压缩包。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Open this archive again."
-          }
-        }
-      }
-    },
-    "韩文（EUC-KR）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Korean (EUC-KR)"
-          }
-        }
-      }
-    },
-    "默认": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Default"
+            "state": "translated",
+            "value": "双击压缩包时："
           }
         }
       }

@@ -53,7 +53,7 @@ struct ArchiveTable: NSViewRepresentable {
         }
 
         func makeView() -> NSScrollView {
-            for (id, title, width) in [(Column.name, String(localized: "名称"), CGFloat(360)), (.size, String(localized: "大小"), 100), (.date, String(localized: "修改日期"), 180)] {
+            for (id, title, width) in [(Column.name, String(localized: "Name"), CGFloat(360)), (.size, String(localized: "Size"), 100), (.date, String(localized: "Date Modified"), 180)] {
                 let col = NSTableColumn(identifier: .init(id.rawValue))
                 col.title = title
                 col.width = width
@@ -192,15 +192,15 @@ struct ArchiveTable: NSViewRepresentable {
             let paths = session.selection.contains(clicked.path) ? session.selection : [clicked.path]
             let nodes = paths.compactMap { session.current?.tree.node(at: $0) }
             if nodes.count == 1 {
-                menu.addItem(ClosureItem(String(localized: "打开")) { [weak self] in self?.session.open(nodes[0]) })
+                menu.addItem(ClosureItem(String(localized: "Open")) { [weak self] in self?.session.open(nodes[0]) })
             }
             if nodes.contains(where: { !$0.isDir }) {
-                menu.addItem(ClosureItem(String(localized: "快速查看")) { [weak self] in
+                menu.addItem(ClosureItem(String(localized: "Quick Look")) { [weak self] in
                     self?.session.selection = paths
                     self?.toggleQuickLook()
                 })
             }
-            menu.addItem(ClosureItem(String(localized: "解压所选")) { [weak self] in
+            menu.addItem(ClosureItem(String(localized: "Extract Selected")) { [weak self] in
                 self?.session.selection = paths
                 self?.session.extractSelected()
             })

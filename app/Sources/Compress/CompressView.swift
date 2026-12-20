@@ -91,12 +91,12 @@ final class CompressModel: ObservableObject {
         return total
     }
 
-    var title: String { String(localized: "压缩 \(Format.items(sources.count))") }
+    var title: String { String(localized: "Compress \(Format.items(sources.count))") }
 
     var subtitle: String {
         let names = sources.prefix(3).map(\.lastPathComponent)
-            .joined(separator: String(localized: "、", comment: "Between file names in a list"))
-        let more = sources.count > 3 ? String(localized: " 等", comment: "After the first three names when more are being compressed") : ""
+            .joined(separator: String(localized: ", ", comment: "Between file names in a list"))
+        let more = sources.count > 3 ? String(localized: " and more", comment: "After the first three names when more are being compressed") : ""
         return Format.joined(names + more, Format.size(totalSize))
     }
 
@@ -150,7 +150,7 @@ final class CompressModel: ObservableObject {
                     try FileManager.default.trashItem(at: url, resultingItemURL: nil)
                 }
             } catch {
-                phase = .problem(.init(title: String(localized: "无法压缩"), message: nil, detail: error.localizedDescription))
+                phase = .problem(.init(title: String(localized: "Can’t Compress"), message: nil, detail: error.localizedDescription))
                 return
             }
             run(to: output)
@@ -162,7 +162,7 @@ final class CompressModel: ObservableObject {
         do {
             staging = try Placement.makeCompressStaging(for: out)
         } catch {
-            phase = .problem(.init(title: String(localized: "无法压缩"), message: nil, detail: error.localizedDescription))
+            phase = .problem(.init(title: String(localized: "Can’t Compress"), message: nil, detail: error.localizedDescription))
             return
         }
         let req = CompressRequest(
@@ -220,7 +220,7 @@ final class CompressModel: ObservableObject {
                 do {
                     for s in sources { try FileManager.default.trashItem(at: s, resultingItemURL: nil) }
                 } catch {
-                    phase = .problem(.init(title: String(localized: "无法将原文件移到废纸篓"), message: nil, detail: error.localizedDescription))
+                    phase = .problem(.init(title: String(localized: "Can’t move the originals to the Trash"), message: nil, detail: error.localizedDescription))
                     return
                 }
             }
@@ -235,19 +235,19 @@ final class CompressModel: ObservableObject {
 
     static func problem(for error: Error) -> ArchiveSession.Problem {
         guard let e = error as? EngineError else {
-            return .init(title: String(localized: "无法压缩"), message: nil, detail: String(describing: error))
+            return .init(title: String(localized: "Can’t Compress"), message: nil, detail: String(describing: error))
         }
         let detail = [e.kind.rawValue, e.detail].compactMap { $0 }.joined(separator: ": ")
         switch e.kind {
         case .nameCollision:
-            return .init(title: String(localized: "无法压缩"), message: String(localized: "有两个文件改成 Windows 可用的名称后重名了。"), detail: detail)
+            return .init(title: String(localized: "Can’t Compress"), message: String(localized: "Two files would get the same name once made usable on Windows."), detail: detail)
         case .diskFull:
-            return .init(title: String(localized: "无法压缩"), message: String(localized: "磁盘空间不足。"), detail: detail)
+            return .init(title: String(localized: "Can’t Compress"), message: String(localized: "There isn’t enough disk space."), detail: detail)
         case .serviceLost:
             // The engine service ended mid-call; a fresh one starts on retry.
-            return .init(title: String(localized: "无法压缩"), message: String(localized: "压缩时出了意外，可以再试一次。"), detail: detail)
+            return .init(title: String(localized: "Can’t Compress"), message: String(localized: "Something went wrong while compressing. You can try again."), detail: detail)
         default:
-            return .init(title: String(localized: "无法压缩"), message: nil, detail: detail)
+            return .init(title: String(localized: "Can’t Compress"), message: nil, detail: detail)
         }
     }
 
@@ -270,7 +270,7 @@ struct CompressView: View {
             Group {
                 switch model.phase {
                 case .conflict(let n):
-                    message(symbol: "doc.on.doc", tint: .secondary, title: String(localized: "\(Format.quoted(n))已存在"), text: nil)
+                    message(symbol: "doc.on.doc", tint: .secondary, title: String(localized: "\(Format.quoted(n)) already exists"), text: nil)
                 case .problem(let p):
                     message(symbol: "exclamationmark", tint: .orange, title: p.title, text: p.message)
                 default:
@@ -300,14 +300,14 @@ struct CompressView: View {
             }
 
             HStack(spacing: 0) {
-                TextField("名称", text: $model.name)
+                TextField("Name", text: $model.name)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     .focused($nameFocused)
                     .onSubmit { model.submit() }
                     .padding(.horizontal, 12)
                 Divider().frame(height: 20)
-                Picker("格式", selection: $model.format) {
+                Picker("Format", selection: $model.format) {
                     Text(".zip").tag(CompressRequest.Format.zip)
                     Text(".7z").tag(CompressRequest.Format.sevenZ)
                 }
@@ -324,17 +324,17 @@ struct CompressView: View {
             .disabled(isBusy)
 
             HStack(spacing: 10) {
-                presetCard(.standard, symbol: "paperplane", title: "默认", subtitle: "通用，谁都能打开")
-                presetCard(.backup, symbol: "archivebox", title: "备份", subtitle: "保留 Mac 信息，体积更小")
+                presetCard(.standard, symbol: "paperplane", title: "Default", subtitle: "Opens anywhere")
+                presetCard(.backup, symbol: "archivebox", title: "Backup", subtitle: "Keeps Mac info, smaller")
             }
             .disabled(isBusy)
 
             Group {
                 VStack(spacing: 0) {
                     row {
-                        Text("密码")
+                        Text("Password")
                         Spacer()
-                        Toggle("密码", isOn: $model.usePassword.animation(.easeOut(duration: 0.15)))
+                        Toggle("Password", isOn: $model.usePassword.animation(.easeOut(duration: 0.15)))
                             .toggleStyle(.switch)
                             .controlSize(.small)
                             .labelsHidden()
@@ -342,25 +342,25 @@ struct CompressView: View {
                     if model.usePassword {
                         Divider().padding(.leading, 12)
                         row {
-                            SecureField("密码", text: $model.password)
+                            SecureField("Password", text: $model.password)
                                 .textFieldStyle(.roundedBorder)
                                 .labelsHidden()
                         }
                         Divider().padding(.leading, 12)
                         if model.format == .zip {
                             row {
-                                Text("加密方式")
+                                Text("Encryption")
                                 Spacer()
-                                Picker("加密方式", selection: $model.encryption) {
-                                    Text("通用（Windows 自带工具可打开）").tag(CompressRequest.Encryption.standard)
-                                    Text("AES-256（更安全）").tag(CompressRequest.Encryption.aes256)
+                                Picker("Encryption", selection: $model.encryption) {
+                                    Text("Standard (opens with Windows’ built-in tool)").tag(CompressRequest.Encryption.standard)
+                                    Text("AES-256 (more secure)").tag(CompressRequest.Encryption.aes256)
                                 }
                                 .labelsHidden()
                                 .fixedSize()
                             }
                         } else {
                             row {
-                                Toggle("加密文件名", isOn: $model.encryptNames)
+                                Toggle("Encrypt file names", isOn: $model.encryptNames)
                                     .toggleStyle(.checkbox)
                                 Spacer()
                             }
@@ -372,12 +372,12 @@ struct CompressView: View {
                 DisclosureGroup(isExpanded: $model.showMore.animation(.easeOut(duration: 0.15))) {
                     VStack(spacing: 0) {
                         row {
-                            Text("压缩程度")
+                            Text("Compression")
                             Spacer()
-                            Picker("压缩程度", selection: $model.level) {
-                                Text("较快").tag(CompressRequest.Level.fast)
-                                Text("标准").tag(CompressRequest.Level.normal)
-                                Text("较小").tag(CompressRequest.Level.small)
+                            Picker("Compression", selection: $model.level) {
+                                Text("Faster").tag(CompressRequest.Level.fast)
+                                Text("Standard").tag(CompressRequest.Level.normal)
+                                Text("Smaller").tag(CompressRequest.Level.small)
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
@@ -386,10 +386,10 @@ struct CompressView: View {
                         if model.format == .sevenZ {
                             Divider().padding(.leading, 12)
                             row {
-                                Toggle("分卷，每卷不超过", isOn: $model.split)
+                                Toggle("Split into parts of up to", isOn: $model.split)
                                     .toggleStyle(.checkbox)
                                 Spacer()
-                                TextField("每卷大小", value: $model.volumeMB, format: .number)
+                                TextField("Part size", value: $model.volumeMB, format: .number)
                                     .textFieldStyle(.roundedBorder)
                                     .multilineTextAlignment(.trailing)
                                     .labelsHidden()
@@ -400,7 +400,7 @@ struct CompressView: View {
                         }
                         Divider().padding(.leading, 12)
                         row {
-                            Toggle("压缩后将原文件移到废纸篓", isOn: $model.trashOriginals)
+                            Toggle("Move originals to the Trash afterwards", isOn: $model.trashOriginals)
                                 .toggleStyle(.checkbox)
                             Spacer()
                         }
@@ -408,7 +408,7 @@ struct CompressView: View {
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
                     .padding(.top, 8)
                 } label: {
-                    Text("更多选项").font(.system(size: 13))
+                    Text("More Options").font(.system(size: 13))
                 }
             }
             .disabled(isBusy)
@@ -470,25 +470,25 @@ struct CompressView: View {
             switch model.phase {
             case .editing:
                 Spacer()
-                Button("取消") { model.cancel() }.keyboardShortcut(.cancelAction)
-                Button("压缩") { model.submit() }
+                Button("Cancel") { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button("Compress") { model.submit() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.canSubmit)
             case .compressing(let p):
                 ProgressView(value: p).progressViewStyle(.linear).controlSize(.small)
                     .frame(maxWidth: .infinity).padding(.trailing, 6)
-                Button("取消") { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { model.cancel() }.keyboardShortcut(.cancelAction)
             case .conflict:
                 Spacer()
-                Button("取消") { model.cancel() }.keyboardShortcut(.cancelAction)
-                Button("替换") { model.resolveConflict(.replace) }
-                Button("保留两者") { model.resolveConflict(.keepBoth) }
+                Button("Cancel") { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button("Replace") { model.resolveConflict(.replace) }
+                Button("Keep Both") { model.resolveConflict(.keepBoth) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .problem:
                 Spacer()
-                Button("好") { model.cancel() }
+                Button("OK") { model.cancel() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -531,7 +531,7 @@ final class CompressWindowController: NSWindowController, NSWindowDelegate {
                               backing: .buffered, defer: true)
         panel.titlebarAppearsTransparent = true
         panel.titleVisibility = .hidden
-        panel.title = String(localized: "压缩")
+        panel.title = String(localized: "Compress")
         panel.isMovableByWindowBackground = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false

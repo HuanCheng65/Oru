@@ -116,9 +116,9 @@ struct InspectorView: View {
             if !nodes.isEmpty {
                 HStack(spacing: 8) {
                     if nodes.count == 1 {
-                        Button { session.open(nodes[0]) } label: { Text("打开").frame(maxWidth: .infinity) }
+                        Button { session.open(nodes[0]) } label: { Text("Open").frame(maxWidth: .infinity) }
                     }
-                    Button { chooseDestination() } label: { Text("解压到…").frame(maxWidth: .infinity) }
+                    Button { chooseDestination() } label: { Text("Extract To…").frame(maxWidth: .infinity) }
                 }
                 .controlSize(.regular)
                 .buttonBorderShape(.capsule)
@@ -198,7 +198,7 @@ struct InspectorView: View {
         case 0:
             guard let l = session.current else { return session.subtitle }
             if !l.folder.isEmpty {
-                return Format.joined(String(localized: "文件夹"), Format.items(l.tree.childCount(of: l.folder)))
+                return Format.joined(String(localized: "Folder"), Format.items(l.tree.childCount(of: l.folder)))
             }
             guard session.levels.count > 1 else { return session.subtitle }
             // A nested archive: its own contents.
@@ -207,7 +207,7 @@ struct InspectorView: View {
         case 1:
             let n = nodes[0]
             if n.isDir {
-                return Format.joined(String(localized: "文件夹"), Format.items(session.current?.tree.childCount(of: n.path) ?? 0))
+                return Format.joined(String(localized: "Folder"), Format.items(session.current?.tree.childCount(of: n.path) ?? 0))
             }
             var parts: [String] = []
             if let kind = UTType(filenameExtension: n.ext)?.localizedDescription { parts.append(kind) }
@@ -226,13 +226,13 @@ struct InspectorView: View {
     @ViewBuilder private var facts: some View {
         VStack(spacing: 10) {
             if let total = session.current?.info.totalSize {
-                fact("解压后大小") { Text(Format.size(total)) }
+                fact("Extracted Size") { Text(Format.size(total)) }
             }
             if let enc = session.encoding {
-                fact("文件名编码") {
+                fact("File Name Encoding") {
                     HStack(spacing: 8) {
                         Text(label(of: enc))
-                        Button("更改…") { showingEncoding = true }
+                        Button("Change…") { showingEncoding = true }
                             .buttonStyle(.link)
                             .disabled(!session.canChangeEncoding)
                             .popover(isPresented: $showingEncoding, arrowEdge: .bottom) {
@@ -284,7 +284,7 @@ struct InspectorView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = String(localized: "解压")
+        panel.prompt = String(localized: "Extract")
         panel.directoryURL = session.archiveURL.deletingLastPathComponent()
         guard panel.runModal() == .OK, let dest = panel.url else { return }
         session.extractSelected(to: dest)

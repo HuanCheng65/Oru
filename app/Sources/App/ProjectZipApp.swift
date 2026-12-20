@@ -10,9 +10,9 @@ struct ProjectZipApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("打开…") { delegate.showOpenPanel() }
+                Button("Open…") { delegate.showOpenPanel() }
                     .keyboardShortcut("o")
-                Button("压缩…") { delegate.showCompressPanel() }
+                Button("Compress…") { delegate.showCompressPanel() }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
             }
             EncodingCommand(state: AppState.shared)
@@ -30,14 +30,14 @@ struct GoCommands: Commands {
     @ObservedObject var state: AppState
 
     var body: some Commands {
-        CommandMenu("前往") {
-            Button("返回") { state.keySession?.goBack() }
+        CommandMenu("Go") {
+            Button("Back") { state.keySession?.goBack() }
                 .keyboardShortcut("[", modifiers: .command)
                 .disabled(!state.canGoBack)
-            Button("前进") { state.keySession?.goForward() }
+            Button("Forward") { state.keySession?.goForward() }
                 .keyboardShortcut("]", modifiers: .command)
                 .disabled(!state.canGoForward)
-            Button("上层文件夹") { state.keySession?.goUp() }
+            Button("Enclosing Folder") { state.keySession?.goUp() }
                 .keyboardShortcut(.upArrow, modifiers: .command)
                 .disabled(!state.canGoUp)
         }
@@ -52,7 +52,7 @@ struct EncodingCommand: Commands {
 
     var body: some Commands {
         CommandGroup(after: .toolbar) {
-            Button("更改编码…") {
+            Button("Change Encoding…") {
                 NotificationCenter.default.post(name: .showEncodingMenu, object: state.keySession)
             }
             .disabled(!state.canChangeEncoding)

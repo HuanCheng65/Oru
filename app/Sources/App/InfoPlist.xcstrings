@@ -1,24 +1,24 @@
 {
-  "sourceLanguage": "zh-Hans",
+  "sourceLanguage": "en",
   "strings": {
-    "压缩包": {
+    "Archive": {
       "comment": "Document type name (CFBundleTypeName) for archives",
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Archive"
+            "state": "translated",
+            "value": "压缩包"
           }
         }
       }
     },
-    "文件": {
+    "File": {
       "comment": "Document type name (CFBundleTypeName) for anything else opened to be compressed",
       "localizations": {
-        "en": {
+        "zh-Hans": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "File"
+            "state": "translated",
+            "value": "文件"
           }
         }
       }
