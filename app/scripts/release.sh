@@ -75,4 +75,9 @@ if [[ $outcome != Accepted ]]; then
 fi
 xcrun stapler staple -q "$DMG"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+# The build registered its copies of Oru with Launch Services; left in
+# place they would show up beside the installed app (Open With, Login
+# Items & Extensions). Only the disk image is kept.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP"
+rm -rf "${OUT:?}/DD" "${OUT:?}/dmg"
 print "Ready: $DMG"
