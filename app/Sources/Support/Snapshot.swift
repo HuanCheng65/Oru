@@ -291,7 +291,8 @@ enum Snapshot {
         let phase = session.map { String(describing: $0.phase) } ?? "-"
         let sel = session.map { $0.selection.sorted().joined(separator: "|") } ?? "-"
         let folder = session.map { ($0.location.nested + [$0.location.folder]).joined(separator: " > ") } ?? "-"
-        let line = "\(label)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\n"
+        let thumbs = session.map { "\($0.thumbnails.loaded)/\($0.thumbnails.failures)" } ?? "-"
+        let line = "\(label)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\n"
         let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
         let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
         try? (old + line).write(to: f, atomically: true, encoding: .utf8)

@@ -22,6 +22,8 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
         let password: String?
         let quarantine: String
         let name: String
+        /// Whose thumbnails give way while the entry is extracted.
+        weak var session: ArchiveSession?
     }
 
     private var jobs: [ObjectIdentifier: Job] = [:]
@@ -33,7 +35,8 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
         jobs[ObjectIdentifier(item)] = Job(handle: level.handle, indices: level.tree.indices(for: [node]),
                                            // The node's own folder: a search result need not be in the current one.
                                            strip: node.parent, password: level.password,
-                                           quarantine: session.archiveURL.path, name: node.name)
+                                           quarantine: session.archiveURL.path, name: node.name,
+                                           session: session)
         return item
     }
 
@@ -42,6 +45,8 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
             guard type == .fileURL, let job = jobs[ObjectIdentifier(item)] else {
                 preconditionFailure("asked for \(type.rawValue) of an item this drag did not make")
             }
+            job.session?.thumbnails.hold()
+            defer { job.session?.thumbnails.release() }
             do {
                 let url = try ArchiveSession.materializeBlocking(
                     handle: job.handle, indices: job.indices, strip: job.strip, password: job.password,

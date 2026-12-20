@@ -475,6 +475,7 @@ final class ArchiveSession: ObservableObject {
         guard canChangeEncoding, let l = current else { return }
         phase = .loading
         let handle = l.handle
+        thumbnails.hold()
         Task.detached(priority: .userInitiated) {
             let r = Result { try Engine.setEncoding(handle, id: id) }
             await MainActor.run { self.didSetEncoding(r) }
@@ -482,6 +483,7 @@ final class ArchiveSession: ObservableObject {
     }
 
     private func didSetEncoding(_ r: Result<ArchiveInfo, Error>) {
+        thumbnails.release()
         // The window closed while the names were re-read.
         guard case .loading = phase, var l = levels.popLast() else { return }
         switch r {
@@ -490,6 +492,7 @@ final class ArchiveSession: ObservableObject {
             l.tree = Tree(entries: info.entries)
             l.folder = ""
             levels.append(l)
+            thumbnails.reset()
             selection = []
             // Folder names read differently now: old places no longer exist.
             backStack = []
@@ -570,6 +573,7 @@ final class ArchiveSession: ObservableObject {
         let name = l.title
         // Folder for several items is named after what is being extracted.
         let nameSource = levels.count > 1 ? URL(fileURLWithPath: name) : archiveURL
+        thumbnails.hold()
         Task.detached(priority: .userInitiated) {
             let r = Result { try Engine.extract(handle, req, sink: sink) }
             // Clean up here, off the main thread: when the app is quitting the
@@ -587,6 +591,7 @@ final class ArchiveSession: ObservableObject {
     private func didExtract(_ r: Result<Void, Error>, staging: URL, dest: URL, nameSource: URL,
                             retry: Pending, wholeArchive: Bool) {
         Notifier.shared.extractionEnded()
+        thumbnails.release()
         trashAfter = wholeArchive && Preferences.afterExtract == .trash
         sink = nil
         switch r {
@@ -752,6 +757,7 @@ final class ArchiveSession: ObservableObject {
             activeStaging = nil
         }
         sink?.cancel()
+        thumbnails.stop()
         onClose?()
     }
 
@@ -771,6 +777,16 @@ final class ArchiveSession: ObservableObject {
     /// closes (see MiniWindowController.windowWillClose).
     nonisolated let windowTemps = TempScope()
 
+    /// Thumbnails for the icon views; they give way to every other use of
+    /// the engine on this archive (see `Thumbnails.hold`).
+    lazy var thumbnails = Thumbnails(session: self)
+
+    /// Which archive the list shows, opened or nested: what a thumbnail is
+    /// kept under. Nil before the archive is read.
+    var levelKey: String? {
+        levels.isEmpty ? nil : levels.map(\.pathInParent).joined(separator: "\u{1}")
+    }
+
     /// Extract `nodes` to a fresh temporary folder; returns their URLs.
     /// `outlivesWindow`: the copy is handed to another app (open with its
     /// default app), which may still use it after this window closes, so
@@ -789,6 +805,7 @@ final class ArchiveSession: ObservableObject {
                                  stripPrefix: strip, password: l.password, quarantineFrom: archiveURL.path,
                                  renameCaseCollisions: false)
         let handle = l.handle
+        thumbnails.hold()
         Task.detached(priority: .userInitiated) {
             let r = Result { try Engine.extract(handle, req, sink: sink) }
                 .map { nodes.map { dir.appendingPathComponent($0.path(below: strip)) } }
@@ -802,7 +819,10 @@ final class ArchiveSession: ObservableObject {
                     NSLog("Oru: could not remove temporary folder %@: %@", dir.path, error.localizedDescription)
                 }
             }
-            await MainActor.run { completion(r) }
+            await MainActor.run {
+                self.thumbnails.release()
+                completion(r)
+            }
         }
         return dir
     }

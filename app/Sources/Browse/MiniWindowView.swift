@@ -490,10 +490,7 @@ private struct IconTile: View {
     var body: some View {
         let selected = session.selection.contains(node.path)
         VStack(spacing: 6) {
-            Image(nsImage: Icons.forEntry(name: node.name, isDir: node.isDir))
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 44, height: 44)
+            EntryIcon(thumbnails: session.thumbnails, node: node, size: 44)
             Text(node.name)
                 .font(.system(size: 11))
                 .multilineTextAlignment(.center)
