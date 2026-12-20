@@ -111,7 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The newest window is the current one until another becomes key.
         AppState.shared.keySession = session
         session.load()
-        wc.showNearPointer()
+        let others = archiveWindows.filter { $0 !== wc }.compactMap { $0.window }.filter(\.isVisible).map(\.frame)
+        wc.showNearPointer(occupied: others)
         NSApp.activate()
         #if DEBUG
         if archiveWindows.count == 1 { Snapshot.start(session: session) { [weak wc] in wc?.window } }

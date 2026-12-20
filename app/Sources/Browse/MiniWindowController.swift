@@ -80,16 +80,31 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     /// Appear next to the pointer, kept on the pointer's screen.
-    func showNearPointer() {
+    /// Appears next to the pointer. Several archives opened together would
+    /// land on one spot, so a window whose top-left corner would sit on an
+    /// `occupied` window's steps down and right until it is clear.
+    func showNearPointer(occupied: [NSRect] = []) {
         guard let panel = window else { return }
         panel.layoutIfNeeded()
         let size = panel.frame.size
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         var origin = NSPoint(x: mouse.x + 14, y: mouse.y - 10 - size.height)
-        if let vf = screen?.visibleFrame {
-            origin.x = min(max(origin.x, vf.minX + 8), vf.maxX - size.width - 8)
-            origin.y = min(max(origin.y, vf.minY + 8), vf.maxY - size.height - 8)
+        let clamp = { (o: NSPoint) -> NSPoint in
+            guard let vf = screen?.visibleFrame else { return o }
+            return NSPoint(x: min(max(o.x, vf.minX + 8), vf.maxX - size.width - 8),
+                           y: min(max(o.y, vf.minY + 8), vf.maxY - size.height - 8))
+        }
+        origin = clamp(origin)
+        let step: CGFloat = 24
+        let taken = { (o: NSPoint) in
+            occupied.contains { abs($0.minX - o.x) < step / 2 && abs($0.maxY - (o.y + size.height)) < step / 2 }
+        }
+        for _ in 0..<occupied.count where taken(origin) {
+            let next = clamp(NSPoint(x: origin.x + step, y: origin.y - step))
+            // Pinned against the screen's corner: stop rather than loop in place.
+            if next == origin { break }
+            origin = next
         }
         panel.setFrameOrigin(origin)
         panel.alphaValue = 0
