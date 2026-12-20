@@ -34,6 +34,57 @@
           }
         }
       }
+    },
+    "RAR archive": {
+      "comment": "Kind of a .rar file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAR 压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "RAR 壓縮檔"
+          }
+        }
+      }
+    },
+    "Split archive": {
+      "comment": "Kind of the first part (.001) of a split archive (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分卷压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "分割壓縮檔"
+          }
+        }
+      }
+    },
+    "Zstandard archive": {
+      "comment": "Kind of a .zst file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zstandard 压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Zstandard 壓縮檔"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

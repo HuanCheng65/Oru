@@ -65,10 +65,33 @@ targets:
           - NSMenuItem: {default: Extract with Oru}
             NSMessage: extractService
             NSPortName: Oru
-            NSSendFileTypes: [public.archive, public.zip-archive, org.7-zip.7-zip-archive, com.rarlab.rar-archive, public.tar-archive, org.gnu.gnu-zip-archive, org.gnu.gnu-zip-tar-archive, public.bzip2-archive, org.tukaani.xz-archive]
+            NSSendFileTypes: [public.archive, public.zip-archive, org.7-zip.7-zip-archive, com.rarlab.rar-archive, public.tar-archive, org.gnu.gnu-zip-archive, org.gnu.gnu-zip-tar-archive, public.bzip2-archive, org.tukaani.xz-archive, com.facebook.zst-archive, moe.rion.oru.split-archive]
             NSRequiredContext: {}
+        # macOS knows zip, 7z, tar, gz, bz2 and xz itself. RAR and Zstandard
+        # it knows only when an app declares them, so they are imported here
+        # under the identifiers other archivers use; split archives (.001,
+        # the first part) have no common identifier, so Oru exports its own.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.rarlab.rar-archive
+            UTTypeDescription: RAR archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [rar]
+              public.mime-type: [application/vnd.rar, application/x-rar-compressed]
+          - UTTypeIdentifier: com.facebook.zst-archive
+            UTTypeDescription: Zstandard archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [zst, tzst]
+              public.mime-type: [application/zstd]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: moe.rion.oru.split-archive
+            UTTypeDescription: Split archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: ["001"]
         # Alternate rank: the app is offered in "Open With" but never becomes
-        # the default handler on its own.
+        # the default handler on its own (Settings › Make Default does that).
         CFBundleDocumentTypes:
           - CFBundleTypeName: Archive
             CFBundleTypeRole: Viewer
@@ -82,6 +105,8 @@ targets:
               - org.gnu.gnu-zip-tar-archive
               - public.bzip2-archive
               - org.tukaani.xz-archive
+              - com.facebook.zst-archive
+              - moe.rion.oru.split-archive
               - public.archive
           - CFBundleTypeName: File
             CFBundleTypeRole: Viewer
