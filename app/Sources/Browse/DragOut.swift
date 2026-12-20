@@ -13,6 +13,7 @@ enum DragOut {
         let strip = level.folder
         let password = level.password
         let quarantine = session.archiveURL.path
+        let temps = session.windowTemps
         let name = node.name
         provider.suggestedName = name
         var types: [UTType] = node.isDir ? [.folder] : [.data]
@@ -25,7 +26,7 @@ enum DragOut {
                     do {
                         let url = try ArchiveSession.materializeBlocking(
                             handle: handle, indices: indices, strip: strip,
-                            password: password, quarantineFrom: quarantine, name: name)
+                            password: password, quarantineFrom: quarantine, name: name, in: temps)
                         completion(url, false, nil)
                     } catch {
                         completion(nil, false, error)

@@ -146,6 +146,8 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible {
             QLPreviewPanel.shared().orderOut(nil)
         }
+        // Every way of closing ends here: Esc, ⌘W, a finished extraction.
+        session.windowTemps.removeAll()
         onClosed?(self)
     }
 

@@ -515,10 +515,19 @@ final class ArchiveSession: ObservableObject {
 
     // MARK: - Temporary copies (open, Quick Look, drag out)
 
+    /// Temporary folders used only while this window is open (Quick Look,
+    /// nested archives, drag-out), removed when it closes, whichever way it
+    /// closes (see MiniWindowController.windowWillClose).
+    nonisolated let windowTemps = TempScope()
+
     /// Extract `nodes` to a fresh temporary folder; returns their URLs.
-    func materialize(_ nodes: [Node], from level: Level? = nil, completion: @escaping (Result<[URL], Error>) -> Void) {
+    /// `outlivesWindow`: the copy is handed to another app (open with its
+    /// default app), which may still use it after this window closes, so
+    /// it is left for the next launch's cleanup of copies over a day old.
+    func materialize(_ nodes: [Node], from level: Level? = nil, outlivesWindow: Bool = false,
+                     completion: @escaping (Result<[URL], Error>) -> Void) {
         guard let l = level ?? current else { return }
-        let dir = TempFiles.newFolder()
+        let dir = outlivesWindow ? TempFiles.newFolder() : windowTemps.newFolder()
         let req = ExtractRequest(indices: l.tree.indices(for: nodes), dest: dir.path,
                                  stripPrefix: l.folder, password: l.password, quarantineFrom: archiveURL.path,
                                  renameCaseCollisions: false)
@@ -532,8 +541,9 @@ final class ArchiveSession: ObservableObject {
 
     /// Synchronous variant for drag-and-drop providers (called off the main thread).
     nonisolated static func materializeBlocking(handle: ArchiveHandle, indices: [UInt32], strip: String,
-                                                password: String?, quarantineFrom: String, name: String) throws -> URL {
-        let dir = TempFiles.newFolder()
+                                                password: String?, quarantineFrom: String, name: String,
+                                                in temps: TempScope) throws -> URL {
+        let dir = temps.newFolder()
         let req = ExtractRequest(indices: indices, dest: dir.path, stripPrefix: strip,
                                  password: password, quarantineFrom: quarantineFrom,
                                  renameCaseCollisions: false)
@@ -550,7 +560,7 @@ final class ArchiveSession: ObservableObject {
             phase = .password(wrong: false)
             return
         }
-        materialize([node]) { [weak self] r in
+        materialize([node], outlivesWindow: true) { [weak self] r in
             switch r {
             case .success(let urls): NSWorkspace.shared.open(urls[0])
             case .failure(let e):
@@ -626,12 +636,32 @@ enum TempFiles {
         return url
     }
 
-    static func removeAll() {
-        guard FileManager.default.fileExists(atPath: root.path) else { return }
-        do {
-            try FileManager.default.removeItem(at: root)
-        } catch {
-            NSLog("ProjectZip: could not remove %@: %@", root.path, error.localizedDescription)
+}
+
+/// Temporary folders owned by one window, created on any thread.
+final class TempScope: @unchecked Sendable {
+    private let lock = NSLock()
+    private var folders: [URL] = []
+
+    func newFolder() -> URL {
+        let url = TempFiles.newFolder()
+        lock.lock()
+        folders.append(url)
+        lock.unlock()
+        return url
+    }
+
+    func removeAll() {
+        lock.lock()
+        let all = folders
+        folders.removeAll()
+        lock.unlock()
+        for url in all {
+            do {
+                try FileManager.default.removeItem(at: url)
+            } catch {
+                NSLog("ProjectZip: could not remove temporary folder %@: %@", url.path, error.localizedDescription)
+            }
         }
     }
 }

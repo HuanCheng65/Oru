@@ -167,6 +167,7 @@ enum Snapshot {
         case "esc": ("\u{1b}", 53, [])
         case "space": (" ", 49, [])
         case "cmda": ("a", 0, .command)
+        case "cmdw": ("w", 13, .command)
         case "down": ("\u{F701}", 125, [.numericPad, .function])
         case "up": ("\u{F700}", 126, [.numericPad, .function])
         case "left": ("\u{F702}", 123, [.numericPad, .function])
