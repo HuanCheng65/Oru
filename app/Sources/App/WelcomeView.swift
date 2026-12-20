@@ -10,13 +10,13 @@ struct WelcomeView: View {
     let open: ([URL]) -> Void
     let showOpenPanel: () -> Void
     let showCompressPanel: () -> Void
+    let showFormatSettings: () -> Void
 
     @StateObject private var setup = SetupStatus()
     /// Whether the setup list is shown: decided when the window opens, so
     /// finishing the last step does not make it vanish under the pointer.
     @State private var showsSetup: Bool?
     @State private var targeted = false
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(spacing: 18) {
@@ -97,10 +97,7 @@ struct WelcomeView: View {
                 row(symbol: "shippingbox", title: String(localized: "Open archives in Oru when double-clicked"),
                     status: setup.formats.map { $0 == 0 ? String(localized: "Not set up") : String(localized: "\($0) formats") },
                     done: (setup.formats ?? 0) > 0) {
-                    Button("Choose Formats…") {
-                        UserDefaults.standard.set("formats", forKey: "settingsTab")
-                        openSettings()
-                    }
+                    Button("Choose Formats…", action: showFormatSettings)
                 }
                 Divider().padding(.leading, 50)
                 switch setup.extensions {
@@ -190,6 +187,10 @@ final class SetupStatus: ObservableObject {
 
     func reload() async {
         formats = ArchiveFormats.all.filter { ArchiveFormats.handling($0).isOru }.count
+        #if DEBUG
+        // PZ_SETUP_PENDING=1: the formats step shows as not done, for checking its button.
+        if ProcessInfo.processInfo.environment["PZ_SETUP_PENDING"] == "1" { formats = 0 }
+        #endif
         extensions = await Task.detached { Result { try ExtensionStatus.read() } }.value
     }
 }

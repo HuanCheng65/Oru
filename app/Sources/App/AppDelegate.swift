@@ -44,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var servingOnly = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        Snapshot.delegate = self
+        #endif
         TempFiles.removeStale()
         NSApp.servicesProvider = self
         // Set before launching ends, or a click that launched the app is lost.
@@ -286,7 +289,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 },
                 showCompressPanel: { [weak self] in
                     if self?.showCompressPanel() == true { self?.welcomeWindow?.close() }
-                })
+                },
+                showFormatSettings: { [weak self] in self?.showSettings(tab: "formats") })
             let w = NSWindow(contentViewController: NSHostingController(rootView: view))
             w.styleMask = [.titled, .closable, .miniaturizable]
             w.titlebarAppearsTransparent = true
@@ -302,6 +306,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }()
         w.makeKeyAndOrderFront(nil)
         NSApp.activate()
+    }
+
+    /// Opens Settings on `tab` (SettingsView's tags). The SwiftUI Settings
+    /// scene is reached through its menu item (⌘,), as the menu does it:
+    /// `openSettings` is meant for views inside the app's scenes, not for
+    /// one hosted in a window made here.
+    func showSettings(tab: String) {
+        UserDefaults.standard.set(tab, forKey: "settingsTab")
+        guard let menu = NSApp.mainMenu?.items.first?.submenu,
+              let i = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) else {
+            preconditionFailure("the app menu has no Settings item")
+        }
+        menu.performActionForItem(at: i)
     }
 
     private var aboutWindow: NSWindow?

@@ -9,7 +9,7 @@ import Combine
 /// replaces Engine.spaceFloor, so a small file can raise the low-space question.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -29,6 +29,8 @@ enum Snapshot {
     }
 
     static var compress: CompressModel?
+    /// NSApp.delegate is SwiftUI's adaptor, not the app's delegate: set at launch.
+    static weak var delegate: AppDelegate?
     /// Set when the window under test is replaced (展开为完整窗口): later
     /// steps act on the new window.
     private static var replacement: (() -> NSWindow?)?
@@ -211,6 +213,17 @@ enum Snapshot {
                 if let s = session, let n = s.current?.tree.node(at: arg) {
                     s.setExpanded(n, parts[0] != "fold", all: parts[0] == "discloseall")
                 }
+            case "chooseformats":
+                // What the welcome window's "Choose Formats…" button runs.
+                delegate?.showSettings(tab: "formats")
+            case "windows":
+                // Every window shown, and the Settings tab.
+                guard let dir else { break }
+                let titles = NSApp.windows.filter(\.isVisible).map { $0.title.isEmpty ? String(describing: type(of: $0)) : $0.title }
+                let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
+                let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
+                let tab = UserDefaults.standard.string(forKey: "settingsTab") ?? "-"
+                try? (old + "\(arg)\twindows=\(titles.joined(separator: "|"))\ttab=\(tab)\n").write(to: f, atomically: true, encoding: .utf8)
             case "back": session?.goBack()
             case "close": (replacement ?? window)()?.performClose(nil)
             case "forward": session?.goForward()
