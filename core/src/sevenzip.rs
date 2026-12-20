@@ -351,7 +351,10 @@ impl SevenBackend {
             }
             let mode = (it.posix_mode_defined != 0).then_some(it.posix_mode);
             let is_dir = it.is_dir != 0 || mode.is_some_and(|m| m & S_IFMT == S_IFDIR);
-            let size = if is_dir { Some(0) } else { (it.size_defined != 0).then_some(it.size) };
+            // gzip records only the last member's size modulo 4 GiB, so a
+            // larger or concatenated stream would be cut off at that bound.
+            let declared = it.size_defined != 0 && backend.format != "gzip";
+            let size = if is_dir { Some(0) } else { declared.then_some(it.size) };
             let mtime = (it.mtime_defined != 0).then_some(it.mtime);
             let exact = (it.mtime_defined != 0).then(|| filetime::FileTime::from_unix_time(it.mtime, it.mtime_nsec));
             // Finder and AppleDouble files are not shown; the latter carry
