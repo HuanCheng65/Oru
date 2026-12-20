@@ -91,6 +91,20 @@ final class ArchiveSession: ObservableObject {
     let fileSize: UInt64?
 
     var onClose: (() -> Void)?
+
+    // 记住密码 (opened file only, not nested archives)
+    /// The 记住密码 checkbox beside the password field.
+    @Published var rememberPassword = false
+    /// The archive's content fingerprint (PasswordStore), once read.
+    private var fingerprint: String?
+    /// A password the keychain had for this archive, not yet proven: when
+    /// it fails, the user is asked as if there had been none.
+    private var storedPassword: String?
+    /// A password typed with 记住密码 on, saved once it proves right.
+    private var unsavedPassword: String?
+    /// Saving a password failed after the work it was for succeeded:
+    /// shown instead of closing.
+    private var pendingProblem: Problem?
     /// Set by the mini window: 展开为完整窗口 hands this session to a workspace.
     var onExpand: (() -> Void)?
     /// The mini window is done once its extraction is; the workspace stays
@@ -193,8 +207,38 @@ final class ArchiveSession: ObservableObject {
     func load() {
         let url = archiveURL
         Task.detached(priority: .userInitiated) {
-            let result = Result { try Engine.open(url, password: nil) }
-            await MainActor.run { self.didOpen(result, title: url.lastPathComponent, url: url, password: nil) }
+            // A remembered password opens it straight away. A keychain error
+            // must not keep the archive from opening: it is logged, and the
+            // password is asked for as if none had been remembered.
+            var fingerprint: String?
+            var stored: String?
+            do {
+                let fp = try PasswordStore.fingerprint(of: url)
+                fingerprint = fp
+                stored = try PasswordStore.password(for: fp)
+            } catch {
+                NSLog("ProjectZip: no remembered password for %@: %@", url.path, String(describing: error))
+            }
+            let (fp, pw) = (fingerprint, stored)
+            let result = Result { try Engine.open(url, password: pw) }
+            await MainActor.run {
+                self.fingerprint = fp
+                self.storedPassword = pw
+                self.didOpen(result, title: url.lastPathComponent, url: url, password: pw)
+            }
+        }
+    }
+
+    /// Saves the password just proven right, if 记住密码 was on for it.
+    private func rememberIfAsked(_ proven: String?) {
+        guard let pw = proven, pw == unsavedPassword, let fp = fingerprint else { return }
+        unsavedPassword = nil
+        do {
+            try PasswordStore.save(pw, for: fp, archiveName: displayName)
+            storedPassword = pw
+        } catch {
+            pendingProblem = Problem(title: "无法记住\(Format.quoted(displayName))的密码", message: nil,
+                                     detail: String(describing: error))
         }
     }
 
@@ -204,6 +248,9 @@ final class ArchiveSession: ObservableObject {
             let level = Level(url: url, title: title, handle: handle, info: info, tree: Tree(entries: info.entries), password: password)
             levels.append(level)
             selection = []
+            // A typed password reaches opening only when the names needed
+            // it, so opening proves it.
+            if levels.count == 1 { rememberIfAsked(password) }
             if levels.count == 1 {
                 if let saved = Preferences.viewMode(for: archiveURL), let m = ViewMode(rawValue: saved) {
                     viewMode = m
@@ -223,7 +270,10 @@ final class ArchiveSession: ObservableObject {
             phase = .password(wrong: false)
         case .failure(let error as EngineError) where error.kind == .wrongPassword && levels.isEmpty:
             pending = .openThenExtractAll
-            phase = .password(wrong: true)
+            // A remembered password that no longer fits is not the user's mistake.
+            let remembered = password != nil && password == storedPassword
+            if remembered { storedPassword = nil }
+            phase = .password(wrong: !remembered)
         case .failure(let error):
             phase = .problem(Self.problem(for: error, name: title, archive: self.archiveURL))
         }
@@ -513,6 +563,8 @@ final class ArchiveSession: ObservableObject {
         sink = nil
         switch r {
         case .success:
+            // Extraction proves the password the data needed.
+            if levels.count == 1 { rememberIfAsked(current?.password) }
             do {
                 let plan = try Placement.plan(staging: staging, archive: nameSource, dest: dest)
                 if Placement.exists(plan.target) {
@@ -537,12 +589,16 @@ final class ArchiveSession: ObservableObject {
             case .cancelled:
                 phase = .browsing
             case .wrongPassword, .needPassword:
+                var remembered = false
                 if var l = levels.popLast() {
+                    // A remembered password that no longer fits is not the user's mistake.
+                    remembered = levels.isEmpty && l.password != nil && l.password == storedPassword
                     l.password = nil
                     levels.append(l)
                 }
+                if remembered { storedPassword = nil }
                 pending = retry
-                phase = .password(wrong: ee.kind == .wrongPassword)
+                phase = .password(wrong: ee.kind == .wrongPassword && !remembered)
             case .nameCollision:
                 // Found before anything was written: ask, then retry renaming.
                 pending = retry
@@ -586,7 +642,10 @@ final class ArchiveSession: ObservableObject {
             close()
             return
         }
-        if closesAfterExtract {
+        if let p = pendingProblem {
+            pendingProblem = nil
+            phase = .problem(p)
+        } else if closesAfterExtract {
             close()
         } else {
             selection = []
@@ -599,6 +658,8 @@ final class ArchiveSession: ObservableObject {
     func submitPassword(_ pw: String) {
         // Return can reach both the field and the default button; act once.
         guard case .password = phase else { return }
+        // Saved once it proves right: on opening, or when extraction succeeds.
+        unsavedPassword = rememberPassword && levels.count <= 1 ? pw : nil
         if case .openThenExtractAll = pending {
             phase = .loading
             let url = archiveURL

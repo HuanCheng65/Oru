@@ -7,7 +7,7 @@ import Combine
 /// window's content after each `snap`, then quits.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · 7z · backup · encnames · split:<MB> · keepbothc · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · promise:<row>:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · 7z · backup · encnames · split:<MB> · keepbothc · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -84,6 +84,18 @@ enum Snapshot {
             case "keepboth": session?.resolveConflict(.keepBoth)
             case "replace": session?.resolveConflict(.replace)
             case "pw": session?.submitPassword(arg)
+            case "remember": session?.rememberPassword = true
+            case "storepw", "forgetpw":
+                // storepw:<password> remembers a password for the archive as
+                // if it had proven right; forgetpw removes it.
+                if let s = session {
+                    let fp = try! PasswordStore.fingerprint(of: s.archiveURL)
+                    if parts[0] == "storepw" {
+                        try! PasswordStore.save(arg, for: fp, archiveName: s.displayName)
+                    } else {
+                        try! PasswordStore.forget(fp)
+                    }
+                }
             case "cancel": session?.cancel(); compress?.cancel()
             case "submit": compress?.submit()
             case "password": compress?.usePassword = true; compress?.password = "secret"

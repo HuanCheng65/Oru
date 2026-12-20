@@ -638,6 +638,12 @@ private struct Footer: View {
                 Button("取消") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
             case .password(let wrong):
+                // Remembered for the opened file only, not for an archive inside it.
+                if session.levels.count <= 1 {
+                    Toggle("记住密码", isOn: $session.rememberPassword)
+                        .toggleStyle(.checkbox)
+                        .controlSize(.regular)
+                }
                 Spacer()
                 Button("取消") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
