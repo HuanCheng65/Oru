@@ -8,6 +8,8 @@ final class ArchiveSession: ObservableObject {
     /// nested archives entered like folders).
     struct Level {
         let url: URL
+        /// Path of this archive inside the level above; "" for the opened file.
+        var pathInParent = ""
         let title: String
         let handle: ArchiveHandle
         var info: ArchiveInfo
@@ -17,6 +19,13 @@ final class ArchiveSession: ObservableObject {
     }
 
     enum ViewMode: String { case list, icons }
+
+    /// A place in the archive for 返回 and 前进: the nested archives
+    /// entered (each by its path in the one above) and the folder shown.
+    struct Location: Equatable {
+        var nested: [String]
+        var folder: String
+    }
 
     struct Problem: Equatable {
         var title: String
@@ -216,13 +225,14 @@ final class ArchiveSession: ObservableObject {
 
     func open(_ node: Node) {
         if node.isDir {
+            remember()
             guard var l = levels.popLast() else { return }
             l.folder = node.path
             levels.append(l)
             searchText = ""
             selection = []
         } else if node.isArchive {
-            enterNested(node)
+            enterNested(node, from: location)
         } else {
             openWithDefaultApp(node)
         }
@@ -266,6 +276,7 @@ final class ArchiveSession: ObservableObject {
 
     func go(to crumb: Crumb) {
         guard crumb.level < levels.count else { return }
+        remember()
         levels.removeLast(levels.count - 1 - crumb.level)
         levels[crumb.level].folder = crumb.folder
         searchText = ""
@@ -277,7 +288,72 @@ final class ArchiveSession: ObservableObject {
         Preferences.setViewMode(m.rawValue, for: archiveURL)
     }
 
-    private func enterNested(_ node: Node) {
+    // MARK: - History
+
+    @Published private(set) var backStack: [Location] = [] {
+        didSet { AppState.shared.refresh() }
+    }
+    @Published private(set) var forwardStack: [Location] = [] {
+        didSet { AppState.shared.refresh() }
+    }
+    /// Where 前进 or 返回 is headed while a nested archive on the way reopens.
+    private var heading: Location?
+
+    var location: Location {
+        Location(nested: levels.dropFirst().map(\.pathInParent), folder: current?.folder ?? "")
+    }
+
+    var canGoBack: Bool { isBrowsingNow && !backStack.isEmpty }
+    var canGoForward: Bool { isBrowsingNow && !forwardStack.isEmpty }
+
+    private var isBrowsingNow: Bool {
+        if case .browsing = phase { return true }
+        return false
+    }
+
+    /// Before the user moves elsewhere: the place to come back to.
+    private func remember(_ from: Location? = nil) {
+        let here = from ?? location
+        guard backStack.last != here else { return }
+        backStack.append(here)
+        forwardStack = []
+    }
+
+    func goBack() {
+        guard canGoBack, let target = backStack.popLast() else { return }
+        forwardStack.append(location)
+        travel(to: target)
+    }
+
+    func goForward() {
+        guard canGoForward, let target = forwardStack.popLast() else { return }
+        backStack.append(location)
+        travel(to: target)
+    }
+
+    /// Leaves the nested archives `target` is not in, then enters the ones
+    /// it is in (reopening each: leaving closed it) and shows its folder.
+    private func travel(to target: Location) {
+        let here = location.nested
+        var shared = 0
+        while shared < here.count, shared < target.nested.count, here[shared] == target.nested[shared] { shared += 1 }
+        if levels.count > 1 + shared { levels.removeLast(levels.count - 1 - shared) }
+        searchText = ""
+        selection = []
+        if target.nested.count > shared {
+            guard let node = current?.tree.node(at: target.nested[shared]) else {
+                preconditionFailure("history names \(target.nested[shared]), which the archive does not hold")
+            }
+            heading = target
+            enterNested(node, from: nil)
+        } else if var l = levels.popLast() {
+            l.folder = target.folder
+            levels.append(l)
+        }
+    }
+
+    /// `from`: where the user was, for 返回; nil while travelling.
+    private func enterNested(_ node: Node, from: Location?) {
         guard let l = current else { return }
         phase = .loading
         materialize([node], from: l) { [weak self] result in
@@ -287,7 +363,7 @@ final class ArchiveSession: ObservableObject {
                 let url = urls[0]
                 Task.detached(priority: .userInitiated) {
                     let r = Result { try Engine.open(url, password: nil) }
-                    await MainActor.run { self.didOpenNested(r, node: node, url: url) }
+                    await MainActor.run { self.didOpenNested(r, node: node, url: url, from: from) }
                 }
             case .failure(let e):
                 self.phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
@@ -295,14 +371,21 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
-    private func didOpenNested(_ r: Result<(ArchiveHandle, ArchiveInfo), Error>, node: Node, url: URL) {
+    private func didOpenNested(_ r: Result<(ArchiveHandle, ArchiveInfo), Error>, node: Node, url: URL, from: Location?) {
         switch r {
         case .success(let (h, info)):
-            levels.append(Level(url: url, title: node.name, handle: h, info: info, tree: Tree(entries: info.entries)))
+            if let from { remember(from) }
+            levels.append(Level(url: url, pathInParent: node.path, title: node.name, handle: h, info: info,
+                                tree: Tree(entries: info.entries)))
             searchText = ""
             selection = []
             phase = .browsing
+            if let target = heading {
+                heading = nil
+                travel(to: target)
+            }
         case .failure(let e):
+            heading = nil
             phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
         }
     }
@@ -331,6 +414,9 @@ final class ArchiveSession: ObservableObject {
             l.folder = ""
             levels.append(l)
             selection = []
+            // Folder names read differently now: old places no longer exist.
+            backStack = []
+            forwardStack = []
             phase = .browsing
         case .failure(let error):
             levels.append(l)

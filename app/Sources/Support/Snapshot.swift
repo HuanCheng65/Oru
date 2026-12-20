@@ -7,7 +7,7 @@ import Combine
 /// window's content after each `snap`, then quits.
 ///
 /// Steps: snap[:name] · snapsheet[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · search:<text> · keepboth · replace · pw:<password> · cancel (archive or compress) · encoding:<id> · wait · quit
+///        extractto:<folder> · search:<text> · back · forward · keepboth · replace · pw:<password> · cancel (archive or compress) · encoding:<id> · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -114,7 +114,9 @@ enum Snapshot {
             case "type":
                 if let w = window() { for ch in arg { postKey(w, String(ch)) } }
             case "state":
-                if let w = window() { logState(session, w, label: arg) }
+                if let w = (replacement ?? window)() { logState(session, w, label: arg) }
+            case "back": session?.goBack()
+            case "forward": session?.goForward()
             case "click2":
                 // The second click of a double click, posted as its own step.
                 if let w = window(), let i = Int(arg) {
@@ -202,7 +204,7 @@ enum Snapshot {
         guard let dir else { return }
         let phase = session.map { String(describing: $0.phase) } ?? "-"
         let sel = session.map { $0.selection.sorted().joined(separator: "|") } ?? "-"
-        let folder = session?.current?.folder ?? "-"
+        let folder = session.map { ($0.location.nested + [$0.location.folder]).joined(separator: " > ") } ?? "-"
         let line = "\(label)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tvisible=\(w.isVisible)\tframe=\(NSStringFromRect(w.frame))\n"
         let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
         let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""

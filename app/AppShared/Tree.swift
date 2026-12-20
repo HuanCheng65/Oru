@@ -88,6 +88,10 @@ struct Tree {
 
     func items(in folder: String) -> [Node] { children[folder] ?? [] }
 
+    func node(at path: String) -> Node? {
+        items(in: (path as NSString).deletingLastPathComponent).first { $0.path == path }
+    }
+
     /// Files and folders anywhere in the archive whose name contains `query`.
     func search(_ query: String) -> [Node] {
         children.values.flatMap { $0 }.filter { $0.name.localizedStandardContains(query) }

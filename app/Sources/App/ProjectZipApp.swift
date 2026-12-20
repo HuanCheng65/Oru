@@ -31,6 +31,12 @@ struct GoCommands: Commands {
 
     var body: some Commands {
         CommandMenu("前往") {
+            Button("返回") { state.keySession?.goBack() }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(!state.canGoBack)
+            Button("前进") { state.keySession?.goForward() }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(!state.canGoForward)
             Button("上层文件夹") { state.keySession?.goUp() }
                 .keyboardShortcut(.upArrow, modifiers: .command)
                 .disabled(!state.canGoUp)

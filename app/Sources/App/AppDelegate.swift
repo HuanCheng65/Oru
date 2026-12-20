@@ -12,14 +12,20 @@ final class AppState: ObservableObject {
     /// Whether 显示 › 更改编码… applies to the current window. Published here
     /// because menu commands observe this object, not the sessions.
     @Published private(set) var canChangeEncoding = false
-    /// Whether 前往 › 上层文件夹 applies.
+    /// Whether 前往 › 上层文件夹, 返回 and 前进 apply.
     @Published private(set) var canGoUp = false
+    @Published private(set) var canGoBack = false
+    @Published private(set) var canGoForward = false
 
     func refresh() {
         let value = keySession?.canChangeEncoding ?? false
         if value != canChangeEncoding { canChangeEncoding = value }
         let up = keySession?.canGoUp ?? false
         if up != canGoUp { canGoUp = up }
+        let back = keySession?.canGoBack ?? false
+        if back != canGoBack { canGoBack = back }
+        let forward = keySession?.canGoForward ?? false
+        if forward != canGoForward { canGoForward = forward }
     }
 }
 

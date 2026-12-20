@@ -16,7 +16,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     private var sheet: MiniPanel?
     private var observers: Set<AnyCancellable> = []
 
+    private static let navigationItem = NSToolbarItem.Identifier("navigation")
     private static let extractAllItem = NSToolbarItem.Identifier("extractAll")
+    private weak var navigation: NSToolbarItemGroup?
     private static let searchItem = NSToolbarItem.Identifier("search")
     private weak var searchField: NSSearchField?
 
@@ -49,6 +51,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         // Changes land after the publisher fires: read the new state on the next turn.
         session.$phase.sink { [weak self] _ in DispatchQueue.main.async { self?.phaseChanged() } }.store(in: &observers)
         session.$levels.sink { [weak self] _ in DispatchQueue.main.async { self?.updateTitle() } }.store(in: &observers)
+        // History and phase change what 返回 and 前进 can do.
+        Publishers.CombineLatest3(session.$backStack, session.$forwardStack, session.$phase)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateNavigation() } }
+            .store(in: &observers)
         // Moving to another folder clears the search: the field follows.
         session.$searchText.sink { [weak self] text in
             if let field = self?.searchField, field.stringValue != text { field.stringValue = text }
@@ -115,7 +121,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, Self.searchItem, Self.extractAllItem]
+        [Self.navigationItem, .flexibleSpace, Self.searchItem, Self.extractAllItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -125,6 +131,17 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch id {
+        case Self.navigationItem:
+            let group = NSToolbarItemGroup(
+                itemIdentifier: id,
+                images: [NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "返回")!,
+                         NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "前进")!],
+                selectionMode: .momentary, labels: ["返回", "前进"], target: self, action: #selector(navigate(_:)))
+            group.isNavigational = true
+            group.autovalidates = false
+            navigation = group
+            updateNavigation()
+            return group
         case Self.searchItem:
             let item = NSSearchToolbarItem(itemIdentifier: id)
             item.searchField.placeholderString = "搜索"
@@ -148,6 +165,16 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     @objc private func extractAll() { session.extractAll() }
+
+    @objc private func navigate(_ sender: NSToolbarItemGroup) {
+        if sender.selectedIndex == 0 { session.goBack() } else { session.goForward() }
+    }
+
+    private func updateNavigation() {
+        guard let group = navigation, group.subitems.count == 2 else { return }
+        group.subitems[0].isEnabled = session.canGoBack
+        group.subitems[1].isEnabled = session.canGoForward
+    }
 
     @objc private func search(_ sender: NSSearchField) {
         session.searchText = sender.stringValue
