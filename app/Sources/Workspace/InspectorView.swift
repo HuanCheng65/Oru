@@ -260,11 +260,21 @@ struct InspectorView: View {
         return choice.localizedLabel
     }
 
+    /// Label and value on one line, or the value under the label when the
+    /// two do not fit side by side (longer languages, long encoding names).
     private func fact<V: View>(_ label: LocalizedStringKey, @ViewBuilder value: () -> V) -> some View {
-        HStack {
-            Text(label).foregroundStyle(.secondary)
-            Spacer()
-            value()
+        let v = value()
+        return ViewThatFits(in: .horizontal) {
+            HStack {
+                Text(label).foregroundStyle(.secondary).fixedSize()
+                Spacer()
+                v.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).foregroundStyle(.secondary)
+                v
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
