@@ -1,0 +1,226 @@
+import Foundation
+
+/// The engine behind one connection from the app. Every call runs on a
+/// worker queue, so the connection stays free to deliver cancel() while an
+/// extraction runs.
+final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
+    private let connection: NSXPCConnection
+    private let lock = NSLock()
+    private var handles: [Int64: Handle] = [:]
+    private var nextHandle: Int64 = 1
+    private var cancelled: Set<Int64> = []
+    /// Operations in flight, so a lost app can stop them.
+    private var running: Set<Int64> = []
+    /// The app is gone: nothing will read replies or clean up after us.
+    private var ended = false
+    private let work = DispatchQueue(label: "dev.projectzip.engine.work", qos: .userInitiated, attributes: .concurrent)
+
+    init(connection: NSXPCConnection) {
+        self.connection = connection
+    }
+
+    /// One open archive. The engine allows one operation per archive at a
+    /// time; the lock serializes them (a drag-out while extracting).
+    final class Handle {
+        let ptr: OpaquePointer
+        let lock = NSLock()
+        init(_ ptr: OpaquePointer) { self.ptr = ptr }
+        deinit { arc_close(ptr) }
+    }
+
+    // MARK: - Calls
+
+    func open(path: String, password: String?, reply: @escaping (Int64, Data) -> Void) {
+        work.async {
+            var out: OpaquePointer?
+            let raw = path.withCString { p in
+                if let password {
+                    return password.withCString { arc_open(p, $0, &out) }
+                }
+                return arc_open(p, nil, &out)
+            }
+            let envelope = Self.take(raw)
+            guard let out else { reply(0, envelope); return }
+            reply(self.register(Handle(out)), envelope)
+        }
+    }
+
+    func setEncoding(handle: Int64, id: String, reply: @escaping (Data) -> Void) {
+        work.async {
+            guard let h = self.handle(handle) else { reply(Self.unknownHandle(handle)); return }
+            h.lock.lock()
+            defer { h.lock.unlock() }
+            reply(Self.take(id.withCString { arc_set_encoding(h.ptr, $0) }))
+        }
+    }
+
+    func extract(handle: Int64, request: Data, operation: Int64, reply: @escaping (Data) -> Void) {
+        work.async {
+            guard let h = self.handle(handle) else { reply(Self.unknownHandle(handle)); return }
+            let op = Unmanaged.passRetained(Operation(id: operation, server: self))
+            defer { op.release() }
+            self.start(operation)
+            h.lock.lock()
+            let raw = String(decoding: request, as: UTF8.self).withCString {
+                arc_extract(h.ptr, $0, progressCallback, op.toOpaque())
+            }
+            h.lock.unlock()
+            if self.finish(operation) {
+                Self.removeOrphanedDestination(request)
+            }
+            reply(Self.take(raw))
+        }
+    }
+
+    func compress(request: Data, operation: Int64, reply: @escaping (Data) -> Void) {
+        work.async {
+            let op = Unmanaged.passRetained(Operation(id: operation, server: self))
+            defer { op.release() }
+            self.start(operation)
+            // A cancelled compression removes its own temporary output.
+            let raw = String(decoding: request, as: UTF8.self).withCString {
+                arc_compress($0, progressCallback, op.toOpaque())
+            }
+            _ = self.finish(operation)
+            reply(Self.take(raw))
+        }
+    }
+
+    func cancel(operation: Int64) {
+        lock.lock()
+        cancelled.insert(operation)
+        lock.unlock()
+    }
+
+    func close(handle: Int64) {
+        lock.lock()
+        let removed = handles.removeValue(forKey: handle) != nil
+        let nowEmpty = handles.isEmpty
+        lock.unlock()
+        if removed && nowEmpty { KeepAlive.release() }
+    }
+
+    /// The app went away: stop what it started and drop what it had open.
+    func connectionEnded() {
+        lock.lock()
+        ended = true
+        cancelled.formUnion(running)
+        let had = !handles.isEmpty
+        handles.removeAll()
+        lock.unlock()
+        if had { KeepAlive.release() }
+    }
+
+    // MARK: - Bookkeeping
+
+    private func register(_ h: Handle) -> Int64 {
+        lock.lock()
+        let id = nextHandle
+        nextHandle += 1
+        let wasEmpty = handles.isEmpty
+        handles[id] = h
+        lock.unlock()
+        if wasEmpty { KeepAlive.hold() }
+        return id
+    }
+
+    private func handle(_ id: Int64) -> Handle? {
+        lock.lock()
+        defer { lock.unlock() }
+        return handles[id]
+    }
+
+    fileprivate func isCancelled(_ operation: Int64) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled.contains(operation)
+    }
+
+    private func start(_ operation: Int64) {
+        lock.lock()
+        running.insert(operation)
+        if ended { cancelled.insert(operation) }
+        lock.unlock()
+    }
+
+    /// Returns true when the app was lost while the operation ran.
+    private func finish(_ operation: Int64) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        running.remove(operation)
+        cancelled.remove(operation)
+        return ended
+    }
+
+    /// The extraction's destination is the app's staging folder, which the
+    /// app removes when an extraction fails. With the app gone that cleanup
+    /// never comes, so the service does it, or a hidden partial copy stays
+    /// next to the user's archive.
+    private static func removeOrphanedDestination(_ request: Data) {
+        guard let obj = try? JSONSerialization.jsonObject(with: request) as? [String: Any],
+              let dest = obj["dest"] as? String else {
+            NSLog("ArcEngine: extract request without dest; nothing to clean up")
+            return
+        }
+        do {
+            try FileManager.default.removeItem(atPath: dest)
+        } catch {
+            NSLog("ArcEngine: could not remove orphaned staging folder %@: %@", dest, error.localizedDescription)
+        }
+    }
+
+    fileprivate func progress(_ operation: Int64, _ done: UInt64, _ total: UInt64) {
+        (connection.remoteObjectProxy as? EngineProgressProtocol)?.progress(operation: operation, done: done, total: total)
+    }
+
+    private static func take(_ raw: UnsafeMutablePointer<CChar>?) -> Data {
+        // The engine answers every call with a string; nil is a broken build.
+        guard let raw else { fatalError("arccore returned no result") }
+        defer { arc_string_free(raw) }
+        return Data(bytes: raw, count: strlen(raw))
+    }
+
+    private static func unknownHandle(_ id: Int64) -> Data {
+        Data(#"{"err":{"kind":"other","detail":"archive handle \#(id) is not open in the engine service"}}"#.utf8)
+    }
+}
+
+/// Context handed through the engine's progress callback.
+private final class Operation {
+    let id: Int64
+    weak var server: EngineServer?
+    init(id: Int64, server: EngineServer) {
+        self.id = id
+        self.server = server
+    }
+}
+
+private let progressCallback: ArcProgressFn = { ctx, done, total in
+    guard let ctx else { fatalError("progress callback without context") }
+    let op = Unmanaged<Operation>.fromOpaque(ctx).takeUnretainedValue()
+    guard let server = op.server else { return false }
+    server.progress(op.id, done, total)
+    return !server.isCancelled(op.id)
+}
+
+/// While any archive is open, the service must not exit for being idle:
+/// the app holds handles into this process.
+enum KeepAlive {
+    private static let lock = NSLock()
+    private static var count = 0
+
+    static func hold() {
+        lock.lock()
+        defer { lock.unlock() }
+        if count == 0 { xpc_transaction_begin() }
+        count += 1
+    }
+
+    static func release() {
+        lock.lock()
+        defer { lock.unlock() }
+        precondition(count > 0, "keep-alive released more often than held")
+        count -= 1
+        if count == 0 { xpc_transaction_end() }
+    }
+}

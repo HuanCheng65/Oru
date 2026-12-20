@@ -26,7 +26,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launchedWithFiles = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        Engine.configure()
         TempFiles.removeStale()
     }
 

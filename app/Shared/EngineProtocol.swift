@@ -1,0 +1,29 @@
+import Foundation
+
+// The interface between the app and its engine service (ArcEngine.xpc).
+// The service parses untrusted archives in its own process, so a crash in
+// a decoder ends that process, not the app. Results travel as the engine's
+// own JSON envelope ({"ok": …} / {"err": …}); file data never crosses the
+// connection: the service reads and writes the user's files itself.
+
+enum EngineService {
+    static let name = "dev.projectzip.app.engine"
+}
+
+@objc protocol EngineServiceProtocol {
+    /// Opens an archive. `handle` is 0 when the envelope carries an error.
+    func open(path: String, password: String?, reply: @escaping (_ handle: Int64, _ envelope: Data) -> Void)
+    func setEncoding(handle: Int64, id: String, reply: @escaping (_ envelope: Data) -> Void)
+    /// `request` is the engine's ExtractRequest JSON. Progress arrives through
+    /// EngineProgressProtocol under `operation` until the reply.
+    func extract(handle: Int64, request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
+    func compress(request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
+    /// Asks a running operation to stop; its reply then carries "cancelled".
+    func cancel(operation: Int64)
+    func close(handle: Int64)
+}
+
+/// Exported by the app on the same connection.
+@objc protocol EngineProgressProtocol {
+    func progress(operation: Int64, done: UInt64, total: UInt64)
+}

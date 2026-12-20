@@ -15,6 +15,10 @@ targets:
     platform: macOS
     sources:
       - path: Sources
+      - path: Shared
+    dependencies:
+      - target: ArcEngine
+        embed: true
     info:
       path: Sources/App/Info.plist
       properties:
@@ -50,10 +54,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.projectzip.app
         PRODUCT_NAME: ProjectZip
-        SWIFT_OBJC_BRIDGING_HEADER: Sources/Engine/Bridging.h
-        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include
-        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/release
-        OTHER_LDFLAGS: -larccore
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
         ENABLE_HARDENED_RUNTIME: NO
@@ -61,13 +61,6 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         DEAD_CODE_STRIPPING: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
-    preBuildScripts:
-      - name: Build arccore
-        basedOnDependencyAnalysis: false
-        script: |
-          set -euo pipefail
-          "$HOME/.cargo/bin/cargo" build --release --manifest-path "$PROJECT_DIR/../core/Cargo.toml"
-          "$PROJECT_DIR/../vendor/7zip/build-lib.sh"
     postBuildScripts:
       - name: Embed 7-Zip library
         basedOnDependencyAnalysis: false
@@ -79,3 +72,41 @@ targets:
           cp "$PROJECT_DIR/../vendor/7zip/lib/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
           cp "$PROJECT_DIR/../vendor/7zip/lib/License.txt" "$RES/7-Zip-License.txt"
           codesign --force --sign - "$FRAMEWORKS/lib7zarc.dylib"
+
+  # Parses untrusted archives in its own process: a decoder crash ends this
+  # service, not the app. Loads lib7zarc.dylib from the app's Frameworks.
+  ArcEngine:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: Service
+      - path: Shared
+    info:
+      path: Service/Info.plist
+      properties:
+        CFBundleDisplayName: ArcEngine
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        XPCService:
+          ServiceType: Application
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.projectzip.app.engine
+        PRODUCT_NAME: ArcEngine
+        SWIFT_OBJC_BRIDGING_HEADER: Service/Bridging.h
+        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/release
+        OTHER_LDFLAGS: -larccore
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        DEAD_CODE_STRIPPING: YES
+    preBuildScripts:
+      - name: Build arccore
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          "$HOME/.cargo/bin/cargo" build --release --manifest-path "$PROJECT_DIR/../core/Cargo.toml"
+          "$PROJECT_DIR/../vendor/7zip/build-lib.sh"

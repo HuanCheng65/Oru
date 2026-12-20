@@ -1,6 +1,7 @@
 import Foundation
 
-// Swift side of core/include/arccore.h. Every call decodes the
+// The app's side of the engine. Calls go to the engine service
+// (ArcEngine.xpc, see Shared/EngineProtocol.swift) and decode its
 // {"ok": …} / {"err": …} envelope; errors surface as `EngineError`.
 
 struct ArcEntry: Decodable, Hashable {
@@ -51,6 +52,11 @@ struct EngineError: Error, Decodable {
         case diskFull = "disk_full"
         case cancelled
         case other
+        /// The engine service ended mid-call (a decoder crashed); never sent by the engine.
+        case serviceLost = "service_lost"
+        /// The archive was opened by an engine service that has since ended
+        /// (while working on another archive); never sent by the engine.
+        case handleLost = "handle_lost"
     }
 
     let kind: Kind
@@ -76,19 +82,19 @@ private let decoder: JSONDecoder = {
     return d
 }()
 
-private func take<T: Decodable>(_ raw: UnsafeMutablePointer<CChar>?, as: T.Type) throws -> T? {
-    guard let raw else { throw EngineError(.other, "engine returned no result") }
-    defer { arc_string_free(raw) }
-    let data = Data(bytes: raw, count: strlen(raw))
-    let env = try decoder.decode(Envelope<T>.self, from: data)
+private func decode<T: Decodable>(_ envelope: Data, as: T.Type) throws -> T? {
+    let env = try decoder.decode(Envelope<T>.self, from: envelope)
     if let err = env.err { throw err }
     return env.ok
 }
 
-/// Receives progress from engine worker threads.
+/// Receives progress from the engine service and carries a cancel back to it.
 final class ProgressSink: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
+    private var finished = false
+    /// Sends the cancel to the service once the operation has started there.
+    private var sendCancel: (() -> Void)?
     private let onProgress: @Sendable (Double) -> Void
 
     init(onProgress: @escaping @Sendable (Double) -> Void) {
@@ -96,10 +102,12 @@ final class ProgressSink: @unchecked Sendable {
     }
 
     func cancel() {
-        lock.lock(); cancelled = true; lock.unlock()
+        lock.lock()
+        cancelled = true
+        let send = sendCancel
+        lock.unlock()
+        send?()
     }
-
-    private var finished = false
 
     /// Set from the worker thread once the engine call has returned.
     func markFinished() {
@@ -116,32 +124,36 @@ final class ProgressSink: @unchecked Sendable {
         return cancelled
     }
 
-    fileprivate func report(done: UInt64, total: UInt64) -> Bool {
-        onProgress(total == 0 ? 1 : Double(done) / Double(total))
-        return !isCancelled
-    }
-}
-
-private let progressCallback: ArcProgressFn = { ctx, done, total in
-    guard let ctx else { return true }
-    return Unmanaged<ProgressSink>.fromOpaque(ctx).takeUnretainedValue().report(done: done, total: total)
-}
-
-/// An open archive. The engine allows one operation per handle at a time;
-/// the lock serializes callers (e.g. a drag-out while extracting).
-final class ArchiveHandle: @unchecked Sendable {
-    private let ptr: OpaquePointer
-    private let lock = NSLock()
-
-    fileprivate init(_ ptr: OpaquePointer) { self.ptr = ptr }
-
-    fileprivate func with<T>(_ body: (OpaquePointer) throws -> T) rethrows -> T {
+    /// Ties the sink to a running operation; a cancel that came first is sent now.
+    fileprivate func attach(_ send: @escaping () -> Void) {
         lock.lock()
-        defer { lock.unlock() }
-        return try body(ptr)
+        sendCancel = send
+        let already = cancelled
+        lock.unlock()
+        if already { send() }
     }
 
-    deinit { arc_close(ptr) }
+    fileprivate func detach() {
+        lock.lock(); sendCancel = nil; lock.unlock()
+    }
+
+    fileprivate func report(done: UInt64, total: UInt64) {
+        onProgress(total == 0 ? 1 : Double(done) / Double(total))
+    }
+}
+
+/// An open archive, held by the engine service under `id`. A handle from
+/// before the service was lost refers to nothing and fails loudly.
+final class ArchiveHandle: @unchecked Sendable {
+    fileprivate let id: Int64
+    fileprivate let generation: Int
+
+    fileprivate init(id: Int64, generation: Int) {
+        self.id = id
+        self.generation = generation
+    }
+
+    deinit { EngineClient.shared.close(self) }
 }
 
 struct ExtractRequest: Encodable {
@@ -168,54 +180,143 @@ private let encoder: JSONEncoder = {
     return e
 }()
 
-enum Engine {
-    static func configure() {
-        // Embedded by the "Embed 7-Zip library" build phase.
-        guard let url = Bundle.main.privateFrameworksURL?.appendingPathComponent("lib7zarc.dylib") else {
-            fatalError("the app bundle has no Frameworks folder")
-        }
-        do {
-            _ = try take(arc_load_sevenzip(url.path), as: Nothing.self)
-        } catch {
-            fatalError("cannot load the 7-Zip library at \(url.path): \(error)")
-        }
+/// The connection to the engine service. Calls are synchronous: every
+/// caller already runs on a worker thread.
+private final class EngineClient: NSObject, EngineProgressProtocol, @unchecked Sendable {
+    static let shared = EngineClient()
+
+    private let lock = NSLock()
+    private var connection: NSXPCConnection?
+    /// Bumped when the service is lost; handles of an older generation are dead.
+    private var generation = 0
+    private var nextOperation: Int64 = 1
+    private var sinks: [Int64: ProgressSink] = [:]
+
+    private func current() -> (NSXPCConnection, Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let connection { return (connection, generation) }
+        let c = NSXPCConnection(serviceName: EngineService.name)
+        c.remoteObjectInterface = NSXPCInterface(with: EngineServiceProtocol.self)
+        c.exportedInterface = NSXPCInterface(with: EngineProgressProtocol.self)
+        c.exportedObject = self
+        let lost: @Sendable () -> Void = { [weak self] in self?.serviceLost() }
+        c.interruptionHandler = lost
+        c.invalidationHandler = lost
+        c.resume()
+        connection = c
+        return (c, generation)
     }
 
-    static func open(_ url: URL, password: String?) throws -> (ArchiveHandle, ArchiveInfo) {
-        var out: OpaquePointer?
-        let raw = url.path.withCString { p in
-            if let password {
-                return password.withCString { arc_open(p, $0, &out) }
-            }
-            return arc_open(p, nil, &out)
+    /// The service crashed or was killed. In-flight calls fail through their
+    /// error handlers; every open handle is now dead. The next call starts
+    /// a fresh service.
+    private func serviceLost() {
+        lock.lock()
+        defer { lock.unlock() }
+        connection?.invalidationHandler = nil
+        connection?.interruptionHandler = nil
+        connection?.invalidate()
+        connection = nil
+        generation += 1
+    }
+
+    /// Runs one call and waits for its reply; also returns the service
+    /// generation the call went to.
+    func call<T>(_ handle: ArchiveHandle?, _ body: (EngineServiceProtocol, @escaping (T) -> Void) -> Void) throws -> (T, Int) {
+        let (c, gen) = current()
+        if let handle, handle.generation != gen {
+            throw EngineError(.handleLost, "archive was opened by an engine service that has since ended")
         }
-        let info = try take(raw, as: ArchiveInfo.self)
-        guard let out, let info else { throw EngineError(.other, "open returned no handle") }
-        return (ArchiveHandle(out), info)
+        var failure: Error?
+        var result: T?
+        guard let proxy = c.synchronousRemoteObjectProxyWithErrorHandler({ failure = $0 }) as? EngineServiceProtocol else {
+            fatalError("the engine connection's proxy does not conform to EngineServiceProtocol")
+        }
+        body(proxy) { result = $0 }
+        if let failure { throw EngineError(.serviceLost, String(describing: failure)) }
+        guard let result else { throw EngineError(.serviceLost, "the engine service sent no reply") }
+        return (result, gen)
+    }
+
+    /// An operation with progress and cancel; `run` gets its id.
+    func operation(_ sink: ProgressSink, _ run: (Int64) throws -> Data) throws -> Data {
+        lock.lock()
+        let op = nextOperation
+        nextOperation += 1
+        sinks[op] = sink
+        lock.unlock()
+        sink.attach { [weak self] in self?.cancel(op) }
+        defer {
+            sink.detach()
+            lock.lock(); sinks[op] = nil; lock.unlock()
+        }
+        return try run(op)
+    }
+
+    private func cancel(_ op: Int64) {
+        let (c, _) = current()
+        (c.remoteObjectProxy as? EngineServiceProtocol)?.cancel(operation: op)
+    }
+
+    func close(_ handle: ArchiveHandle) {
+        lock.lock()
+        let live = handle.generation == generation ? connection : nil
+        lock.unlock()
+        (live?.remoteObjectProxy as? EngineServiceProtocol)?.close(handle: handle.id)
+    }
+
+    func progress(operation: Int64, done: UInt64, total: UInt64) {
+        lock.lock()
+        let sink = sinks[operation]
+        lock.unlock()
+        sink?.report(done: done, total: total)
+    }
+}
+
+enum Engine {
+    static func open(_ url: URL, password: String?) throws -> (ArchiveHandle, ArchiveInfo) {
+        let ((id, envelope), gen): ((Int64, Data), Int) = try EngineClient.shared.call(nil) { proxy, reply in
+            proxy.open(path: url.path, password: password) { reply(($0, $1)) }
+        }
+        // Take ownership first, so an error after this still closes it.
+        let handle = id == 0 ? nil : ArchiveHandle(id: id, generation: gen)
+        guard let info = try decode(envelope, as: ArchiveInfo.self), let handle else {
+            throw EngineError(.other, "open returned no archive")
+        }
+        return (handle, info)
     }
 
     static func setEncoding(_ h: ArchiveHandle, id: String) throws -> ArchiveInfo {
-        let raw = h.with { ptr in id.withCString { arc_set_encoding(ptr, $0) } }
-        guard let info = try take(raw, as: ArchiveInfo.self) else {
+        let (envelope, _): (Data, Int) = try EngineClient.shared.call(h) { proxy, reply in
+            proxy.setEncoding(handle: h.id, id: id, reply: reply)
+        }
+        guard let info = try decode(envelope, as: ArchiveInfo.self) else {
             throw EngineError(.other, "set_encoding returned nothing")
         }
         return info
     }
 
     static func extract(_ h: ArchiveHandle, _ req: ExtractRequest, sink: ProgressSink) throws {
-        let json = String(decoding: try encoder.encode(req), as: UTF8.self)
-        let ctx = Unmanaged.passRetained(sink)
-        defer { ctx.release() }
-        let raw = h.with { ptr in json.withCString { arc_extract(ptr, $0, progressCallback, ctx.toOpaque()) } }
-        _ = try take(raw, as: Nothing.self)
+        let json = try encoder.encode(req)
+        let client = EngineClient.shared
+        let envelope = try client.operation(sink) { op in
+            try client.call(h) { proxy, reply in
+                proxy.extract(handle: h.id, request: json, operation: op, reply: reply)
+            }.0
+        }
+        _ = try decode(envelope, as: Nothing.self)
     }
 
     static func compress(_ req: CompressRequest, sink: ProgressSink) throws -> CompressResult {
-        let json = String(decoding: try encoder.encode(req), as: UTF8.self)
-        let ctx = Unmanaged.passRetained(sink)
-        defer { ctx.release() }
-        let raw = json.withCString { arc_compress($0, progressCallback, ctx.toOpaque()) }
-        guard let r = try take(raw, as: CompressResult.self) else {
+        let json = try encoder.encode(req)
+        let client = EngineClient.shared
+        let envelope = try client.operation(sink) { op in
+            try client.call(nil) { proxy, reply in
+                proxy.compress(request: json, operation: op, reply: reply)
+            }.0
+        }
+        guard let r = try decode(envelope, as: CompressResult.self) else {
             throw EngineError(.other, "compress returned nothing")
         }
         return r

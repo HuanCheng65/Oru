@@ -504,6 +504,13 @@ final class ArchiveSession: ObservableObject {
             return Problem(title: title, message: "压缩包里有两个文件的名称只差大小写，无法放在同一个文件夹里。", detail: detail)
         case .diskFull:
             return Problem(title: title, message: "磁盘空间不足。", detail: detail)
+        case .serviceLost:
+            // The engine process crashed on this archive's data.
+            return Problem(title: title, message: "压缩包可能已损坏。", detail: detail)
+        case .handleLost:
+            // The engine crashed on another archive; this one is intact but
+            // its handle died with that process.
+            return Problem(title: title, message: "需要重新打开这个压缩包。", detail: detail)
         case .needPassword, .wrongPassword, .cancelled, .other:
             return Problem(title: title, message: nil, detail: detail)
         }
