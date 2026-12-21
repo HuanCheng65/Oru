@@ -53,6 +53,8 @@ pub struct ArchiveInfo {
     pub zip_encryption: Option<ZipEncryption>,
     /// A 7z's file list is encrypted: names need the password.
     pub names_encrypted: bool,
+    /// The comment stored for the whole archive (ZIP, RAR), if it has one.
+    pub comment: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

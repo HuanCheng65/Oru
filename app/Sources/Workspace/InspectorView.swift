@@ -106,6 +106,8 @@ struct InspectorView: View {
         preview = session.preview
     }
     @State private var showingEncoding = false
+    /// A long 备注 shown whole; back to its first lines in another archive.
+    @State private var showingFullComment = false
 
     var body: some View {
         let nodes = session.selectedNodes
@@ -290,8 +292,12 @@ struct InspectorView: View {
                     }
                 }
             }
+            if let comment = session.current?.info.comment {
+                commentFact(comment)
+            }
         }
         .font(.system(size: 12))
+        .onChange(of: session.levelKey) { showingFullComment = false }
         // 显示 › 更改编码… opens the menu here.
         .onReceive(NotificationCenter.default.publisher(for: .showEncodingMenu)) { n in
             if n.object as AnyObject === session, session.canChangeEncoding { showingEncoding = true }
@@ -308,6 +314,27 @@ struct InspectorView: View {
 
     /// Label and value on one line, or the value under the label when the
     /// two do not fit side by side (longer languages, long encoding names).
+    /// 备注: under its label, as it may run to many lines; a long one shows
+    /// its first lines until 显示全部.
+    private func commentFact(_ comment: String) -> some View {
+        let long = comment.split(separator: "\n", omittingEmptySubsequences: false).count > Self.commentLines
+            || comment.count > 160
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Comment", comment: "The comment stored in an archive, in the inspector").foregroundStyle(.secondary)
+            Text(verbatim: comment)
+                .lineLimit(showingFullComment || !long ? nil : Self.commentLines)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            if long {
+                Button(showingFullComment ? "Show Less" : "Show All") { showingFullComment.toggle() }
+                    .buttonStyle(.link)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private static let commentLines = 4
+
     private func fact<V: View>(_ label: LocalizedStringKey, @ViewBuilder value: () -> V) -> some View {
         let v = value()
         return ViewThatFits(in: .horizontal) {

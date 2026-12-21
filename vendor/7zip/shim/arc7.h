@@ -88,6 +88,10 @@ int32_t arc7_open(const char *path, const char *password, arc7_archive **out, ar
 
 uint32_t arc7_count(const arc7_archive *a);
 
+/* The archive's comment (kpidComment) in UTF-8, valid until arc7_close;
+ * NULL when it has none. */
+const char *arc7_comment(const arc7_archive *a);
+
 /* Fills `out`; its strings stay valid until arc7_close. */
 int32_t arc7_item_info(const arc7_archive *a, uint32_t index, arc7_item *out);
 

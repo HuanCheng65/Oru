@@ -57,17 +57,22 @@ fn decode_cp437(raw: &[u8]) -> String {
         .collect()
 }
 
-/// Decode one stored name with the archive's legacy encoding `id`.
-/// Returns the name normalized for use as a path: NFC, `/` separators.
-pub fn decode_name(raw: &[u8], id: &str) -> String {
-    let text = if let Ok(s) = std::str::from_utf8(raw) {
+/// `raw` as text: UTF-8 if it is valid UTF-8, else in encoding `id`.
+pub fn decode_text(raw: &[u8], id: &str) -> String {
+    if let Ok(s) = std::str::from_utf8(raw) {
         s.to_owned()
     } else if id == "cp437" {
         decode_cp437(raw)
     } else {
         let enc = encoding_for(id).unwrap_or_else(|| panic!("unknown encoding id {id}"));
         enc.decode_without_bom_handling(raw).0.into_owned()
-    };
+    }
+}
+
+/// Decode one stored name with the archive's legacy encoding `id`.
+/// Returns the name normalized for use as a path: NFC, `/` separators.
+pub fn decode_name(raw: &[u8], id: &str) -> String {
+    let text = decode_text(raw, id);
     // Separators are fixed after decoding: in Shift_JIS and Big5 the byte 0x5C
     // can be the second half of a character, so it must not be split on.
     text.replace('\\', "/").nfc().collect()

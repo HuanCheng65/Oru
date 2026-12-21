@@ -186,6 +186,7 @@ impl TarBackend {
             volumes: 1,
             zip_encryption: None,
             names_encrypted: false,
+            comment: None,
         }
     }
 

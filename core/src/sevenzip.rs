@@ -67,6 +67,7 @@ struct Callbacks {
 
 type OpenFn = unsafe extern "C" fn(*const c_char, *const c_char, *mut *mut c_void, *mut Status) -> i32;
 type CountFn = unsafe extern "C" fn(*const c_void) -> u32;
+type CommentFn = unsafe extern "C" fn(*const c_void) -> *const c_char;
 type ItemFn = unsafe extern "C" fn(*const c_void, u32, *mut Item) -> i32;
 type ExtractFn =
     unsafe extern "C" fn(*mut c_void, *const u32, u32, *const c_char, *const Callbacks, *mut Status) -> i32;
@@ -128,6 +129,7 @@ struct Lib {
     path: PathBuf,
     open: OpenFn,
     count: CountFn,
+    comment: CommentFn,
     item: ItemFn,
     extract: ExtractFn,
     close: CloseFn,
@@ -176,6 +178,7 @@ pub fn load_library(path: &Path) -> Result<()> {
             path: path.to_owned(),
             open: std::mem::transmute::<*mut c_void, OpenFn>(sym("arc7_open")?),
             count: std::mem::transmute::<*mut c_void, CountFn>(sym("arc7_count")?),
+            comment: std::mem::transmute::<*mut c_void, CommentFn>(sym("arc7_comment")?),
             item: std::mem::transmute::<*mut c_void, ItemFn>(sym("arc7_item_info")?),
             extract: std::mem::transmute::<*mut c_void, ExtractFn>(sym("arc7_extract")?),
             close: std::mem::transmute::<*mut c_void, CloseFn>(sym("arc7_close")?),
@@ -311,6 +314,8 @@ pub struct SevenBackend {
     volumes: u32,
     /// The item list itself was encrypted: opening asked for the password.
     names_encrypted: bool,
+    /// The archive's comment (RAR, ZIP read by 7-Zip), if it has one.
+    comment: Option<String>,
     entries: Vec<Entry>,
     metas: Vec<Meta>,
     password: Option<String>,
@@ -358,6 +363,8 @@ impl SevenBackend {
             split: !inner.is_empty(),
             volumes: st.volumes,
             names_encrypted: st.password_asked != 0,
+            // SAFETY: handle is live; the string stays valid until arc7_close, and is copied now.
+            comment: opt_cstr(unsafe { (lib.comment)(handle) }).filter(|c| !c.trim().is_empty()),
             format: if inner.is_empty() { cstr(&st.format) } else { inner }.to_lowercase(),
             entries: Vec::new(),
             metas: Vec::new(),
@@ -437,6 +444,7 @@ impl SevenBackend {
             volumes: self.volumes,
             zip_encryption: None,
             names_encrypted: self.names_encrypted,
+            comment: self.comment.clone(),
         }
     }
 

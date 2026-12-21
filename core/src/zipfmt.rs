@@ -164,7 +164,21 @@ impl ZipBackend {
             volumes: 1,
             zip_encryption: self.encryption,
             names_encrypted: false,
+            comment: self.comment(),
         }
+    }
+
+    /// The archive's comment, in the encoding the names are read in; one
+    /// that is not UTF-8 beside UTF-8 names gets its own guess.
+    fn comment(&self) -> Option<String> {
+        let raw = self.archive.comment();
+        let id = match (std::str::from_utf8(raw), &self.encoding) {
+            (Ok(_), _) => "utf-8".to_owned(),
+            (Err(_), Some(e)) => e.current.clone(),
+            (Err(_), None) => encoding::detect(&[raw]).expect("text that is not UTF-8 always gets a guess").current,
+        };
+        let text = encoding::decode_text(raw, &id);
+        (!text.trim().is_empty()).then_some(text)
     }
 
     pub fn set_encoding(&mut self, id: &str) -> Result<()> {

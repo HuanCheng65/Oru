@@ -42,6 +42,8 @@ struct ArchiveInfo: Decodable {
     let zipEncryption: ZipEncryption?
     /// A 7z's file list is encrypted.
     let namesEncrypted: Bool
+    /// The comment stored for the whole archive (ZIP, RAR), if any.
+    let comment: String?
 
     enum ZipEncryption: String, Decodable { case standard, aes256 }
 }

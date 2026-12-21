@@ -219,6 +219,8 @@ struct arc7_archive
   CMyComPtr<IInArchive> Arc;
   std::vector<std::string> Paths, Links, Hards;
   std::vector<arc7_item> Items;
+  std::string Comment;
+  bool HasComment = false;
 };
 
 static UInt32 ReadErrorFlags(IInArchive *a)
@@ -326,6 +328,12 @@ static std::string ExtOf(const std::string &name)
 
 static HRESULT ReadItems(arc7_archive *a)
 {
+  CPropVariant comment;
+  if (a->Arc->GetArchiveProperty(kpidComment, &comment) == S_OK && comment.vt == VT_BSTR)
+  {
+    a->Comment = ToUtf8(UString(comment.bstrVal));
+    a->HasComment = true;
+  }
   UInt32 n = 0;
   RINOK(a->Arc->GetNumberOfItems(&n))
   a->Paths.resize(n);
@@ -507,6 +515,11 @@ int32_t arc7_open(const char *path, const char *password, arc7_archive **out, ar
 uint32_t arc7_count(const arc7_archive *a)
 {
   return (uint32_t)a->Items.size();
+}
+
+const char *arc7_comment(const arc7_archive *a)
+{
+  return a->HasComment ? a->Comment.c_str() : NULL;
 }
 
 int32_t arc7_item_info(const arc7_archive *a, uint32_t index, arc7_item *out)

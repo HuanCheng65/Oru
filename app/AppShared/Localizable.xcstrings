@@ -1037,6 +1037,23 @@
         }
       }
     },
+    "Comment": {
+      "comment": "The comment stored in an archive, in the inspector",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备注"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "備註"
+          }
+        }
+      }
+    },
     "Compress": {
       "localizations": {
         "zh-Hans": {
@@ -3272,6 +3289,22 @@
         }
       }
     },
+    "Show All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示全部"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "顯示全部"
+          }
+        }
+      }
+    },
     "Show Details": {
       "localizations": {
         "zh-Hans": {
@@ -3300,6 +3333,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "在 Finder 中顯示"
+          }
+        }
+      }
+    },
+    "Show Less": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "收合"
           }
         }
       }
