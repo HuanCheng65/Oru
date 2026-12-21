@@ -1,17 +1,20 @@
 //! ZIP backend on the `zip` crate: raw names, own encoding handling,
 //! parallel extraction through `Sink`.
-use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::fs::{self, File};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::FileExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rayon::prelude::*;
-use zip::ZipArchive;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+use crate::compress::{self, tempfile_in, write_items, Item, Zw};
 use crate::encoding;
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest};
+use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, UpdateRequest, UpdateResult};
+use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::macmeta;
 use crate::sink::{ensure_space, whole_seconds, Progress, Sink};
@@ -70,6 +73,7 @@ struct Meta {
 }
 
 pub struct ZipBackend {
+    path: PathBuf,
     archive: ZipArchive<SharedFile>,
     metas: Vec<Meta>,
     encoding: Option<EncodingInfo>,
@@ -119,7 +123,7 @@ impl ZipBackend {
         }
         let names: Vec<&[u8]> = metas.iter().filter(|m| !m.junk).map(|m| m.raw.as_slice()).collect();
         let encoding = encoding::detect(&names);
-        Ok(ZipBackend { archive, metas, encoding })
+        Ok(ZipBackend { path: path.to_owned(), archive, metas, encoding })
     }
 
     fn enc_id(&self) -> &str {
@@ -149,6 +153,7 @@ impl ZipBackend {
             total_size: Some(entries.iter().filter(|e| !e.is_dir).filter_map(|e| e.size).sum()),
             entries,
             encoding: self.encoding.clone(),
+            editable: true,
         }
     }
 
@@ -215,6 +220,112 @@ impl ZipBackend {
         sink.finish()?;
         macmeta::restore(root, &meta)?;
         progress.finish()
+    }
+}
+
+impl ZipBackend {
+    /// Writes the edited archive beside this one. Kept entries are copied
+    /// as stored (encrypted ones stay encrypted without the password);
+    /// added files are encrypted like the archive's smallest encrypted
+    /// entry, after the password has opened that entry.
+    pub fn update(&mut self, req: &UpdateRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<UpdateResult> {
+        let id = self.enc_id().to_owned();
+        let existing: Vec<Existing> = self
+            .metas
+            .iter()
+            .enumerate()
+            .map(|(i, m)| Existing {
+                index: i as u32,
+                path: encoding::decode_name(&m.raw, &id).trim_matches('/').to_owned(),
+                is_dir: m.is_dir,
+                hidden: m.junk,
+            })
+            .collect();
+        let plan = update::plan(req, &existing)?;
+        let encrypted: Vec<usize> = (0..self.metas.len()).filter(|&i| !self.metas[i].junk && self.metas[i].encrypted).collect();
+        if req.password.is_some() && encrypted.is_empty() {
+            return Err(ArcError::Other("update request has a password but nothing in the archive is encrypted".into()));
+        }
+        let mut opts = SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)
+            .compression_level(Some(compress::NORMAL_ZIP_LEVEL));
+        // The crate's parallel path cannot encrypt.
+        let encrypting = plan.adds_data() && !encrypted.is_empty();
+        if encrypting && req.password.is_none() {
+            return Err(ArcError::NeedPassword);
+        }
+        // A password given is proven, whether or not it is used: the app
+        // remembers one that saving accepted.
+        if let Some(pw) = req.password.as_deref() {
+            let sample = *encrypted.iter().min_by_key(|&&i| self.metas[i].packed).expect("checked above");
+            let mut z = self.archive.clone();
+            // The whole entry is read: its CRC (ZipCrypto) or MAC (AES)
+            // proves the password, which the header check alone does not.
+            let mut f = z.by_index_decrypt(sample, pw.as_bytes())?;
+            io::copy(&mut f, &mut io::sink()).map_err(ArcError::from)?;
+            drop(f);
+            if encrypting {
+                opts = match z.get_aes_verification_key_and_salt(sample)? {
+                    Some(aes) => opts.with_aes_encryption(aes.aes_mode, pw),
+                    None => {
+                        use zip::unstable::write::FileOptionsExt;
+                        opts.with_deprecated_encryption(pw.as_bytes())?
+                    }
+                };
+            }
+        }
+        // Names stored in a legacy encoding are written as UTF-8, read as
+        // they are shown: a renamed entry gets a UTF-8 name, and readers
+        // guess one encoding per archive, so mixing the two would garble
+        // either the renamed names or the rest.
+        let rename_all = self.encoding.is_some();
+        let total: u64 = plan
+            .steps
+            .iter()
+            .map(|s| match s {
+                Step::Keep { index, .. } => self.metas[*index as usize].packed,
+                Step::New(Item::File { size, .. }) => *size,
+                Step::New(_) => 0,
+            })
+            .sum();
+        let progress = crate::sink::Progress::new(total.max(1), cb);
+        let tmp = tempfile_in(&self.path)?;
+        let file = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        let mut zw: Zw = ZipWriter::new(io::BufWriter::with_capacity(1 << 20, file));
+        let parallel = !encrypting;
+        let written = (|| -> Result<()> {
+            zw.set_raw_comment(self.archive.comment().into())?;
+            let mut z = self.archive.clone();
+            let mut run: Vec<Item> = Vec::new();
+            for step in plan.steps {
+                match step {
+                    Step::New(item) => run.push(item),
+                    Step::Keep { index, path, is_dir, renamed } => {
+                        write_items(&mut zw, &run, opts, compress::NORMAL_ZIP_LEVEL, parallel, &progress)?;
+                        run.clear();
+                        progress.check()?;
+                        let f = z.by_index_raw(index as usize)?;
+                        let packed = f.compressed_size();
+                        if renamed || rename_all {
+                            zw.raw_copy_file_rename(f, if is_dir { format!("{path}/") } else { path })?;
+                        } else {
+                            zw.raw_copy_file(f)?;
+                        }
+                        progress.add(packed)?;
+                    }
+                }
+            }
+            write_items(&mut zw, &run, opts, compress::NORMAL_ZIP_LEVEL, parallel, &progress)?;
+            let mut inner = zw.finish()?;
+            inner.flush()?;
+            inner.get_ref().sync_all()?;
+            progress.finish()
+        })();
+        if let Err(e) = written {
+            fs::remove_file(&tmp)?;
+            return Err(e);
+        }
+        Ok(UpdateResult { output: tmp.to_string_lossy().into_owned(), renamed: plan.renamed })
     }
 }
 

@@ -182,6 +182,7 @@ impl TarBackend {
             total_size: Some(entries.iter().filter_map(|e| e.size).sum()),
             entries,
             encoding: self.encoding.clone(),
+            editable: false,
         }
     }
 

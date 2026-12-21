@@ -44,6 +44,8 @@ pub struct ArchiveInfo {
     pub needs_password: bool,
     /// Sum of uncompressed sizes of all files; `None` when any is unknown.
     pub total_size: Option<u64>,
+    /// `update` can write an edited copy: a ZIP, or a 7z that is not split.
+    pub editable: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -131,4 +133,39 @@ pub struct CompressResult {
     pub files: u64,
     /// The files written: the archive, or its volumes in order.
     pub outputs: Vec<String>,
+}
+
+/// One item of an edited archive.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum UpdateItem {
+    /// An entry of the archive (`Entry::index`), copied as it is stored,
+    /// at `path`: its own, or a new one when renamed.
+    Keep { index: u32, path: String },
+    /// A file or folder from disk, with everything inside it, added as
+    /// compressing adds it (Finder files left out, names made usable on
+    /// Windows); `path` is where it goes in the archive.
+    Add { source: String, path: String },
+    /// An empty folder.
+    Folder { path: String },
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateRequest {
+    /// Everything the edited archive holds, in order. Entries not kept are
+    /// left out; the hidden Finder entries follow the entries they belong to.
+    pub items: Vec<UpdateItem>,
+    /// Needed when the archive has encrypted entries: a ZIP's to encrypt
+    /// added files the same way, a 7z's for every edit (encrypted solid
+    /// blocks may be repacked). Refused when nothing is encrypted.
+    pub password: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UpdateResult {
+    /// The edited archive, a hidden file beside the original; the caller
+    /// moves it into place.
+    pub output: String,
+    /// Added names changed so Windows can use them: (original, written).
+    pub renamed: Vec<(String, String)>,
 }

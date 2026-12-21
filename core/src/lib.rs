@@ -13,6 +13,7 @@ pub mod select;
 pub mod sevenzip;
 pub mod sink;
 pub mod tarfmt;
+pub mod update;
 pub mod volumes;
 pub mod zipfmt;
 
@@ -22,7 +23,7 @@ use std::path::Path;
 
 use archive::Archive;
 use error::{ArcError, Result};
-use model::{CompressRequest, ExtractRequest};
+use model::{CompressRequest, ExtractRequest, UpdateRequest};
 
 pub struct ArcHandle(Archive);
 
@@ -132,6 +133,23 @@ pub unsafe extern "C" fn arc_compress(
         let req: CompressRequest = serde_json::from_str(unsafe { str_arg(request_json) }?).map_err(ArcError::other)?;
         let ctx = &ctx;
         compress::compress(&req, &move |done, total| cb(ctx.0, done, total))
+    })
+}
+
+/// Write an edited copy of the archive beside it. Result: UpdateResult.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn arc_update(
+    h: *mut ArcHandle,
+    request_json: *const c_char,
+    cb: ArcProgressFn,
+    ctx: *mut c_void,
+) -> *mut c_char {
+    let ctx = Ctx(ctx);
+    guarded(|| {
+        let a = unsafe { h.as_mut() }.ok_or_else(|| ArcError::Other("null handle".into()))?;
+        let req: UpdateRequest = serde_json::from_str(unsafe { str_arg(request_json) }?).map_err(ArcError::other)?;
+        let ctx = &ctx;
+        a.0.update(&req, &move |done, total| cb(ctx.0, done, total))
     })
 }
 

@@ -70,7 +70,7 @@ pub fn windows_safe(component: &str) -> String {
     s
 }
 
-enum Item {
+pub(crate) enum Item {
     Dir { name: String, mode: u32, mtime: SystemTime },
     File { name: String, path: PathBuf, size: u64, mode: u32, mtime: SystemTime },
     Symlink { name: String, target: String, mode: u32, mtime: SystemTime },
@@ -108,9 +108,9 @@ fn at(path: &Path) -> impl Fn(io::Error) -> ArcError + '_ {
     }
 }
 
-struct Walk {
-    items: Vec<Item>,
-    renamed: Vec<(String, String)>,
+pub(crate) struct Walk {
+    pub(crate) items: Vec<Item>,
+    pub(crate) renamed: Vec<(String, String)>,
     /// Lower-cased names already used: Windows and APFS ignore case.
     used: HashMap<String, String>,
     /// A Mac backup (CompressRequest::keep_mac_metadata).
@@ -120,9 +120,19 @@ struct Walk {
 }
 
 impl Walk {
+    /// For anything but a Mac backup.
+    pub(crate) fn plain() -> Walk {
+        Walk { items: Vec::new(), renamed: Vec::new(), used: HashMap::new(), keep_mac: false, meta: Vec::new() }
+    }
+
     fn add(&mut self, fs_path: &Path, arc_parent: &str) -> Result<()> {
         let file_name = fs_path.file_name().ok_or_else(|| ArcError::Other(format!("{}: no name", fs_path.display())))?;
-        let orig = file_name.to_string_lossy().into_owned();
+        self.add_as(fs_path, arc_parent, &file_name.to_string_lossy())
+    }
+
+    /// `fs_path` and what it holds, under `name` in `arc_parent`.
+    pub(crate) fn add_as(&mut self, fs_path: &Path, arc_parent: &str, name: &str) -> Result<()> {
+        let orig = name.to_owned();
         if is_junk(&orig, self.keep_mac) {
             return Ok(());
         }
@@ -191,10 +201,14 @@ fn worth_deflating(path: &Path, head: &[u8]) -> bool {
     (out.len() as f64) < head.len() as f64 * 0.97
 }
 
+/// ZIP's deflate level and 7-Zip's level for 标准.
+pub(crate) const NORMAL_ZIP_LEVEL: i64 = 6;
+pub(crate) const NORMAL_7Z_LEVEL: i32 = 5;
+
 fn level(req: &CompressRequest) -> i64 {
     match req.level {
         Level::Fast => 1,
-        Level::Normal => 6,
+        Level::Normal => NORMAL_ZIP_LEVEL,
         Level::Small => 9,
     }
 }
@@ -292,44 +306,11 @@ fn compress_7z(
     out: &Path,
     cb: &(dyn Fn(u64, u64) -> bool + Sync),
 ) -> Result<Vec<PathBuf>> {
-    const S_IFDIR: u32 = 0o040000;
     const S_IFREG: u32 = 0o100000;
-    const S_IFLNK: u32 = 0o120000;
-    let mut new_items: Vec<NewItem> = items
-        .iter()
-        .map(|i| match i {
-            Item::Dir { name, mode, mtime } => NewItem {
-                path: name.clone(),
-                source: None,
-                link_target: None,
-                size: 0,
-                mtime: *mtime,
-                mode: S_IFDIR | mode,
-                is_dir: true,
-            },
-            Item::File { name, path, size, mode, mtime } => NewItem {
-                path: name.clone(),
-                source: Some(path.clone()),
-                link_target: None,
-                size: *size,
-                mtime: *mtime,
-                mode: S_IFREG | mode,
-                is_dir: false,
-            },
-            Item::Symlink { name, target, mode, mtime } => NewItem {
-                path: name.clone(),
-                source: None,
-                link_target: Some(target.clone()),
-                size: target.len() as u64,
-                mtime: *mtime,
-                mode: S_IFLNK | mode,
-                is_dir: false,
-            },
-        })
-        .collect();
+    let mut new_items: Vec<NewItem> = items.iter().map(sevenzip::walk_item).collect();
     let level = match req.level {
         Level::Fast => 1,
-        Level::Normal => 5,
+        Level::Normal => NORMAL_7Z_LEVEL,
         Level::Small => 9,
     };
     // 7-Zip reads every item's data from a file: the AppleDouble entries are
@@ -373,7 +354,7 @@ fn compress_7z(
 }
 
 /// A free hidden name next to `out` for writing before the final rename.
-pub(crate) fn tempfile_in(out: &Path) -> Result<PathBuf> {
+pub fn tempfile_in(out: &Path) -> Result<PathBuf> {
     let dir = out.parent().ok_or_else(|| ArcError::Other("output has no folder".into()))?;
     let base = out.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     for i in 0..1000 {
@@ -388,10 +369,28 @@ pub(crate) fn tempfile_in(out: &Path) -> Result<PathBuf> {
 fn write_all<'a>(items: &[Item], opts: FileOptions<'a, 'static, ()>, level: i64, parallel: bool, tmp: &Path, progress: &Progress) -> Result<()> {
     let f = File::create(tmp)?;
     let mut zw = ZipWriter::new(io::BufWriter::with_capacity(1 << 20, f));
+    write_items(&mut zw, items, opts, level, parallel, progress)?;
+    let mut inner = zw.finish()?;
+    inner.flush()?;
+    inner.get_ref().sync_all()?;
+    Ok(())
+}
+
+/// Adds `items` to `zw`, reading files as they go.
+pub(crate) type Zw = ZipWriter<io::BufWriter<File>>;
+
+pub(crate) fn write_items<'a>(
+    zw: &mut Zw,
+    items: &[Item],
+    opts: FileOptions<'a, 'static, ()>,
+    level: i64,
+    parallel: bool,
+    progress: &Progress,
+) -> Result<()> {
     let mut batch: Vec<(&str, FileOptions<'a, 'static, ()>, Vec<u8>)> = Vec::new();
     let mut batch_bytes = 0u64;
 
-    let flush = |zw: &mut ZipWriter<io::BufWriter<File>>, batch: &mut Vec<(&str, FileOptions<'a, 'static, ()>, Vec<u8>)>| -> Result<()> {
+    let flush = |zw: &mut Zw, batch: &mut Vec<(&str, FileOptions<'a, 'static, ()>, Vec<u8>)>| -> Result<()> {
         if batch.is_empty() {
             return Ok(());
         }
@@ -430,11 +429,11 @@ fn write_all<'a>(items: &[Item], opts: FileOptions<'a, 'static, ()>, level: i64,
                     batch_bytes += *size;
                     batch.push((name.as_str(), o, data));
                     if batch_bytes >= BATCH_BYTES {
-                        flush(&mut zw, &mut batch)?;
+                        flush(zw, &mut batch)?;
                         batch_bytes = 0;
                     }
                 } else {
-                    flush(&mut zw, &mut batch)?;
+                    flush(zw, &mut batch)?;
                     batch_bytes = 0;
                     zw.start_file(name.as_str(), o)?;
                     zw.write_all(&head)?;
@@ -452,11 +451,7 @@ fn write_all<'a>(items: &[Item], opts: FileOptions<'a, 'static, ()>, level: i64,
             }
         }
     }
-    flush(&mut zw, &mut batch)?;
-    let mut inner = zw.finish()?;
-    inner.flush()?;
-    inner.get_ref().sync_all()?;
-    Ok(())
+    flush(zw, &mut batch)
 }
 
 #[cfg(test)]

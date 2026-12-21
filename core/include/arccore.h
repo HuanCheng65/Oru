@@ -30,6 +30,10 @@ char *arc_extract(ArcHandle *h, const char *request_json, ArcProgressFn cb, ArcL
 /* request_json: CompressRequest. Result: CompressResult. */
 char *arc_compress(const char *request_json, ArcProgressFn cb, void *ctx);
 
+/* request_json: UpdateRequest. Writes the edited archive to a hidden file
+ * beside the original, which is not touched. Result: UpdateResult. */
+char *arc_update(ArcHandle *h, const char *request_json, ArcProgressFn cb, void *ctx);
+
 void arc_close(ArcHandle *h);
 void arc_string_free(char *s);
 

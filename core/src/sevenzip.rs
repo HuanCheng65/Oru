@@ -17,7 +17,9 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::macmeta;
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, Entry, ExtractRequest};
+use crate::compress::Item as WalkItem;
+use crate::model::{ArchiveInfo, Entry, ExtractRequest, UpdateRequest, UpdateResult};
+use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::sink::{ensure_space, free_space, FileOut, Progress, Sink};
 
@@ -105,6 +107,22 @@ type Create7zFn = unsafe extern "C" fn(
     *mut Status,
 ) -> i32;
 
+#[repr(C)]
+struct UpdateItemC {
+    keep_index: i64,
+    item: NewItemC,
+}
+
+type Update7zFn = unsafe extern "C" fn(
+    *mut c_void,
+    *const UpdateItemC,
+    u32,
+    *const c_char,
+    *const CreateOptions,
+    *const CreateCallbacks,
+    *mut Status,
+) -> i32;
+
 struct Lib {
     path: PathBuf,
     open: OpenFn,
@@ -113,6 +131,7 @@ struct Lib {
     extract: ExtractFn,
     close: CloseFn,
     create_7z: Create7zFn,
+    update_7z: Update7zFn,
 }
 
 static LIB: OnceLock<Lib> = OnceLock::new();
@@ -160,6 +179,7 @@ pub fn load_library(path: &Path) -> Result<()> {
             extract: std::mem::transmute::<*mut c_void, ExtractFn>(sym("arc7_extract")?),
             close: std::mem::transmute::<*mut c_void, CloseFn>(sym("arc7_close")?),
             create_7z: std::mem::transmute::<*mut c_void, Create7zFn>(sym("arc7_create_7z")?),
+            update_7z: std::mem::transmute::<*mut c_void, Update7zFn>(sym("arc7_update_7z")?),
         }
     };
     if LIB.set(lib).is_err() {
@@ -282,7 +302,12 @@ struct Meta {
 
 pub struct SevenBackend {
     handle: *mut c_void,
+    path: PathBuf,
     format: String,
+    /// Opened through 7-Zip's Split handler (a .001 file).
+    split: bool,
+    /// The item list itself was encrypted: opening asked for the password.
+    names_encrypted: bool,
     entries: Vec<Entry>,
     metas: Vec<Meta>,
     password: Option<String>,
@@ -326,6 +351,9 @@ impl SevenBackend {
         let inner = cstr(&st.inner_format);
         let mut backend = SevenBackend {
             handle,
+            path: path.to_owned(),
+            split: !inner.is_empty(),
+            names_encrypted: st.password_asked != 0,
             format: if inner.is_empty() { cstr(&st.format) } else { inner }.to_lowercase(),
             entries: Vec::new(),
             metas: Vec::new(),
@@ -401,7 +429,113 @@ impl SevenBackend {
             total_size: self.entries.iter().filter(|e| !e.is_dir).map(|e| e.size).sum(),
             entries: self.entries.clone(),
             encoding: None,
+            editable: self.editable(),
         }
+    }
+
+    fn editable(&self) -> bool {
+        self.format == "7z" && !self.split
+    }
+
+    /// Writes the edited archive beside this one: kept items are copied as
+    /// stored, except that a solid block losing items is repacked. An
+    /// encrypted archive needs its password for any edit (a repacked block
+    /// is decrypted, added items are encrypted with it), checked first;
+    /// encrypted names stay encrypted.
+    pub fn update(&mut self, req: &UpdateRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<UpdateResult> {
+        if !self.editable() {
+            return Err(ArcError::Other(format!("a {} archive{} cannot be edited", self.format, if self.split { " split into parts" } else { "" })));
+        }
+        let lib = lib()?;
+        let existing: Vec<Existing> = self
+            .metas
+            .iter()
+            .enumerate()
+            .map(|(i, m)| Existing { index: i as u32, path: m.path.clone(), is_dir: m.is_dir, hidden: macmeta::is_junk(&m.path) })
+            .collect();
+        let plan = update::plan(req, &existing)?;
+        let encrypted = self.names_encrypted || self.metas.iter().any(|m| m.encrypted);
+        let password = match (req.password.as_deref(), encrypted) {
+            (Some(_), false) => {
+                return Err(ArcError::Other("update request has a password but nothing in the archive is encrypted".into()))
+            }
+            (None, true) => return Err(ArcError::NeedPassword),
+            (pw, _) => pw,
+        };
+        if let Some(pw) = password {
+            self.check_password(pw)?;
+        }
+        let mut keep: Vec<CString> = Vec::new();
+        let mut citems = Vec::with_capacity(plan.steps.len());
+        for step in &plan.steps {
+            citems.push(match step {
+                Step::Keep { index, path, renamed, .. } => {
+                    let mut item = empty_item();
+                    if *renamed {
+                        item.path = c_ptr(&mut keep, Some(path.as_bytes()))?;
+                    }
+                    UpdateItemC { keep_index: *index as i64, item }
+                }
+                Step::New(w) => UpdateItemC { keep_index: -1, item: c_item(&mut keep, &walk_item(w))? },
+            });
+        }
+        let tmp = crate::compress::tempfile_in(&self.path)?;
+        let file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&tmp)?;
+        let options = CreateOptions { level: crate::compress::NORMAL_7Z_LEVEL, encrypt_names: self.names_encrypted as i32 };
+        let cpw = password.map(|p| CString::new(p).map_err(ArcError::other)).transpose()?;
+        let handle = self.handle;
+        let out = write_out(Out::File { file, tmp }, cb, |callbacks, st| {
+            // SAFETY: handle is open; every pointer is valid for the call.
+            unsafe {
+                (lib.update_7z)(
+                    handle,
+                    citems.as_ptr(),
+                    citems.len() as u32,
+                    cpw.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
+                    &options,
+                    callbacks,
+                    st,
+                )
+            }
+        })?;
+        let Out::File { file, tmp } = out else { unreachable!("written to a file") };
+        file.sync_all()?;
+        Ok(UpdateResult { output: tmp.to_string_lossy().into_owned(), renamed: plan.renamed })
+    }
+
+    /// Proves `pw` before anything is written with it: encrypted names
+    /// were opened with the password this backend holds; otherwise the
+    /// smallest encrypted file is extracted with it, beside the archive,
+    /// and removed.
+    fn check_password(&mut self, pw: &str) -> Result<()> {
+        if self.names_encrypted {
+            return if self.password.as_deref() == Some(pw) { Ok(()) } else { Err(ArcError::WrongPassword) };
+        }
+        let sample = self
+            .entries
+            .iter()
+            .filter(|e| e.encrypted && !e.is_dir)
+            .min_by_key(|e| e.size.unwrap_or(u64::MAX))
+            .map(|e| e.index)
+            .ok_or_else(|| ArcError::Other("only hidden entries are encrypted; nothing to check the password on".into()))?;
+        let dir = crate::compress::tempfile_in(&self.path)?;
+        std::fs::create_dir(&dir)?;
+        let req = ExtractRequest {
+            indices: Some(vec![sample]),
+            dest: dir.to_string_lossy().into_owned(),
+            strip_prefix: String::new(),
+            password: Some(pw.to_owned()),
+            quarantine_from: None,
+            rename_case_collisions: true,
+            space_floor: None,
+            ask_low_space: false,
+        };
+        let result = self.extract(&req, &|_, _| true, &|_| false);
+        // The extraction's own error comes first.
+        let cleanup = std::fs::remove_dir_all(&dir);
+        result?;
+        cleanup?;
+        Ok(())
     }
 
     pub fn extract(
@@ -935,37 +1069,10 @@ pub fn create_7z(
     cb: &(dyn Fn(u64, u64) -> bool + Sync),
 ) -> Result<Vec<PathBuf>> {
     let lib = lib()?;
-    let cstring = |s: &[u8]| CString::new(s).map_err(|_| ArcError::Other("a name contains a NUL byte".into()));
     // Owned C strings for every pointer in `citems`; moving a CString keeps
     // its buffer in place.
     let mut keep: Vec<CString> = Vec::new();
-    let mut citems = Vec::with_capacity(items.len());
-    for it in items {
-        let mut ptr = |s: Option<&[u8]>| -> Result<*const c_char> {
-            match s {
-                None => Ok(std::ptr::null()),
-                Some(bytes) => {
-                    let c = cstring(bytes)?;
-                    let p = c.as_ptr();
-                    keep.push(c);
-                    Ok(p)
-                }
-            }
-        };
-        // Files dated before 1970 are stored at the epoch, as the ZIP path
-        // clamps them too.
-        let since = it.mtime.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-        citems.push(NewItemC {
-            path: ptr(Some(it.path.as_bytes()))?,
-            source: ptr(it.source.as_ref().map(|p| p.as_os_str().as_bytes()))?,
-            link_target: ptr(it.link_target.as_ref().map(|t| t.as_bytes()))?,
-            size: it.size,
-            mtime: since.as_secs() as i64,
-            mtime_nsec: since.subsec_nanos(),
-            posix_mode: it.mode,
-            is_dir: it.is_dir as u8,
-        });
-    }
+    let citems = items.iter().map(|it| c_item(&mut keep, it)).collect::<Result<Vec<_>>>()?;
     let out = match opts.volume_size {
         Some(size) => Out::Volumes(crate::volumes::Volumes::new(output, size)?),
         None => {
@@ -974,6 +1081,107 @@ pub fn create_7z(
             Out::File { file, tmp }
         }
     };
+    let options = CreateOptions { level: opts.level, encrypt_names: opts.encrypt_names as i32 };
+    let cpw = opts.password.map(|p| CString::new(p).map_err(|_| ArcError::Other("a name contains a NUL byte".into()))).transpose()?;
+    let out = write_out(out, cb, |callbacks, st| {
+        // SAFETY: every pointer is valid for the call; see arc7.h.
+        unsafe {
+            (lib.create_7z)(
+                citems.as_ptr(),
+                citems.len() as u32,
+                cpw.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
+                &options,
+                callbacks,
+                st,
+            )
+        }
+    })?;
+    out.finish(output)
+}
+
+fn c_ptr(keep: &mut Vec<CString>, s: Option<&[u8]>) -> Result<*const c_char> {
+    match s {
+        None => Ok(std::ptr::null()),
+        Some(bytes) => {
+            let c = CString::new(bytes).map_err(|_| ArcError::Other("a name contains a NUL byte".into()))?;
+            let p = c.as_ptr();
+            keep.push(c);
+            Ok(p)
+        }
+    }
+}
+
+fn empty_item() -> NewItemC {
+    NewItemC {
+        path: std::ptr::null(),
+        source: std::ptr::null(),
+        link_target: std::ptr::null(),
+        size: 0,
+        mtime: 0,
+        mtime_nsec: 0,
+        posix_mode: 0,
+        is_dir: 0,
+    }
+}
+
+/// `it` for the shim; its strings are held in `keep`.
+fn c_item(keep: &mut Vec<CString>, it: &NewItem) -> Result<NewItemC> {
+    // Files dated before 1970 are stored at the epoch, as the ZIP path
+    // clamps them too.
+    let since = it.mtime.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    Ok(NewItemC {
+        path: c_ptr(keep, Some(it.path.as_bytes()))?,
+        source: c_ptr(keep, it.source.as_ref().map(|p| p.as_os_str().as_bytes()))?,
+        link_target: c_ptr(keep, it.link_target.as_ref().map(|t| t.as_bytes()))?,
+        size: it.size,
+        mtime: since.as_secs() as i64,
+        mtime_nsec: since.subsec_nanos(),
+        posix_mode: it.mode,
+        is_dir: it.is_dir as u8,
+    })
+}
+
+/// An item found by walking files on disk, as 7-Zip stores it.
+pub(crate) fn walk_item(i: &WalkItem) -> NewItem {
+    const S_IFREG: u32 = 0o100000;
+    match i {
+        WalkItem::Dir { name, mode, mtime } => NewItem {
+            path: name.clone(),
+            source: None,
+            link_target: None,
+            size: 0,
+            mtime: *mtime,
+            mode: S_IFDIR | mode,
+            is_dir: true,
+        },
+        WalkItem::File { name, path, size, mode, mtime } => NewItem {
+            path: name.clone(),
+            source: Some(path.clone()),
+            link_target: None,
+            size: *size,
+            mtime: *mtime,
+            mode: S_IFREG | mode,
+            is_dir: false,
+        },
+        WalkItem::Symlink { name, target, mode, mtime } => NewItem {
+            path: name.clone(),
+            source: None,
+            link_target: Some(target.clone()),
+            size: target.len() as u64,
+            mtime: *mtime,
+            mode: S_IFLNK | mode,
+            is_dir: false,
+        },
+    }
+}
+
+/// Runs one of the shim's writers into `out`. On any failure, cancel
+/// included, what was written is removed.
+fn write_out(
+    out: Out,
+    cb: &(dyn Fn(u64, u64) -> bool + Sync),
+    call: impl FnOnce(&CreateCallbacks, &mut Status) -> i32,
+) -> Result<Out> {
     let ctx = CreateCtx {
         out: Mutex::new(Some(out)),
         progress: Progress::new(PROGRESS_SCALE, cb),
@@ -986,20 +1194,8 @@ pub fn create_7z(
         seek: on_create_seek,
         set_size: on_create_set_size,
     };
-    let options = CreateOptions { level: opts.level, encrypt_names: opts.encrypt_names as i32 };
-    let cpw = opts.password.map(|p| cstring(p.as_bytes())).transpose()?;
     let mut st = new_status();
-    // SAFETY: every pointer is valid for the call; see arc7.h.
-    let rc = unsafe {
-        (lib.create_7z)(
-            citems.as_ptr(),
-            citems.len() as u32,
-            cpw.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
-            &options,
-            &callbacks,
-            &mut st,
-        )
-    };
+    let rc = call(&callbacks, &mut st);
     let out = ctx.out.into_inner().expect("out lock").expect("the archive stays open until here");
     // One owner per error: a failure raised in our callbacks (disk, cancel)
     // is what stopped 7-Zip, so it comes first.
@@ -1012,9 +1208,8 @@ pub fn create_7z(
         let message = cstr(&st.message);
         return Err(ArcError::Other(if message.is_empty() { describe(&st) } else { message }));
     }
-    let written = out.finish(output)?;
     ctx.progress.finish()?;
-    Ok(written)
+    Ok(out)
 }
 
 #[cfg(test)]

@@ -4,13 +4,15 @@
 //!   arc x <archive> <empty-dest> [password]
 //!   arc xs <archive> <empty-dest> <strip-prefix> <index,...> [password]
 //!   arc enc <archive> <encoding-id>
+//!   arc u <archive> <request.json> [password-to-open]   (prints UpdateResult;
+//!         ARC_CANCEL=1 cancels at the first progress report)
 //!   arc c <output> <source>... [--pw <password> [--aes]] [--7z [--encrypt-names] [--volume <bytes>]] [--level fast|normal|small] [--mac] [--cancel-midway]
 //!
 //! ARC_7Z_LIB must point at lib7zarc.dylib (vendor/7zip/build-lib.sh).
 use std::path::Path;
 
 use arccore::archive::Archive;
-use arccore::model::{ArchiveFormat, CompressRequest, ExtractRequest, Level, ZipEncryption};
+use arccore::model::{ArchiveFormat, CompressRequest, ExtractRequest, Level, UpdateRequest, ZipEncryption};
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -63,6 +65,13 @@ fn main() {
             };
             ar.extract(&req, &progress, &low_space)?;
             Ok("extracted".to_owned())
+        }),
+        "u" => Archive::open(Path::new(&a[2]), a.get(4).map(|s| s.as_str())).and_then(|mut ar| {
+            let json = std::fs::read_to_string(&a[3]).expect("read the request");
+            let req: UpdateRequest = serde_json::from_str(&json).expect("parse the request");
+            let cancel = std::env::var("ARC_CANCEL").is_ok();
+            let r = ar.update(&req, &|d, t| !cancel && progress(d, t))?;
+            Ok(serde_json::to_string(&r).expect("json"))
         }),
         "c" => {
             let mut sources = Vec::new();

@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::Path;
 
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, ExtractRequest};
+use crate::model::{ArchiveInfo, ExtractRequest, UpdateRequest, UpdateResult};
 use crate::sevenzip::SevenBackend;
 use crate::tarfmt::{self, Codec, TarBackend};
 use crate::zipfmt::{self, ZipBackend};
@@ -88,6 +88,16 @@ impl Archive {
             Archive::Zip(z) => z.extract(req, cb),
             Archive::Seven(s) => s.extract(req, cb, low_space),
             Archive::Tar(t) => t.extract(req, cb),
+        }
+    }
+
+    /// Writes an edited copy beside the archive (see `UpdateRequest`); the
+    /// archive itself is not touched.
+    pub fn update(&mut self, req: &UpdateRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<UpdateResult> {
+        match self {
+            Archive::Zip(z) => z.update(req, cb),
+            Archive::Seven(s) => s.update(req, cb),
+            Archive::Tar(_) => Err(ArcError::Other("tar archives cannot be edited".into())),
         }
     }
 }
