@@ -212,7 +212,12 @@ impl Sink {
     }
 
     /// Record a symlink; it is created by `finish` after every regular file.
+    /// A link to /Applications, which installer disk images carry for
+    /// dragging the app onto, is not part of what they hold: left out.
     pub fn symlink(&self, rel: &Path, target: String) -> Result<()> {
+        if target.trim_end_matches('/') == "/Applications" {
+            return Ok(());
+        }
         let rel = self.claim(rel, false)?.strip_prefix(&self.root).expect("under root").to_owned();
         let escapes = target.starts_with('/') || {
             let mut depth: i64 = rel.components().count() as i64 - 1;

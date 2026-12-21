@@ -34,7 +34,8 @@ typedef struct {
   char missing_volume[512];
   /* Name of the handler that opened the archive (or last tried). */
   char format[32];
-  /* Inner handler when a .001 split was opened through "Split", or empty. */
+  /* Inner handler when a .001 split was opened through "Split", or the
+   * file system inside a disk image ("Dmg"); empty otherwise. */
   char inner_format[32];
   /* Files the opened archive spans: 1, or its parts (a split, a multi-part
    * RAR) counted as 7-Zip opened them. */
@@ -58,6 +59,7 @@ typedef struct {
   uint8_t posix_mode_defined;
   uint8_t is_dir;
   uint8_t encrypted;
+  uint8_t alt_stream;   /* an extended attribute or fork of another item, as "name:attr" */
 } arc7_item;
 
 #define ARC7_NO_DATA 2

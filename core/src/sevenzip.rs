@@ -54,6 +54,7 @@ struct Item {
     posix_mode_defined: u8,
     is_dir: u8,
     encrypted: u8,
+    alt_stream: u8,
 }
 
 #[repr(C)]
@@ -254,6 +255,17 @@ fn damage(flags: u32) -> u32 {
     flags & !(FLAG_DATA_AFTER_END | FLAG_UNCONFIRMED_START)
 }
 
+/// Files at the top of a disk image's volume that Finder hides: its
+/// window, background, icon and file-system bookkeeping, and what they hold.
+fn volume_plumbing(path: &str) -> bool {
+    const NAMES: [&str; 8] = [".fseventsd", ".DS_Store", ".VolumeIcon.icns", ".Trashes",
+                              ".HFS+ Private Directory Data", "[HFS+ Private Data]", ".journal", ".journal_info_block"];
+    // HFS+ names its hard-link folder with a trailing carriage return.
+    let top = path.split('/').next().unwrap_or("").trim_end_matches('\r');
+    // The background is a folder or, as often, the picture itself (.background.tiff).
+    top == ".background" || top.starts_with(".background.") || NAMES.contains(&top)
+}
+
 fn is_split(st: &Status) -> bool {
     cstr(&st.format) == "Split"
 }
@@ -360,7 +372,7 @@ impl SevenBackend {
         let mut backend = SevenBackend {
             handle,
             path: path.to_owned(),
-            split: !inner.is_empty(),
+            split: is_split(&st),
             volumes: st.volumes,
             names_encrypted: st.password_asked != 0,
             // SAFETY: handle is live; the string stays valid until arc7_close, and is copied now.
@@ -378,14 +390,38 @@ impl SevenBackend {
         let file_len = std::fs::metadata(path)?.len();
         // SAFETY: handle is open.
         let n = unsafe { (lib.count)(handle) };
-        for i in 0..n {
+        let item = |i: u32| -> Result<(Item, String)> {
             // SAFETY: Item is plain data; the shim fills it.
             let mut it: Item = unsafe { std::mem::zeroed() };
             if unsafe { (lib.item)(handle, i, &mut it) } != 0 {
                 return Err(ArcError::Other(format!("7-Zip: no item {i} of {n}")));
             }
             let raw = opt_cstr(it.path).ok_or_else(|| ArcError::Other(format!("7-Zip: item {i} has no path")))?;
-            let mut p = raw.replace('\\', "/").trim_matches('/').to_owned();
+            Ok((it, raw.replace('\\', "/").trim_matches('/').to_owned()))
+        };
+        // A disk image's HFS+ volume lists everything under a folder named
+        // for the volume; what the image holds is that folder's content.
+        let volume_root = if backend.format == "hfs" {
+            let mut tops = std::collections::BTreeSet::new();
+            for i in 0..n {
+                let (it, p) = item(i)?;
+                if it.alt_stream == 0 {
+                    tops.insert(p.split('/').next().unwrap_or("").to_owned());
+                }
+            }
+            (tops.len() == 1).then(|| tops.into_iter().next().expect("one")).map(|t| t + "/")
+        } else {
+            None
+        };
+        let disk_image = matches!(backend.format.as_str(), "hfs" | "apfs");
+        for i in 0..n {
+            let (it, mut p) = item(i)?;
+            if let Some(root) = &volume_root {
+                p = if p.len() + 1 == root.len() { String::new() } else { p.strip_prefix(root.as_str()).unwrap_or(&p).to_owned() };
+            }
+            // The volume's own folder, a file's extended attributes and the
+            // files that run the volume are not what it holds.
+            let shown = !(p.is_empty() && volume_root.is_some()) && it.alt_stream == 0 && !(disk_image && volume_plumbing(&p));
             if p.is_empty() {
                 p = unnamed(path)?;
             }
@@ -407,7 +443,7 @@ impl SevenBackend {
             let exact = (it.mtime_defined != 0).then(|| filetime::FileTime::from_unix_time(it.mtime, it.mtime_nsec));
             // Finder and AppleDouble files are not shown; the latter carry
             // Mac metadata applied on extraction.
-            if !macmeta::is_junk(&p) {
+            if shown && !macmeta::is_junk(&p) {
                 backend.entries.push(Entry {
                     index: i,
                     path: p.clone(),
@@ -1432,6 +1468,31 @@ mod tests {
             kind(classify_open(&status(S_FALSE, false, FLAG_UNEXPECTED_END, "x.7z.002", "Split"), false)),
             "missing_volume"
         );
+    }
+
+    /// Each compression a disk image comes in starts the file differently,
+    /// two of them as another format does (.bz2, .xz).
+    #[test]
+    fn reads_disk_images_of_every_compression() {
+        let Some(lib) = std::env::var_os("ARC_7Z_LIB") else { panic!("set ARC_7Z_LIB to lib7zarc.dylib") };
+        load_library(Path::new(&lib)).expect("load");
+        let dir = std::env::temp_dir().join(format!("arc-dmg-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src")).expect("mkdir");
+        std::fs::write(dir.join("src/hello.txt"), "hello").expect("write");
+        for format in ["UDZO", "UDBZ", "ULFO", "ULMO"] {
+            let image = dir.join(format!("{format}.dmg"));
+            let made = std::process::Command::new("/usr/bin/hdiutil")
+                .args(["create", "-quiet", "-volname", "T", "-fs", "HFS+", "-format", format, "-srcfolder"])
+                .arg(dir.join("src"))
+                .arg(&image)
+                .status()
+                .expect("hdiutil");
+            assert!(made.success(), "{format}: hdiutil failed");
+            let info = crate::archive::Archive::open(&image, None).expect(format).info();
+            let paths: Vec<_> = info.entries.iter().map(|e| e.path.as_str()).collect();
+            assert_eq!(paths, ["hello.txt"], "{format}, read as {}", info.format);
+        }
+        std::fs::remove_dir_all(&dir).expect("clean up");
     }
 
     #[test]

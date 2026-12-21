@@ -18,6 +18,7 @@
 #include "../../../Windows/PropVariant.h"
 #include "../../Common/FileStreams.h"
 #include "../../Common/StreamObjects.h"
+#include "../../Common/StreamUtils.h"
 #include "../../Archive/IArchive.h"
 #include "../../IPassword.h"
 #include "../../PropID.h"
@@ -261,6 +262,23 @@ static bool SignatureMatches(const CFormat &f, const std::string &head)
 // handler that rejects the data as "not my format" passes it on; any
 // other failure (bad password, damage) is that format's answer and ends
 // the search.
+// A disk image is told by the trailer in its last 512 bytes. It starts with
+// its first compressed block, which for an LZMA or bzip2 image reads as an
+// .xz or .bz2 file.
+static HRESULT IsDiskImage(IInStream *stream, bool &is)
+{
+  is = false;
+  UInt64 size = 0;
+  RINOK(stream->Seek(0, STREAM_SEEK_END, &size))
+  if (size < 512)
+    return S_OK;
+  RINOK(stream->Seek((Int64)(size - 512), STREAM_SEEK_SET, NULL))
+  char magic[4];
+  RINOK(ReadStream_FAIL(stream, magic, sizeof(magic)))
+  is = memcmp(magic, "koly", 4) == 0;
+  return S_OK;
+}
+
 static HRESULT Detect(const std::vector<CFormat> &formats, IInStream *stream, const std::string &ext,
                       COpenCallback *cb, CMyComPtr<IInArchive> &out, arc7_status *st, char *formatOut)
 {
@@ -274,6 +292,15 @@ static HRESULT Detect(const std::vector<CFormat> &formats, IInStream *stream, co
     if (std::find(order.begin(), order.end(), i) == order.end()
         && std::find(formats[i].Exts.begin(), formats[i].Exts.end(), ext) != formats[i].Exts.end())
       order.push_back(i);
+  bool diskImage;
+  RINOK(IsDiskImage(stream, diskImage))
+  if (diskImage)
+    for (size_t i = 0; i < formats.size(); i++)
+      if (formats[i].Name == "Dmg")
+      {
+        order.erase(std::remove(order.begin(), order.end(), i), order.end());
+        order.insert(order.begin(), i);
+      }
 
   for (size_t i : order)
   {
@@ -353,6 +380,9 @@ static HRESULT ReadItems(arc7_archive *a)
     a->Arc->GetProperty(i, kpidAttrib, &attrib);
     a->Arc->GetProperty(i, kpidPosixAttrib, &posix);
     a->Arc->GetProperty(i, kpidEncrypted, &enc);
+    CPropVariant alt;
+    a->Arc->GetProperty(i, kpidIsAltStream, &alt);
+    it.alt_stream = alt.vt == VT_BOOL && alt.boolVal != VARIANT_FALSE;
     a->Arc->GetProperty(i, kpidSymLink, &sym);
     a->Arc->GetProperty(i, kpidHardLink, &hard);
     if (path.vt == VT_BSTR)
@@ -468,7 +498,32 @@ static int32_t OpenImpl(const char *path, const char *password, arc7_archive **o
     }
   }
   else
+  {
     r = Detect(formats, file, ExtOf(name), cbSpec, a->Arc, st, st->format);
+    // A disk image lists its partitions; what it holds is the file system
+    // (APFS, HFS+) on the partition 7-Zip names as its main one, opened
+    // as 7zz does. The image stays open as the outer handler.
+    CPropVariant main;
+    if (r == S_OK && std::string(st->format) == "Dmg"
+        && a->Arc->GetArchiveProperty(kpidMainSubfile, &main) == S_OK && main.vt == VT_UI4)
+    {
+      CMyComPtr<IInArchiveGetStream> getStream;
+      a->Arc.QueryInterface(IID_IInArchiveGetStream, (void **)&getStream);
+      CMyComPtr<ISequentialInStream> seq;
+      r = getStream ? getStream->GetStream(main.ulVal, &seq) : E_NOINTERFACE;
+      CMyComPtr<IInStream> partition;
+      if (r == S_OK && seq)
+        seq.QueryInterface(IID_IInStream, (void **)&partition);
+      if (r == S_OK && !partition)
+        r = E_NOINTERFACE;
+      if (r == S_OK)
+      {
+        a->Outer = a->Arc;
+        a->Arc.Release();
+        r = Detect(formats, partition, "", cbSpec, a->Arc, st, st->inner_format);
+      }
+    }
+  }
 
   st->hresult = (int32_t)r;
   st->volumes = 1 + splitParts + cbSpec->Opened;
