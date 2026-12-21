@@ -360,7 +360,12 @@ struct ArchiveTable: NSViewRepresentable {
         }
 
         func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
-            guard session.canEdit, !session.isSearching, let (target, folder) = dropFolder(outlineView, item) else { return [] }
+            guard session.canEdit else {
+                // Files from elsewhere, refused for the archive's format alone.
+                if info.draggingSource == nil, !DragFiles.draggingOut { session.explainReadOnly() }
+                return []
+            }
+            guard !session.isSearching, let (target, folder) = dropFolder(outlineView, item) else { return [] }
             if let paths = DragFiles.paths(from: session) {
                 // The archive's own items: moved, or copied with Option.
                 let copy = DragFiles.copiesInside

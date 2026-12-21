@@ -34,7 +34,11 @@ struct AddDrop: DropDelegate {
     }
 
     func validateDrop(info: DropInfo) -> Bool {
-        guard session.canEdit else { return false }
+        guard session.canEdit else {
+            // Files from elsewhere, refused for the archive's format alone.
+            if !DragFiles.draggingOut { session.explainReadOnly() }
+            return false
+        }
         if let level, level != session.levels.count - 1 { return false }
         if DragFiles.draggingOut { return inside != nil }
         return info.hasItemsConforming(to: [.fileURL])

@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct WorkspaceView: View {
     @ObservedObject var session: ArchiveSession
     let toggleQuickLook: () -> Void
+    /// 存储为…, which the read-only banner offers.
+    let saveAs: () -> Void
     /// The icon grid takes it when it appears, so arrow keys work right after a switch.
     @FocusState private var gridFocused: Bool
 
@@ -14,6 +16,9 @@ struct WorkspaceView: View {
         VStack(spacing: 0) {
             if let enc = session.encoding, enc.unsure, session.current != nil {
                 EncodingBanner(session: session, info: enc)
+            }
+            if session.readOnlyHint, let root = session.levels.first {
+                ReadOnlyBanner(session: session, info: root.info, saveAs: saveAs)
             }
             if session.current == nil {
                 ProgressView()
@@ -252,5 +257,50 @@ private struct PathBarItem: View {
         .dropsIn(session, folder: crumb.folder, level: crumb.level, targeted: $targeted)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(last ? [] : .isButton)
+    }
+}
+
+/// An edit was refused because the opened file's format cannot be
+/// written: 存储为 ZIP or 7z is how to edit it.
+private struct ReadOnlyBanner: View {
+    @ObservedObject var session: ArchiveSession
+    let info: ArchiveInfo
+    let saveAs: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock")
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                Text("Save it as ZIP or 7z to edit it.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Save As…", action: saveAs)
+                .disabled(!session.canSaveAs)
+            Button {
+                session.closeReadOnlyHint()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(Text("Close"))
+        }
+        .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+
+    /// A split archive is read-only whatever its format.
+    private var title: String {
+        if info.volumes > 1 { return String(localized: "Archives in parts can’t be edited") }
+        return String(localized: "\(InspectorView.kind(of: info.format)) can’t be edited")
     }
 }

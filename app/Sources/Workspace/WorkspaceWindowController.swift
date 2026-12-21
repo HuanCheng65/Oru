@@ -52,9 +52,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         // The toolbar's title item shows it, with a menu.
         window.titleVisibility = .hidden
         super.init(window: window)
-        let list = NSHostingController(rootView: WorkspaceView(session: session) { [weak self] in
+        let list = NSHostingController(rootView: WorkspaceView(session: session, toggleQuickLook: { [weak self] in
             self?.toggleQuickLook()
-        })
+        }, saveAs: { [weak self] in self?.saveAs() }))
         let inspector = NSSplitViewItem(inspectorWithViewController: NSHostingController(rootView: InspectorView(session: session)))
         inspector.minimumThickness = 260
         inspector.maximumThickness = 380
@@ -425,7 +425,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     func newFolder() {
-        guard session.canEdit, let l = session.current else { return }
+        guard session.canEdit, let l = session.current else { return session.explainReadOnly() }
         // A search shows no folder of its own: the new one goes where the search began.
         session.searchText = ""
         if let path = session.newFolder(in: l.folder) { beginRename(path) }
@@ -433,7 +433,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     func renameSelected() {
         let nodes = session.selectedNodes
-        guard session.canEdit, nodes.count == 1 else { return }
+        guard session.canEdit else { return session.explainReadOnly() }
+        guard nodes.count == 1 else { return }
         beginRename(nodes[0].path)
     }
 
@@ -448,7 +449,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     /// Into the folder shown: the archive's own copied items are copied
     /// inside it, files (or items of another archive) added.
     @objc func paste(_ sender: Any?) {
-        guard session.canEdit, let folder = session.current?.folder else { return }
+        guard session.canEdit, let folder = session.current?.folder else { return session.explainReadOnly() }
         if let paths = Clipboard.paths(of: session) {
             move(paths, into: folder, copy: true)
         } else {
@@ -463,14 +464,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             if case .browsing = session.phase { return !session.selection.isEmpty }
             return false
         case #selector(paste(_:)):
-            return session.canEdit && Clipboard.hasFiles
+            // Offered where edits are refused for the format, to say so.
+            return (session.canEdit || session.explainsReadOnly) && Clipboard.hasFiles
         default:
             return true
         }
     }
 
     func duplicateSelected() {
-        guard session.canEdit else { return }
+        guard session.canEdit else { return session.explainReadOnly() }
         session.duplicate(session.selectedNodes)
     }
 
@@ -480,7 +482,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             editor.deleteToBeginningOfLine(nil)
             return
         }
-        guard session.canEdit else { return }
+        guard session.canEdit else { return session.explainReadOnly() }
         session.delete(session.selectedNodes)
     }
 
@@ -600,16 +602,29 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     // MARK: Saving
 
+    /// The 存储为… panel shown over the window, if any.
+    private(set) var saveAsModel: CompressModel?
+
+    /// 存储为…: the compress panel, for what the archive holds, a
+    /// read-only archive included, which is how it gets edited.
     func saveAs() {
-        guard let window, session.canSave else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = session.displayName
-        panel.directoryURL = session.archiveURL.deletingLastPathComponent()
-        if let type = UTType(filenameExtension: session.archiveURL.pathExtension) { panel.allowedContentTypes = [type] }
-        panel.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .OK, let url = panel.url else { return }
-            self.session.save(to: url.standardizedFileURL == self.session.archiveURL.standardizedFileURL ? nil : url)
+        guard let window, session.canSaveAs, saveAsModel == nil else { return }
+        let model = CompressModel(archive: session)
+        let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        let host = NSHostingController(rootView: CompressView(model: model))
+        host.sizingOptions = [.preferredContentSize]
+        sheet.contentViewController = host
+        let close = { [weak self, weak window, weak sheet] in
+            if let sheet { window?.endSheet(sheet) }
+            self?.saveAsModel = nil
         }
+        model.onClose = close
+        model.onSaveAs = { [weak self] plan in
+            close()
+            self?.session.saveAs(plan)
+        }
+        saveAsModel = model
+        window.beginSheet(sheet)
     }
 
     /// 存储为… wrote the edits to a copy; the archive itself is unchanged.
@@ -672,3 +687,4 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         onClosed?(self)
     }
 }
+

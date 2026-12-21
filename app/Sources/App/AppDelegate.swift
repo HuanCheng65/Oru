@@ -27,6 +27,11 @@ final class AppState: ObservableObject {
     @Published private(set) var canSave = false
     /// 设置密码… applies: the opened file is shown and can be edited.
     @Published private(set) var canSetPassword = false
+    /// 存储为… applies: any archive in a workspace.
+    @Published private(set) var canSaveAs = false
+    /// Edits are refused for the format alone: the editing commands stay
+    /// on, to say how to edit it.
+    @Published private(set) var explainsReadOnly = false
     @Published private(set) var selectionCount = 0
 
     func refresh() {
@@ -47,6 +52,10 @@ final class AppState: ObservableObject {
         if save != canSave { canSave = save }
         let password = workspace && keySession?.canSetPassword == true
         if password != canSetPassword { canSetPassword = password }
+        let saveAs = workspace && keySession?.canSaveAs == true
+        if saveAs != canSaveAs { canSaveAs = saveAs }
+        let explains = workspace && keySession?.explainsReadOnly == true
+        if explains != explainsReadOnly { explainsReadOnly = explains }
         let count = keySession?.selection.count ?? 0
         if count != selectionCount { selectionCount = count }
     }
@@ -442,6 +451,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         session.load()
         ws.show(over: frame)
         NSApp.activate()
+        #if DEBUG
+        Snapshot.retarget(session: session) { [weak ws] in ws?.window }
+        #endif
     }
 
     /// `unseen`: a right-click 压缩. It compresses with the defaults at once,

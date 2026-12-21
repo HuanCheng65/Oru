@@ -2,7 +2,8 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// The 压缩… panel (prototype Compress.dc.html), ZIP only in this build.
+/// The 压缩… panel (prototype Compress.dc.html), and 存储为… of an archive,
+/// which offers the same choices for what the archive holds.
 @MainActor
 final class CompressModel: ObservableObject {
     enum Phase: Equatable {
@@ -13,7 +14,11 @@ final class CompressModel: ObservableObject {
     }
 
     let sources: [URL]
-    let folder: URL
+    /// 存储为…: the archive saved, which `sources` (its file) stands for.
+    let archive: ArchiveSession?
+    /// Where the archive goes: at first the folder of what is compressed or saved.
+    @Published var folder: URL
+    let originalFolder: URL
     let totalSize: UInt64
     @Published var name: String
     @Published var usePassword = false
@@ -59,17 +64,107 @@ final class CompressModel: ObservableObject {
 
     init(sources: [URL]) {
         self.sources = sources
-        folder = sources[0].deletingLastPathComponent()
+        archive = nil
+        let dir = sources[0].deletingLastPathComponent()
+        folder = dir
+        originalFolder = dir
         totalSize = sources.reduce(0) { $0 + Self.size(of: $1) }
         let base: String
         if sources.count == 1 {
             let s = sources[0]
             base = s.hasDirectoryPath ? s.lastPathComponent : s.deletingPathExtension().lastPathComponent
         } else {
-            base = folder.lastPathComponent
+            base = dir.lastPathComponent
         }
-        let first = folder.appendingPathComponent(base + ".zip")
-        name = Placement.exists(first) ? Placement.uniqueTarget(first).deletingPathExtension().lastPathComponent : base
+        name = Self.freeName(base, ext: "zip", in: dir)
+        initial = settings
+    }
+
+    /// 存储为… of `archive`: its own format, when this app writes it, and
+    /// how it is encrypted, chosen at first, so that saving unchanged keeps
+    /// what it holds as stored.
+    init(archive: ArchiveSession) {
+        guard let root = archive.levels.first else { preconditionFailure("存储为… with no archive read") }
+        self.archive = archive
+        sources = [archive.archiveURL]
+        let dir = archive.archiveURL.deletingLastPathComponent()
+        folder = dir
+        originalFolder = dir
+        totalSize = 0
+        let own = archive.ownFormat
+        let chosen = own ?? .zip
+        preset = own == .sevenZ ? .backup : .standard
+        format = chosen
+        level = own == .sevenZ ? .small : .normal
+        usePassword = archive.hasPassword
+        let set = archive.protection
+        encryption = (set?.encryption ?? root.info.zipEncryption.map { $0 == .aes256 ? .aes256 : .standard }) ?? .standard
+        encryptNames = set?.encryptNames ?? root.info.namesEncrypted
+        name = Self.freeName(Placement.baseName(of: archive.archiveURL), ext: chosen.rawValue, in: dir)
+        initial = settings
+    }
+
+    /// `base`, or Finder's "base 2"… if `base.ext` is taken in `folder`.
+    private static func freeName(_ base: String, ext: String, in folder: URL) -> String {
+        let first = folder.appendingPathComponent(base + "." + ext)
+        return Placement.exists(first) ? Placement.uniqueTarget(first).deletingPathExtension().lastPathComponent : base
+    }
+
+    /// The choices that decide what is written (not its name or place).
+    private struct Settings: Equatable {
+        var preset: Preset
+        var format: CompressRequest.Format
+        var level: CompressRequest.Level
+        var usePassword: Bool
+        var password: String
+        var encryption: CompressRequest.Encryption
+        var encryptNames: Bool
+        var split: Bool
+    }
+
+    private var settings: Settings {
+        Settings(preset: preset, format: format, level: level, usePassword: usePassword, password: password,
+                 encryption: encryption, encryptNames: encryptNames, split: split)
+    }
+
+    /// The settings as the panel opened with them.
+    private var initial: Settings?
+
+    /// 存储为… left as it opened, in the archive's own format: what the
+    /// archive holds is carried over as stored, nothing compressed anew.
+    var keepsData: Bool {
+        guard let archive, let own = archive.ownFormat else { return false }
+        return format == own && settings == initial
+    }
+
+    /// 存储为… of an archive with a password: left empty, the field keeps it.
+    var keepsPassword: Bool { archive?.hasPassword == true }
+
+    /// The places offered for the archive: the first folder, the usual
+    /// ones, and one chosen with 其他….
+    var locations: [URL] {
+        let fm = FileManager.default
+        var out = [originalFolder]
+        let has = { (u: URL) in out.contains { $0.standardizedFileURL.path == u.standardizedFileURL.path } }
+        for d in [FileManager.SearchPathDirectory.desktopDirectory, .documentDirectory, .downloadsDirectory] {
+            if let u = fm.urls(for: d, in: .userDomainMask).first, !has(u) { out.append(u.standardizedFileURL) }
+        }
+        if !has(folder) { out.append(folder) }
+        return out
+    }
+
+    /// 其他…: any folder, chosen in the system's panel.
+    func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = folder
+        panel.prompt = String(localized: "Choose")
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.folder = url.standardizedFileURL
+        }
     }
 
     static func size(of url: URL) -> UInt64 {
@@ -91,9 +186,13 @@ final class CompressModel: ObservableObject {
         return total
     }
 
-    var title: String { String(localized: "Compress \(Format.items(sources.count))") }
+    var title: String {
+        if let archive { return String(localized: "Save \(Format.quoted(archive.displayName)) As") }
+        return String(localized: "Compress \(Format.items(sources.count))")
+    }
 
     var subtitle: String {
+        if let archive { return archive.subtitle }
         let names = sources.prefix(3).map(\.lastPathComponent)
             .joined(separator: String(localized: ", ", comment: "Between file names in a list"))
         let more = sources.count > 3 ? String(localized: " and more", comment: "After the first three names when more are being compressed") : ""
@@ -108,8 +207,8 @@ final class CompressModel: ObservableObject {
     var splits: Bool { format == .sevenZ && split }
 
     var canSubmit: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty && !name.contains("/") && (!usePassword || !password.isEmpty)
-            && (!splits || volumeMB > 0)
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && !name.contains("/")
+            && (!usePassword || !password.isEmpty || keepsPassword) && (!splits || volumeMB > 0)
     }
 
     /// The archive's names already in use: itself, or with volumes its first one.
@@ -130,6 +229,18 @@ final class CompressModel: ObservableObject {
         run(to: output)
     }
 
+    /// The archive saved itself, or another part of it when it is split:
+    /// written over in one step once the new one is complete, never moved
+    /// to the Trash first, as it is still to be read.
+    private func isArchiveSaved(_ url: URL) -> Bool {
+        guard let archive, let root = archive.levels.first else { return false }
+        let own = archive.archiveURL.standardizedFileURL
+        let url = url.standardizedFileURL
+        if url == own { return true }
+        let part = { (u: URL) in u.pathExtension.count == 3 && u.pathExtension.allSatisfy(\.isNumber) }
+        return root.info.volumes > 1 && part(own) && part(url) && url.deletingPathExtension() == own.deletingPathExtension()
+    }
+
     func resolveConflict(_ r: Placement.Resolution) {
         switch r {
         case .keepBoth:
@@ -146,7 +257,7 @@ final class CompressModel: ObservableObject {
                         n += 1
                     }
                 }
-                for url in old where Placement.exists(url) {
+                for url in old where Placement.exists(url) && !isArchiveSaved(url) {
                     try FileManager.default.trashItem(at: url, resultingItemURL: nil)
                 }
             } catch {
@@ -157,7 +268,19 @@ final class CompressModel: ObservableObject {
         }
     }
 
+    /// Hands 存储为… to the window, which writes it as edits are saved.
+    var onSaveAs: ((ArchiveSession.SaveAsPlan) -> Void)?
+
     private func run(to out: URL) {
+        if let archive {
+            let password: ArchiveSession.SaveAsPlan.Password = !usePassword ? .none : password.isEmpty ? .current : .new(password)
+            onSaveAs?(ArchiveSession.SaveAsPlan(
+                target: isArchiveSaved(out) ? archive.archiveURL : out, format: format, level: level, password: password,
+                encryption: encryption, encryptNames: encryptNames,
+                volumeSize: splits ? UInt64(volumeMB) * 1_000_000 : nil,
+                keepMacMetadata: preset == .backup && format == .sevenZ, keepsData: keepsData))
+            return
+        }
         let staging: URL
         do {
             staging = try Placement.makeCompressStaging(for: out)
@@ -323,6 +446,9 @@ struct CompressView: View {
                 .strokeBorder(nameFocused ? Color.accentColor.opacity(0.6) : Color.primary.opacity(0.08), lineWidth: nameFocused ? 1.5 : 0.5))
             .disabled(isBusy)
 
+            location
+                .disabled(isBusy)
+
             HStack(spacing: 10) {
                 presetCard(.standard, symbol: "paperplane", title: "Default", subtitle: "Opens anywhere")
                 presetCard(.backup, symbol: "archivebox", title: "Backup", subtitle: "Keeps Mac info, smaller")
@@ -342,7 +468,8 @@ struct CompressView: View {
                     if model.usePassword {
                         Divider().padding(.leading, 12)
                         row {
-                            SecureField("Password", text: $model.password)
+                            SecureField(model.keepsPassword ? String(localized: "Keep the current password") : String(localized: "Password"),
+                                        text: $model.password)
                                 .textFieldStyle(.roundedBorder)
                                 .labelsHidden()
                         }
@@ -398,11 +525,14 @@ struct CompressView: View {
                                 Text("MB")
                             }
                         }
-                        Divider().padding(.leading, 12)
-                        row {
-                            Toggle("Move originals to the Trash afterwards", isOn: $model.trashOriginals)
-                                .toggleStyle(.checkbox)
-                            Spacer()
+                        // 存储为… leaves the archive where it is.
+                        if model.archive == nil {
+                            Divider().padding(.leading, 12)
+                            row {
+                                Toggle("Move originals to the Trash afterwards", isOn: $model.trashOriginals)
+                                    .toggleStyle(.checkbox)
+                                Spacer()
+                            }
                         }
                     }
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
@@ -415,6 +545,56 @@ struct CompressView: View {
         }
         .font(.system(size: 13))
         .padding(EdgeInsets(top: 22, leading: 22, bottom: 18, trailing: 22))
+    }
+
+    /// 位置: the folder the archive goes in, with the usual ones and 其他….
+    private var location: some View {
+        HStack(spacing: 10) {
+            Text("Location")
+            Menu {
+                ForEach(model.locations, id: \.self) { url in
+                    Button {
+                        model.folder = url
+                    } label: {
+                        Label { Text(verbatim: Self.name(of: url)) } icon: { Image(nsImage: Self.icon(of: url)) }
+                    }
+                }
+                Divider()
+                Button("Other…") { model.chooseFolder() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(nsImage: Self.icon(of: model.folder))
+                        .resizable()
+                        .frame(width: 16, height: 16)
+                    Text(verbatim: Self.name(of: model.folder))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.045)))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+        }
+    }
+
+    /// A folder as Finder names it (下载, not Downloads).
+    private static func name(of url: URL) -> String {
+        FileManager.default.displayName(atPath: url.path)
+    }
+
+    private static func icon(of url: URL) -> NSImage {
+        let image = NSWorkspace.shared.icon(forFile: url.path)
+        image.size = NSSize(width: 16, height: 16)
+        return image
     }
 
     private func presetCard(_ preset: CompressModel.Preset, symbol: String, title: LocalizedStringKey, subtitle: LocalizedStringKey) -> some View {
@@ -471,7 +651,7 @@ struct CompressView: View {
             case .editing:
                 Spacer()
                 Button("Cancel") { model.cancel() }.keyboardShortcut(.cancelAction)
-                Button("Compress") { model.submit() }
+                Button(model.archive == nil ? String(localized: "Compress") : String(localized: "Save")) { model.submit() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.canSubmit)

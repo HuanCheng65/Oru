@@ -37,17 +37,18 @@ struct EditCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .newItem) {
             Divider()
+            // On where edits are refused for the format alone: they say how to edit it.
             Button("New Folder") { state.keyWorkspace?.newFolder() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(!state.canEdit)
+                .disabled(!(state.canEdit || state.explainsReadOnly))
             Button("Duplicate") { state.keyWorkspace?.duplicateSelected() }
                 .keyboardShortcut("d")
-                .disabled(!state.canEdit || state.selectionCount == 0)
+                .disabled(!(state.canEdit || state.explainsReadOnly) || state.selectionCount == 0)
             Button("Rename") { state.keyWorkspace?.renameSelected() }
-                .disabled(!state.canEdit || state.selectionCount != 1)
+                .disabled(!(state.canEdit || state.explainsReadOnly) || state.selectionCount != 1)
             Button("Delete") { state.keyWorkspace?.deleteSelected() }
                 .keyboardShortcut(.delete, modifiers: .command)
-                .disabled(!state.canEdit || state.selectionCount == 0)
+                .disabled(!(state.canEdit || state.explainsReadOnly) || state.selectionCount == 0)
         }
         CommandGroup(replacing: .saveItem) {
             Button("Save") { state.keyWorkspace?.session.save() }
@@ -55,7 +56,7 @@ struct EditCommands: Commands {
                 .disabled(!state.canSave)
             Button("Save As…") { state.keyWorkspace?.saveAs() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
-                .disabled(!state.canSave)
+                .disabled(!state.canSaveAs)
             Button("Revert to Saved") { state.keyWorkspace?.session.revert() }
                 .disabled(!state.canSave)
             Divider()

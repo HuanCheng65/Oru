@@ -207,12 +207,26 @@ final class ArchiveSession: ObservableObject {
         case openThenExtractAll
         /// Saving the edits needs the password; `to` as for `save(to:)`.
         case save(to: URL?)
+        /// 存储为… made anew needs the password to read every file.
+        case saveAs(SaveAsPlan)
     }
 
     /// The password asked for now is for saving the edits.
     var isPasswordForSave: Bool {
-        if case .save = pending { return true }
-        return false
+        switch pending {
+        case .save, .saveAs: return true
+        default: return false
+        }
+    }
+
+    /// The password asked for is the one the opened file has now, wanted
+    /// right after another was chosen (设置密码…, or 存储为…'s panel).
+    var asksForCurrentPassword: Bool {
+        switch pending {
+        case .saveAs: return true
+        case .save: return protection != nil && levels.count == 1
+        default: return false
+        }
     }
 
     private var pending: Pending?
@@ -619,6 +633,9 @@ final class ArchiveSession: ObservableObject {
     /// Where the window was when 存储 was chosen, shown again once the
     /// archive is read anew: asking for a password may have gone elsewhere.
     private var saveReturn: Location?
+    /// 存储为… made anew with edits: they are saved first, in the archive's
+    /// own format, to a temporary file then made anew as this says.
+    private var converting: SaveAsPlan?
 
     var location: Location {
         Location(nested: levels.dropFirst().map(\.pathInParent), folder: current?.folder ?? "")
@@ -697,6 +714,7 @@ final class ArchiveSession: ObservableObject {
             heading = nil
             passwordOnArrival = false
             saveReturn = nil
+            converting = nil
             pending = nil
             phase = .password(wrong: false)
             return
@@ -733,6 +751,7 @@ final class ArchiveSession: ObservableObject {
                 passwordOnArrival = false
                 pending = nil
                 saveReturn = nil
+                converting = nil
             }
             phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
         }
@@ -1007,6 +1026,9 @@ final class ArchiveSession: ObservableObject {
         case .save(let to):
             phase = .browsing
             save(to: to)
+        case .saveAs(let plan):
+            phase = .browsing
+            saveAs(plan)
         case .openThenExtractAll, nil:
             phase = .browsing
         }
@@ -1030,9 +1052,10 @@ final class ArchiveSession: ObservableObject {
             phase = .extracting(p)
             sink?.cancel()
         case .password:
-            if case .save = pending {
+            if isPasswordForSave {
                 afterSave = nil
                 saveReturn = nil
+                converting = nil
             }
             pending = nil
             if levels.isEmpty { close() } else { phase = .browsing }
@@ -2113,6 +2136,7 @@ final class ArchiveSession: ObservableObject {
         let failed = { (message: String?, detail: String?) in
             self.afterSave = nil
             self.saveReturn = nil
+            self.converting = nil
             self.phase = .problem(Problem(title: String(localized: "Can’t save \(Format.quoted(self.displayName))"),
                                           message: message, detail: detail))
         }
@@ -2259,6 +2283,7 @@ final class ArchiveSession: ObservableObject {
                     self.sink = nil
                     self.afterSave = nil
                     self.saveReturn = nil
+                    self.converting = nil
                     self.phase = .browsing
                     return
                 }
@@ -2267,6 +2292,270 @@ final class ArchiveSession: ObservableObject {
                 return
             }
         }
+    }
+
+    // MARK: - Saving as
+
+    /// What 存储为… writes, as the compress panel chose it.
+    struct SaveAsPlan {
+        enum Password { case none, current, new(String) }
+        var target: URL
+        var format: CompressRequest.Format
+        var level: CompressRequest.Level
+        /// `current`: the one the archive has now, or will have once saved.
+        var password: Password
+        var encryption: CompressRequest.Encryption
+        var encryptNames: Bool
+        var volumeSize: UInt64?
+        var keepMacMetadata: Bool
+        /// The archive's own format and settings: what it holds is carried
+        /// over as stored, not compressed anew.
+        var keepsData: Bool
+    }
+
+    /// 存储为… applies: from wherever the window is, edited or not, and to
+    /// any archive, those that cannot be edited included.
+    var canSaveAs: Bool { isBrowsingNow && !levels.isEmpty }
+
+    /// The format the opened file is written in as it is: its own, when
+    /// this app can write it.
+    var ownFormat: CompressRequest.Format? {
+        guard let root = levels.first, root.info.editable else { return nil }
+        return CompressRequest.Format(rawValue: root.info.format)
+    }
+
+    /// The archive, saved, has a password: a new one set, else its own.
+    var hasPassword: Bool { protection.map { $0.password != nil } ?? (levels.first?.info.needsPassword == true) }
+
+    /// 存储为…: the archive as shown, written as `plan` says. Kept as
+    /// stored, it is saved as edits are (or copied, with none); otherwise
+    /// it is made anew from what it holds, the edits saved first.
+    func saveAs(_ plan: SaveAsPlan) {
+        guard canSaveAs, let root = levels.first else { return }
+        if plan.keepsData {
+            precondition(plan.format == ownFormat, "kept as stored in another format than the archive's own")
+            if plan.target == archiveURL {
+                if isEdited { save() }
+            } else if isEdited {
+                save(to: plan.target)
+            } else {
+                copy(to: plan.target)
+            }
+            return
+        }
+        if isEdited {
+            // Saved as edits are, in the archive's own format, then made anew.
+            converting = plan
+            save(to: windowTemps.newFolder().appendingPathComponent(archiveURL.lastPathComponent))
+            return
+        }
+        if root.info.needsPassword, root.password == nil {
+            // The opened file's password: asked for, and kept, there.
+            stepOut(to: "")
+            pending = .saveAs(plan)
+            phase = .password(wrong: false)
+            return
+        }
+        convert(root.handle, info: root.info, password: root.password, plan: plan, scratch: nil)
+    }
+
+    /// 存储为… unedited, kept as stored: the file itself, copied.
+    private func copy(to url: URL) {
+        let source = archiveURL
+        let title = String(localized: "Can’t save \(Format.quoted(displayName))")
+        phase = .saving(0)
+        Task.detached(priority: .userInitiated) {
+            // Beside the target, so that replacing it is one rename.
+            let temp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
+            let r = Result {
+                try FileManager.default.copyItem(at: source, to: temp)
+                try Self.place(temp, over: url, keepingFrom: source)
+            }
+            await MainActor.run {
+                switch r {
+                case .success:
+                    self.phase = .browsing
+                    self.onSavedAs?(url)
+                case .failure(let e):
+                    if FileManager.default.fileExists(atPath: temp.path) { Self.remove(temp) }
+                    self.phase = .problem(Problem(title: title, message: nil, detail: String(describing: e)))
+                }
+            }
+        }
+    }
+
+    nonisolated private static func remove(_ url: URL) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            NSLog("Oru: could not remove %@: %@", url.path, error.localizedDescription)
+        }
+    }
+
+    /// The edits written to `written` for 存储为…: read with the password
+    /// they were written with, then made anew.
+    private func convertWritten(_ written: URL, plan: SaveAsPlan) {
+        let password = protection.map(\.password) ?? levels.first?.password
+        phase = .loading
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Engine.open(written, password: password) }
+            await MainActor.run {
+                switch r {
+                case .success(let (handle, info)):
+                    self.convert(handle, info: info, password: password, plan: plan, scratch: written.deletingLastPathComponent())
+                case .failure(let e):
+                    Self.remove(written.deletingLastPathComponent())
+                    self.phase = .problem(Problem(title: String(localized: "Can’t save \(Format.quoted(self.displayName))"),
+                                                  message: nil, detail: String(describing: e)))
+                }
+            }
+        }
+    }
+
+    /// Makes the archive `handle` reads, with `password`, anew as `plan`
+    /// says: every file extracted to a temporary folder, then compressed
+    /// as 压缩 does, into a folder beside the target and moved there.
+    /// `scratch`: a folder of the window's to remove after.
+    private func convert(_ handle: ArchiveHandle, info: ArchiveInfo, password: String?, plan: SaveAsPlan, scratch: URL?) {
+        let newPassword: String?
+        switch plan.password {
+        case .none: newPassword = nil
+        case .current:
+            precondition(password != nil, "the current password kept for an archive read without one")
+            newPassword = password
+        case .new(let p): newPassword = p
+        }
+        let title = String(localized: "Can’t save \(Format.quoted(displayName))")
+        let extracted = windowTemps.newFolder()
+        let staging: URL
+        do {
+            staging = try Placement.makeCompressStaging(for: plan.target)
+        } catch {
+            if let scratch { Self.remove(scratch) }
+            phase = .problem(Problem(title: title, message: nil, detail: String(describing: error)))
+            return
+        }
+        let request = CompressRequest(
+            sources: [], output: staging.appendingPathComponent(plan.target.lastPathComponent).path, format: plan.format,
+            password: newPassword,
+            encryption: plan.format == .zip && newPassword != nil ? plan.encryption : nil,
+            encryptNames: plan.format == .sevenZ && newPassword != nil && plan.encryptNames,
+            volumeSize: plan.volumeSize, level: plan.level, keepMacMetadata: plan.keepMacMetadata)
+        let original = archiveURL
+        phase = .saving(0)
+        preview.stop()
+        thumbnails.hold()
+        Task { @MainActor [self] in
+            let half = { (n: Double) in
+                ProgressSink(onProgress: { [weak self] p in
+                    Task { @MainActor in
+                        guard let self, case .saving = self.phase else { return }
+                        self.phase = .saving((n + p) / 2)
+                    }
+                })
+            }
+            let extracting = half(0)
+            self.sink = extracting
+            let extract = ExtractRequest(indices: nil, dest: extracted.path, stripPrefix: "", password: password,
+                                         quarantineFrom: nil, renameCaseCollisions: false)
+            let read: Result<Void, Error> = await Task.detached(priority: .userInitiated) {
+                Result { try Engine.extract(handle, extract, sink: extracting) }
+            }.value
+            extracting.markFinished()
+            var r: Result<URL, Error>
+            switch read {
+            case .failure(let e):
+                r = .failure(e)
+            case .success where extracting.isCancelled:
+                // 取消 as the extraction ended: compressing is not begun.
+                r = .failure(CancellationError())
+            case .success:
+                let compressing = half(1)
+                self.sink = compressing
+                r = await Task.detached(priority: .userInitiated) {
+                    Result {
+                        var req = request
+                        req.sources = try FileManager.default.contentsOfDirectory(at: extracted, includingPropertiesForKeys: nil)
+                            .map(\.path).sorted()
+                        let written = try Engine.compress(req, sink: compressing).outputs.map { URL(fileURLWithPath: $0) }
+                        // The archive, or each of its volumes, beside the target.
+                        let folder = plan.target.deletingLastPathComponent()
+                        for w in written {
+                            try Self.place(w, over: folder.appendingPathComponent(w.lastPathComponent), keepingFrom: original)
+                        }
+                        // Parts of the split archive written over (the one
+                        // saved, still read, was not trashed first) past the new last.
+                        if plan.volumeSize != nil {
+                            var n = written.count + 1
+                            while true {
+                                let old = plan.target.appendingPathExtension(String(format: "%03d", n))
+                                guard FileManager.default.fileExists(atPath: old.path) else { break }
+                                try FileManager.default.trashItem(at: old, resultingItemURL: nil)
+                                n += 1
+                            }
+                        }
+                        guard let first = written.first else { preconditionFailure("compressing wrote nothing") }
+                        return folder.appendingPathComponent(first.lastPathComponent)
+                    }
+                }.value
+                compressing.markFinished()
+            }
+            for dir in [extracted, staging] + (scratch.map { [$0] } ?? []) { Self.remove(dir) }
+            self.thumbnails.release()
+            self.sink = nil
+            self.didConvert(r, plan: plan, reread: scratch == nil)
+        }
+    }
+
+    /// `reread`: the opened file was read, so a password refused is asked
+    /// for again; a copy of the edits was read with the one it was written with.
+    private func didConvert(_ r: Result<URL, Error>, plan: SaveAsPlan, reread: Bool) {
+        let title = String(localized: "Can’t save \(Format.quoted(displayName))")
+        switch r {
+        case .success(let url):
+            phase = .browsing
+            onSavedAs?(url)
+        case .failure(let e as EngineError) where e.kind == .cancelled:
+            phase = .browsing
+        case .failure(is CancellationError):
+            phase = .browsing
+        case .failure(let e as EngineError) where reread && (e.kind == .needPassword || e.kind == .wrongPassword):
+            levels[0].password = nil
+            stepOut(to: "")
+            pending = .saveAs(plan)
+            phase = .password(wrong: e.kind == .wrongPassword)
+        case .failure(let e as EngineError):
+            let detail = [e.kind.rawValue, e.detail].compactMap { $0 }.joined(separator: ": ")
+            let message: String? = switch e.kind {
+            case .diskFull: String(localized: "There isn’t enough disk space.")
+            case .nameCollision: String(localized: "Two items would have the same name.")
+            default: nil
+            }
+            phase = .problem(Problem(title: title, message: message, detail: detail))
+        case .failure(let e):
+            phase = .problem(Problem(title: title, message: nil, detail: String(describing: e)))
+        }
+    }
+
+    // MARK: - Read-only archives
+
+    /// Edits are refused only because the opened file's format cannot be
+    /// written: 存储为 ZIP or 7z is the way to edit it.
+    var explainsReadOnly: Bool { isBrowsingNow && levels.first?.info.editable == false }
+
+    /// Says so above the list, once an edit is refused, until closed.
+    @Published private(set) var readOnlyHint = false
+    private var readOnlyHintClosed = false
+
+    /// An edit was tried where edits are refused.
+    func explainReadOnly() {
+        guard explainsReadOnly, !readOnlyHintClosed, !readOnlyHint else { return }
+        readOnlyHint = true
+    }
+
+    func closeReadOnlyHint() {
+        readOnlyHint = false
+        readOnlyHintClosed = true
     }
 
     /// The archive is still the file that was read.
@@ -2285,7 +2574,10 @@ final class ArchiveSession: ObservableObject {
             afterSave = nil
             // Asking for a password goes on with the save.
             let kind = (e as? EngineError)?.kind
-            if kind != .needPassword && kind != .wrongPassword { saveReturn = nil }
+            if kind != .needPassword && kind != .wrongPassword {
+                saveReturn = nil
+                converting = nil
+            }
         }
         let title = String(localized: "Can’t save \(Format.quoted(displayName))")
         let written: URL
@@ -2339,12 +2631,19 @@ final class ArchiveSession: ObservableObject {
             }
             afterSave = nil
             saveReturn = nil
+            converting = nil
             phase = .problem(Problem(title: title, message: nil, detail: String(describing: error)))
             return
         }
         if let to {
-            // The archive is as it was; the copy opens in its own window.
             saveReturn = nil
+            // The edits, written in the archive's own format to be made anew in another.
+            if let plan = converting {
+                converting = nil
+                convertWritten(to, plan: plan)
+                return
+            }
+            // The archive is as it was; the copy opens in its own window.
             phase = .browsing
             onSavedAs?(to)
             return
@@ -2413,9 +2712,11 @@ final class ArchiveSession: ObservableObject {
 
     /// Moves `written` to `target` in one step. Replacing the archive, the
     /// new file takes the old one's extended attributes (quarantine, Finder
-    /// tags) and permissions; only its contents and dates are new.
+    /// tags) and permissions; only its contents and dates are new. Anywhere
+    /// else it takes the quarantine alone: what it holds came from there.
     nonisolated private static func place(_ written: URL, over target: URL, keepingFrom original: URL) throws {
         let fm = FileManager.default
+        if target != original { try copyQuarantine(from: original, to: written) }
         if target == original {
             let attrs = try fm.attributesOfItem(atPath: original.path)
             var keep: [FileAttributeKey: Any] = [:]
@@ -2426,17 +2727,7 @@ final class ArchiveSession: ObservableObject {
             }
             // copyfile writes the quarantine afresh (new time, no agent):
             // the original's is copied as it is.
-            let qtn = "com.apple.quarantine"
-            let size = getxattr(original.path, qtn, nil, 0, 0, XATTR_NOFOLLOW)
-            if size >= 0 {
-                var value = [UInt8](repeating: 0, count: size)
-                guard getxattr(original.path, qtn, &value, size, 0, XATTR_NOFOLLOW) == size,
-                      setxattr(written.path, qtn, value, size, 0, XATTR_NOFOLLOW) == 0 else {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                }
-            } else if errno != ENOATTR {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
+            try copyQuarantine(from: original, to: written)
             guard Darwin.rename(written.path, target.path) == 0 else {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
@@ -2445,6 +2736,21 @@ final class ArchiveSession: ObservableObject {
             _ = try fm.replaceItemAt(target, withItemAt: written)
         } else {
             try fm.moveItem(at: written, to: target)
+        }
+    }
+
+    /// Gives `file` the quarantine of `original`, as it is, if it has one.
+    nonisolated private static func copyQuarantine(from original: URL, to file: URL) throws {
+        let qtn = "com.apple.quarantine"
+        let size = getxattr(original.path, qtn, nil, 0, 0, XATTR_NOFOLLOW)
+        if size >= 0 {
+            var value = [UInt8](repeating: 0, count: size)
+            guard getxattr(original.path, qtn, &value, size, 0, XATTR_NOFOLLOW) == size,
+                  setxattr(file.path, qtn, value, size, 0, XATTR_NOFOLLOW) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        } else if errno != ENOATTR {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
 

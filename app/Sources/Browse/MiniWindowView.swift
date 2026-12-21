@@ -593,7 +593,7 @@ private struct PasswordView: View {
         if wrong { return String(localized: "Incorrect password") }
         // The archive asking may be one inside the opened file.
         let name = session.current?.title ?? session.displayName
-        if session.isPasswordForSave, session.protection != nil, session.levels.count == 1 {
+        if session.asksForCurrentPassword {
             return String(localized: "Enter the current password for \(Format.quoted(name))")
         }
         return String(localized: "Enter the password for \(Format.quoted(name))")

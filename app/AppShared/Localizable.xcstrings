@@ -67,6 +67,22 @@
         }
       }
     },
+    "%@ can’t be edited": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@不能编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@不能編輯"
+          }
+        }
+      }
+    },
     "%@ copy": {
       "comment": "Name of a copy of an item beside it, as Finder names one",
       "localizations": {
@@ -567,6 +583,22 @@
         }
       }
     },
+    "Archives in parts can’t be edited": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分卷压缩包不能编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "分卷壓縮檔不能編輯"
+          }
+        }
+      }
+    },
     "Back": {
       "localizations": {
         "zh-Hans": {
@@ -953,6 +985,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "選取格式⋯"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "關閉"
           }
         }
       }
@@ -2070,6 +2118,22 @@
         }
       }
     },
+    "Keep the current password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿用当前的密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "沿用目前的密碼"
+          }
+        }
+      }
+    },
     "Keeps Mac info, smaller": {
       "localizations": {
         "zh-Hans": {
@@ -2146,6 +2210,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "列表"
+          }
+        }
+      }
+    },
+    "Location": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "位置"
           }
         }
       }
@@ -2744,6 +2824,22 @@
         }
       }
     },
+    "Other…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "其他…"
+          }
+        }
+      }
+    },
     "Part size": {
       "localizations": {
         "zh-Hans": {
@@ -3000,6 +3096,22 @@
         }
       }
     },
+    "Save %@ As": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储%@为"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "儲存%@為"
+          }
+        }
+      }
+    },
     "Save As…": {
       "localizations": {
         "zh-Hans": {
@@ -3012,6 +3124,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "儲存為…"
+          }
+        }
+      }
+    },
+    "Save it as ZIP or 7z to edit it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储为 ZIP 或 7z 后就能编辑。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "儲存為 ZIP 或 7z 後就能編輯。"
           }
         }
       }

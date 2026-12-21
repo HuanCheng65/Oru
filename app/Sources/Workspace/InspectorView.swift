@@ -203,7 +203,7 @@ struct InspectorView: View {
             // The folder the list shows, or the archive at its top.
             guard let l = session.current else { return session.displayName }
             if !l.folder.isEmpty { return (l.folder as NSString).lastPathComponent }
-            return kind(of: l.info.format)
+            return Self.kind(of: l.info.format)
         case 1: return nodes[0].name
         default: return Format.items(nodes.count)
         }
@@ -242,7 +242,7 @@ struct InspectorView: View {
     }
 
     /// "ZIP 压缩包", from the engine's name for the format.
-    private func kind(of format: String) -> String {
+    static func kind(of format: String) -> String {
         // 7-Zip names RAR 5 apart; to the user it is RAR.
         let name = format == "rar5" ? "RAR" : format.uppercased()
         return String(localized: "\(name) Archive", comment: "Kind of the archive shown, e.g. ZIP Archive")

@@ -11,7 +11,7 @@ import Combine
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
 ///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · mode:<list|icons|columns|gallery> · trail:<a|a/b> · pick:<path> ·
 ///        add:<file>[><folder>] (as a drop) · delete:<path> · rename:<path>=<name> · renameui:<path> · typename:<text> ·
-///        newfolder · move:<a|b>><folder> · copyto:… · dup:<path> · cmdc · cmdv · clipfile:<file> (PZ_PASTEBOARD) · save · saveas:<file> · revert · undo · redo · sheetbtn:<title> (a button of the sheet shown) · wait · quit
+///        newfolder · move:<a|b>><folder> · copyto:… · dup:<path> · cmdc · cmdv · clipfile:<file> (PZ_PASTEBOARD) · save · saveas:<file>[:zip|:7z] · saveasopen · saset:<key>=<value> · sasubmit · saresolve:<replace|keepboth> · cfolder:<folder> (压缩's 位置) · revert · undo · redo · sheetbtn:<title> (a button of the sheet shown) · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -33,12 +33,15 @@ enum Snapshot {
     static var compress: CompressModel?
     /// NSApp.delegate is SwiftUI's adaptor, not the app's delegate: set at launch.
     static weak var delegate: AppDelegate?
-    /// Set when the window under test is replaced (展开为完整窗口): later
-    /// steps act on the new window.
+    /// Set when the window under test is replaced (展开为完整窗口, or the
+    /// copy 存储为… opens): later steps act on the new window, and with
+    /// `session` set, on its archive.
     private static var replacement: (() -> NSWindow?)?
+    private static weak var replacementSession: ArchiveSession?
 
-    static func retarget(_ window: @escaping () -> NSWindow?) {
+    static func retarget(session: ArchiveSession? = nil, _ window: @escaping () -> NSWindow?) {
         replacement = window
+        if let session { replacementSession = session }
     }
 
     /// The batch under test, when the app started one (several archives in one request).
@@ -81,6 +84,7 @@ enum Snapshot {
     private static func run(session: ArchiveSession?, window: @escaping () -> NSWindow?) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             guard !steps.isEmpty else { NSApp.terminate(nil); return }
+            let session = replacementSession ?? session
             let step = steps.removeFirst()
             let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
             let arg = parts.count > 1 ? parts[1] : ""
@@ -163,6 +167,7 @@ enum Snapshot {
             case "encnames": compress?.encryptNames = true
             case "split": compress?.split = true; compress?.volumeMB = Int(arg) ?? 0
             case "keepbothc": compress?.resolveConflict(.keepBoth)
+            case "cfolder": compress?.folder = URL(fileURLWithPath: arg)
             case "encoding": session?.setEncoding(arg)
             case "snapall":
                 for (i, w) in NSApp.windows.enumerated() where w.isVisible { write(w, name: "\(arg)-w\(i)") }
@@ -364,7 +369,48 @@ enum Snapshot {
                     try? items.joined(separator: "\n").write(toFile: dir + "/titlemenu-\(arg).txt", atomically: true, encoding: .utf8)
                 }
             case "save": session?.save()
-            case "saveas": session?.save(to: URL(fileURLWithPath: arg))
+            case "saveas":
+                // saveas:<file>[:zip|:7z]: 存储为… with that name, place and format, else as it opens.
+                let parts = arg.split(separator: ":").map(String.init)
+                let ws = workspace((replacement ?? window)())
+                ws?.saveAs()
+                if let m = ws?.saveAsModel {
+                    let url = URL(fileURLWithPath: parts[0])
+                    m.folder = url.deletingLastPathComponent()
+                    m.name = url.deletingPathExtension().lastPathComponent
+                    if parts.count > 1 {
+                        guard let f = CompressRequest.Format(rawValue: parts[1]) else { preconditionFailure("saveas format \(parts[1])") }
+                        m.format = f
+                    }
+                    m.submit()
+                }
+            case "saveasopen": workspace((replacement ?? window)())?.saveAs()
+            case "saset":
+                // saset:<key>=<value> on the 存储为… panel shown: format, preset,
+                // level, pw (a password, off, or keep), split (MB), name, folder.
+                guard let m = workspace((replacement ?? window)())?.saveAsModel else { break }
+                let kv = arg.split(separator: "=", maxSplits: 1).map(String.init)
+                switch kv[0] {
+                case "format": m.format = kv[1] == "7z" ? .sevenZ : .zip
+                case "preset": m.preset = kv[1] == "backup" ? .backup : .standard
+                case "level": m.level = kv[1] == "small" ? .small : kv[1] == "fast" ? .fast : .normal
+                case "pw":
+                    switch kv[1] {
+                    case "off": m.usePassword = false
+                    case "keep": m.usePassword = true; m.password = ""
+                    default: m.usePassword = true; m.password = kv[1]
+                    }
+                case "split":
+                    guard let mb = Int(kv[1]) else { preconditionFailure("saset split \(kv[1])") }
+                    m.split = true
+                    m.volumeMB = mb
+                case "name": m.name = kv[1]
+                case "folder": m.folder = URL(fileURLWithPath: kv[1])
+                default: preconditionFailure("saset \(kv[0])")
+                }
+            case "sasubmit": workspace((replacement ?? window)())?.saveAsModel?.submit()
+            case "saresolve":
+                workspace((replacement ?? window)())?.saveAsModel?.resolveConflict(arg == "replace" ? .replace : .keepBoth)
             case "revert": session?.revert()
             case "undo": session?.undoManager.undo()
             case "redo": session?.undoManager.redo()
