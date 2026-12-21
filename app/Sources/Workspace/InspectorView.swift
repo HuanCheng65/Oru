@@ -93,8 +93,10 @@ final class InspectorPreview: ObservableObject {
     }
 }
 
-/// The workspace's right column (prototype Workspace.dc.html): what is
-/// selected, what can be done with it, and facts about the archive.
+/// The workspace's right column (prototypes LayoutNone and LayoutSelected):
+/// what is selected and what can be done with it, then, under 压缩包, facts
+/// about the archive shown. With nothing selected the top is the archive
+/// itself, by kind and size: the title already names it.
 struct InspectorView: View {
     @ObservedObject var session: ArchiveSession
     @ObservedObject private var preview: InspectorPreview
@@ -199,8 +201,9 @@ struct InspectorView: View {
         switch nodes.count {
         case 0:
             // The folder the list shows, or the archive at its top.
-            let crumbs = session.crumbs
-            return crumbs.count > 1 ? crumbs[crumbs.count - 1].title : session.displayName
+            guard let l = session.current else { return session.displayName }
+            if !l.folder.isEmpty { return (l.folder as NSString).lastPathComponent }
+            return kind(of: l.info.format)
         case 1: return nodes[0].name
         default: return Format.items(nodes.count)
         }
@@ -215,10 +218,10 @@ struct InspectorView: View {
             if !l.folder.isEmpty {
                 return Format.joined(String(localized: "Folder"), Format.items(l.tree.childCount(of: l.folder)))
             }
-            guard session.levels.count > 1 else { return session.subtitle }
-            // A nested archive: its own contents.
-            let files = Format.files(l.tree.fileCount)
-            return session.totalSize.map { Format.joined(files, Format.size($0)) } ?? files
+            // The file itself: the one opened, or a nested archive's copy.
+            // Read now, as a save rewrites it.
+            let size = (try? l.url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+            return size.map { Format.size(UInt64($0)) } ?? ""
         case 1:
             let n = nodes[0]
             if n.isDir {
@@ -238,8 +241,19 @@ struct InspectorView: View {
         }
     }
 
+    /// "ZIP 压缩包", from the engine's name for the format.
+    private func kind(of format: String) -> String {
+        // 7-Zip names RAR 5 apart; to the user it is RAR.
+        let name = format == "rar5" ? "RAR" : format.uppercased()
+        return String(localized: "\(name) Archive", comment: "Kind of the archive shown, e.g. ZIP Archive")
+    }
+
     @ViewBuilder private var facts: some View {
         VStack(spacing: 10) {
+            Text("Archive", comment: "Heading of the inspector's facts about the archive shown")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if let total = session.totalSize {
                 fact("Extracted Size") { Text(Format.size(total)) }
             }

@@ -4,8 +4,9 @@ import Quartz
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The full window for an archive (prototype Workspace.dc.html): a native
-/// toolbar with 全部解压, the listing, and an inspector on the right. What
+/// The full window for an archive (prototypes Workspace.dc.html and
+/// LayoutEdited.dc.html): a native toolbar with the title and its menu and
+/// 全部解压, the listing, and an inspector on the right. What
 /// needs the user (password, progress, conflict, problem) comes up as a
 /// card showing the mini window's own content for it. Opened from the mini window, it takes over
 /// the same session: handle, password, encoding and folder.
@@ -27,9 +28,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     private static let navigationItem = NSToolbarItem.Identifier("navigation")
     private static let viewModeItem = NSToolbarItem.Identifier("viewMode")
     private weak var viewModes: NSToolbarItemGroup?
+    private static let titleItem = NSToolbarItem.Identifier("title")
+    private weak var titleControl: TitleControl?
     private static let extractAllItem = NSToolbarItem.Identifier("extractAll")
-    /// With edits not yet saved, 复原 and 存储 take 全部解压's place.
-    private static let revertItem = NSToolbarItem.Identifier("revert")
+    private weak var extractAllButton: NSToolbarItem?
+    /// With edits not yet saved, 存储 joins 全部解压 and takes its emphasis;
+    /// 复原 is in the title's menu and the File menu.
     private static let saveItem = NSToolbarItem.Identifier("save")
     private weak var navigation: NSToolbarItemGroup?
     private static let searchItem = NSToolbarItem.Identifier("search")
@@ -45,6 +49,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         // The list's minimum and the inspector's.
         window.minSize = NSSize(width: 760, height: 360)
         window.toolbarStyle = .unified
+        // The toolbar's title item shows it, with a menu.
+        window.titleVisibility = .hidden
         super.init(window: window)
         let list = NSHostingController(rootView: WorkspaceView(session: session) { [weak self] in
             self?.toggleQuickLook()
@@ -106,6 +112,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             window.setFrameOrigin(NSPoint(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2))
         }
         window.makeKeyAndOrderFront(nil)
+        // The list has the keyboard, as the icon grid takes it, so arrows and
+        // space work at once: left to AppKit, the toolbar's search field
+        // would. The list is laid out on the next turn.
+        DispatchQueue.main.async { [weak window] in
+            guard let window, let list = Self.descendant(KeyOutlineView.self, of: window.contentView) else { return }
+            window.makeFirstResponder(list)
+        }
         phaseChanged()
         // Dropped on the mini window this came from.
         if let drop = session.pendingAdd {
@@ -114,8 +127,16 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         }
     }
 
-    /// The title is where the list is: the archive, or the folder (with the
-    /// archive as subtitle) once inside one.
+    private static func descendant<V: NSView>(_ type: V.Type, of view: NSView?) -> V? {
+        guard let view else { return nil }
+        if let v = view as? V { return v }
+        for sub in view.subviews { if let v = descendant(type, of: sub) { return v } }
+        return nil
+    }
+
+    /// The title is where the list is: the archive, or the archive inside
+    /// it once in one (with the archive opened after it). The window keeps
+    /// it too, hidden, for the Window menu and Mission Control.
     private func updateTitle() {
         guard let window else { return }
         let crumbs = session.crumbs
@@ -130,22 +151,38 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             window.title = session.displayName
             window.subtitle = edited ? mark : ""
         }
+        titleControl?.set(name: window.title, detail: window.subtitle.isEmpty ? "" : "— " + window.subtitle)
+    }
+
+    /// The title's menu: what can be done with the archive file itself.
+    private func titleMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let show = menu.addItem(withTitle: String(localized: "Show in Finder"), action: #selector(showInFinder), keyEquivalent: "")
+        show.target = self
+        if session.draft != nil {
+            menu.addItem(.separator())
+            let revert = menu.addItem(withTitle: String(localized: "Revert to Saved"), action: #selector(revert), keyEquivalent: "")
+            revert.target = self
+            revert.isEnabled = session.canEdit
+        }
+        return menu
+    }
+
+    @objc private func showInFinder() {
+        NSWorkspace.shared.activateFileViewerSelecting([session.archiveURL])
     }
 
     private func editsChanged() {
         updateTitle()
         guard let toolbar = window?.toolbar else { return }
-        let ids = toolbar.items.map(\.itemIdentifier)
         let edited = session.draft != nil
-        if edited, !ids.contains(Self.saveItem) {
-            if let i = ids.firstIndex(of: Self.extractAllItem) { toolbar.removeItem(at: i) }
-            toolbar.insertItem(withItemIdentifier: Self.revertItem, at: toolbar.items.count)
+        extractAllButton?.style = edited ? .plain : .prominent
+        let saving = toolbar.items.firstIndex { $0.itemIdentifier == Self.saveItem }
+        if edited, saving == nil {
             toolbar.insertItem(withItemIdentifier: Self.saveItem, at: toolbar.items.count)
-        } else if !edited, ids.contains(Self.saveItem) {
-            for id in [Self.saveItem, Self.revertItem] {
-                if let i = toolbar.items.firstIndex(where: { $0.itemIdentifier == id }) { toolbar.removeItem(at: i) }
-            }
-            toolbar.insertItem(withItemIdentifier: Self.extractAllItem, at: toolbar.items.count)
+        } else if !edited, let i = saving {
+            toolbar.removeItem(at: i)
         }
     }
 
@@ -201,11 +238,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.navigationItem, .flexibleSpace, Self.viewModeItem, Self.searchItem, Self.extractAllItem]
+        [Self.navigationItem, Self.titleItem, .flexibleSpace, Self.viewModeItem, Self.searchItem, Self.extractAllItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [Self.revertItem, Self.saveItem]
+        toolbarDefaultItemIdentifiers(toolbar) + [Self.saveItem]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -235,6 +272,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             group.selectedIndex = ArchiveSession.ViewMode.allCases.firstIndex(of: session.viewMode)!
             viewModes = group
             return group
+        case Self.titleItem:
+            let item = NSToolbarItem(itemIdentifier: id)
+            let control = TitleControl()
+            control.makeMenu = { [weak self] in self?.titleMenu() ?? NSMenu() }
+            item.view = control
+            item.isBordered = false
+            titleControl = control
+            updateTitle()
+            return item
         case Self.searchItem:
             let item = NSSearchToolbarItem(itemIdentifier: id)
             item.searchField.placeholderString = String(localized: "Search")
@@ -248,17 +294,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             item.title = String(localized: "Extract All")
             item.label = String(localized: "Extract All")
             item.isBordered = true
-            item.style = .prominent
+            item.style = session.draft == nil ? .prominent : .plain
             item.target = self
             item.action = #selector(extractAll)
-            return item
-        case Self.revertItem:
-            let item = NSToolbarItem(itemIdentifier: id)
-            item.title = String(localized: "Revert")
-            item.label = String(localized: "Revert")
-            item.isBordered = true
-            item.target = self
-            item.action = #selector(revert)
+            extractAllButton = item
             return item
         case Self.saveItem:
             let item = NSToolbarItem(itemIdentifier: id)

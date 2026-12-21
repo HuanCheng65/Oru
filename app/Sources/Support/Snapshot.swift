@@ -87,6 +87,9 @@ enum Snapshot {
             switch parts[0] {
             case "snap":
                 if let w = (replacement ?? window)() { write(w, name: arg) }
+            case "snapframe":
+                // The whole window, title bar and toolbar included.
+                if let w = (replacement ?? window)(), let frame = w.contentView?.superview { write(frame, name: arg) }
             case "snapcard":
                 if let w = (replacement ?? window)()?.childWindows?.first { write(w, name: arg) }
             case "expand": session?.onExpand?()
@@ -439,7 +442,12 @@ enum Snapshot {
     }
 
     static func write(_ window: NSWindow, name: String) {
-        guard let dir, let view = window.contentView else { return }
+        guard let view = window.contentView else { return }
+        write(view, name: name)
+    }
+
+    static func write(_ view: NSView, name: String) {
+        guard let dir else { return }
         counter += 1
         let bounds = view.bounds
         guard let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return }
