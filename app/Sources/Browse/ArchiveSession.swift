@@ -73,7 +73,8 @@ final class ArchiveSession: ObservableObject {
         let folder: String
     }
 
-    let archiveURL: URL
+    /// Changed only by `relocate`, the title menu's 重新命名 and 移到.
+    @Published private(set) var archiveURL: URL
     @Published private(set) var levels: [Level] = [] {
         didSet { AppState.shared.refresh() }
     }
@@ -2037,6 +2038,64 @@ final class ArchiveSession: ObservableObject {
                     then?()
                 case .failure(let e):
                     self.phase = .problem(Self.problem(for: e, name: self.displayName, archive: url))
+                }
+            }
+        }
+    }
+
+    // MARK: - Renaming and moving the archive
+
+    /// The archive file can be renamed or moved: one file (moving the
+    /// first part of a split would leave the others behind), with nothing
+    /// under way.
+    var canRelocate: Bool {
+        guard case .browsing = phase, let root = levels.first else { return false }
+        return root.info.volumes == 1
+    }
+
+    /// Renames or moves the archive file to `url`, which must not exist,
+    /// then reads it there: the engine writes saved edits beside the file it
+    /// read. Edits not yet saved, nested archives and the place shown stay.
+    func relocate(to url: URL) {
+        precondition(canRelocate, "relocating while the archive cannot be")
+        precondition(!Placement.exists(url), "relocating over \(url.path)")
+        guard let old = levels.first else { return }
+        let from = archiveURL
+        let title = String(localized: "Can’t move \(Format.quoted(displayName))")
+        do {
+            try FileManager.default.moveItem(at: from, to: url)
+        } catch {
+            phase = .problem(Problem(title: title, message: nil, detail: String(describing: error)))
+            return
+        }
+        archiveURL = url
+        Preferences.setViewMode(viewMode.rawValue, for: url)
+        phase = .loading
+        let password = old.password
+        Task.detached(priority: .userInitiated) {
+            let stamp = Result { try FileStamp(url) }
+            let r = Result { try Engine.open(url, password: password) }
+            await MainActor.run {
+                switch r {
+                // The edits name entries by index: the file read again must
+                // list them as before, which only a different reading of its
+                // name (a split's .001) could change, and the window refuses.
+                case .success(let (_, info)) where info.entries.map(\.path) != old.info.entries.map(\.path)
+                    || info.editable != old.info.editable:
+                    self.phase = .problem(Problem(title: title, message: String(localized: "Open this archive again."),
+                                                  detail: "\(url.path) lists differently after the move", closesWindow: true))
+                case .success(let (handle, info)):
+                    self.openedStamp = stamp
+                    var l = Level(url: url, title: url.lastPathComponent, handle: handle, info: info,
+                                  tree: old.tree, password: password)
+                    l.folder = self.levels[0].folder
+                    self.levels[0] = l
+                    self.phase = .browsing
+                case .failure(let e):
+                    // The file has moved; the handle read at the old place
+                    // would write a save beside it.
+                    self.phase = .problem(Problem(title: title, message: String(localized: "Open this archive again."),
+                                                  detail: String(describing: e), closesWindow: true))
                 }
             }
         }

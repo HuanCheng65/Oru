@@ -668,6 +668,22 @@
         }
       }
     },
+    "Can’t move %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法移动%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法移動%@"
+          }
+        }
+      }
+    },
     "Can’t move %@ to the Trash": {
       "localizations": {
         "zh-Hans": {
@@ -2181,6 +2197,22 @@
         }
       }
     },
+    "Move To…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "移至…"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "zh-Hans": {
@@ -2786,6 +2818,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "重新命名%@"
+          }
+        }
+      }
+    },
+    "Rename…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新命名…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重新命名…"
           }
         }
       }

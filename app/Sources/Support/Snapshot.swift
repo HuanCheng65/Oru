@@ -345,6 +345,13 @@ enum Snapshot {
             case "openfile":
                 // Opens an item in its default app, as a double click does.
                 if let s = session, let n = s.current?.tree.node(at: arg) { s.open(n) }
+            case "relocate": session?.relocate(to: URL(fileURLWithPath: arg))
+            case "titlemenu":
+                // The title's menu as it would open: each item, - when disabled.
+                if let ws = workspace((replacement ?? window)()), let dir {
+                    let items = ws.titleMenu().items.map { $0.isSeparatorItem ? "|" : ($0.isEnabled ? "" : "-") + $0.title }
+                    try? items.joined(separator: "\n").write(toFile: dir + "/titlemenu-\(arg).txt", atomically: true, encoding: .utf8)
+                }
             case "save": session?.save()
             case "saveas": session?.save(to: URL(fileURLWithPath: arg))
             case "revert": session?.revert()

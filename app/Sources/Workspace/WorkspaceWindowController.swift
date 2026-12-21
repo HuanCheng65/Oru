@@ -84,6 +84,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         // Changes land after the publisher fires: read the new state on the next turn.
         session.$phase.sink { [weak self] _ in DispatchQueue.main.async { self?.phaseChanged() } }.store(in: &observers)
         session.$levels.sink { [weak self] _ in DispatchQueue.main.async { self?.updateTitle() } }.store(in: &observers)
+        session.$archiveURL.sink { [weak self] _ in DispatchQueue.main.async { self?.updateTitle() } }.store(in: &observers)
         // History and phase change what 返回 and 前进 can do.
         Publishers.CombineLatest3(session.$backStack, session.$forwardStack, session.$phase)
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateNavigation() } }
@@ -155,9 +156,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     /// The title's menu: what can be done with the archive file itself.
-    private func titleMenu() -> NSMenu {
+    func titleMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        let rename = menu.addItem(withTitle: String(localized: "Rename…"), action: #selector(renameArchive), keyEquivalent: "")
+        let move = menu.addItem(withTitle: String(localized: "Move To…"), action: #selector(moveArchive), keyEquivalent: "")
+        for item in [rename, move] {
+            item.target = self
+            item.isEnabled = session.canRelocate
+        }
         let show = menu.addItem(withTitle: String(localized: "Show in Finder"), action: #selector(showInFinder), keyEquivalent: "")
         show.target = self
         if session.draft != nil {
@@ -171,6 +178,61 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     @objc private func showInFinder() {
         NSWorkspace.shared.activateFileViewerSelecting([session.archiveURL])
+    }
+
+    @objc private func renameArchive() {
+        askArchiveName(proposed: session.displayName)
+    }
+
+    private func askArchiveName(proposed: String) {
+        guard let window, session.canRelocate else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Rename \(Format.quoted(session.displayName))")
+        let field = NSTextField(string: proposed)
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 22)
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Rename"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            let name = field.stringValue
+            guard !name.isEmpty, name != self.session.displayName else { return }
+            let url = self.session.archiveURL.deletingLastPathComponent().appendingPathComponent(name)
+            // A name ending in .001 is read as the first part of a split
+            // (Archive::open), which would list the archive differently.
+            let problem: ArchiveSession.NameProblem? =
+                name.contains("/") || name == "." || name == ".." || name.lowercased().hasSuffix(".001") ? .invalid
+                : Placement.exists(url) ? .taken : nil
+            if let problem {
+                Self.explain(problem, name: name, in: window) { self.askArchiveName(proposed: name) }
+                return
+            }
+            self.session.relocate(to: url)
+        }
+        // The name without its extensions is chosen, as Finder does.
+        let stem = Placement.baseName(of: URL(fileURLWithPath: proposed))
+        field.currentEditor()?.selectedRange = NSRange(location: 0, length: (stem as NSString).length)
+    }
+
+    @objc private func moveArchive() {
+        guard let window, session.canRelocate else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Move")
+        panel.directoryURL = session.archiveURL.deletingLastPathComponent()
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let dir = panel.url else { return }
+            let url = dir.appendingPathComponent(self.session.displayName)
+            guard url.standardizedFileURL != self.session.archiveURL.standardizedFileURL else { return }
+            if Placement.exists(url) {
+                Self.explain(.taken, name: self.session.displayName, in: window) {}
+                return
+            }
+            self.session.relocate(to: url)
+        }
     }
 
     private func editsChanged() {

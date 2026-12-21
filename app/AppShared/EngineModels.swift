@@ -36,6 +36,8 @@ struct ArchiveInfo: Decodable {
     let totalSize: UInt64?
     /// The engine can write an edited copy (a ZIP, or a 7z not split into parts).
     let editable: Bool
+    /// Files the archive spans: 1, or its parts (a split, a multi-part RAR).
+    let volumes: UInt32
 }
 
 struct UpdateResult: Decodable {
