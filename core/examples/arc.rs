@@ -118,6 +118,7 @@ fn main() {
                 volume_size,
                 level,
                 keep_mac_metadata,
+                comment: None,
             };
             let t = std::time::Instant::now();
             // Answers "stop" once half is done, as the app's cancel does.

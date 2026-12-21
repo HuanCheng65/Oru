@@ -133,6 +133,9 @@ pub struct CompressRequest {
     /// `__MACOSX/`, names are kept exactly as they are rather than made
     /// usable on Windows, and .DS_Store files are kept.
     pub keep_mac_metadata: bool,
+    /// ZIP only: the archive's comment, written as UTF-8 (an archive saved
+    /// in another format keeps the one it had).
+    pub comment: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

@@ -128,6 +128,8 @@ struct CompressRequest: Encodable {
     /// 7z only: a Mac backup, keeping extended attributes (Finder tags,
     /// labels, icons), exact names and .DS_Store.
     var keepMacMetadata: Bool
+    /// ZIP only: the archive's comment (存储为… keeps the one it had).
+    var comment: String?
 }
 
 struct UpdateRequest: Encodable {

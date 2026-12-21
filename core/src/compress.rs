@@ -256,6 +256,9 @@ fn validate(req: &CompressRequest) -> Result<()> {
             }
         }
         ArchiveFormat::SevenZ => {
+            if req.comment.is_some() {
+                return bad("7z archives have no comment");
+            }
             if req.encryption.is_some() {
                 return bad("7z has one encryption method; `encryption` is for ZIP");
             }
@@ -299,7 +302,7 @@ pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -
     // The crate's parallel path cannot encrypt; encrypted archives are written
     // one file at a time.
     let parallel = req.password.is_none();
-    let result = write_all(&walk.items, opts, level(req), parallel, &tmp, &progress);
+    let result = write_all(&walk.items, opts, level(req), parallel, req.comment.as_deref(), &tmp, &progress);
     if let Err(e) = result {
         fs::remove_file(&tmp)?;
         return Err(e);
@@ -376,9 +379,20 @@ pub fn tempfile_in(out: &Path) -> Result<PathBuf> {
     Err(ArcError::Other("cannot pick a temporary file name".into()))
 }
 
-fn write_all<'a>(items: &[Item], opts: FileOptions<'a, 'static, ()>, level: i64, parallel: bool, tmp: &Path, progress: &Progress) -> Result<()> {
+fn write_all<'a>(
+    items: &[Item],
+    opts: FileOptions<'a, 'static, ()>,
+    level: i64,
+    parallel: bool,
+    comment: Option<&str>,
+    tmp: &Path,
+    progress: &Progress,
+) -> Result<()> {
     let f = File::create(tmp)?;
     let mut zw = ZipWriter::new(io::BufWriter::with_capacity(1 << 20, f));
+    if let Some(c) = comment {
+        zw.set_comment(c)?;
+    }
     write_items(&mut zw, items, opts, level, parallel, progress)?;
     let mut inner = zw.finish()?;
     inner.flush()?;

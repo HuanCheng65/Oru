@@ -297,7 +297,8 @@ final class CompressModel: ObservableObject {
             encryptNames: usePassword && format == .sevenZ && encryptNames,
             volumeSize: splits ? UInt64(volumeMB) * 1_000_000 : nil,
             level: level,
-            keepMacMetadata: preset == .backup && format == .sevenZ)
+            keepMacMetadata: preset == .backup && format == .sevenZ,
+            comment: nil)
         let sink = ProgressSink { [weak self] p in
             Task { @MainActor in
                 guard let self, case .compressing = self.phase else { return }
