@@ -50,6 +50,23 @@
         }
       }
     },
+    "%@ copy": {
+      "comment": "Name of a copy of an item beside it, as Finder names one",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 副本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ 拷貝"
+          }
+        }
+      }
+    },
     "%@ is already taken": {
       "localizations": {
         "zh-Hans": {
@@ -985,6 +1002,22 @@
         }
       }
     },
+    "Copy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "拷貝"
+          }
+        }
+      }
+    },
     "Cyrillic (DOS)": {
       "localizations": {
         "zh-Hans": {
@@ -1157,6 +1190,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "拖入壓縮檔解壓縮，拖入檔案或檔案夾壓縮"
+          }
+        }
+      }
+    },
+    "Duplicate": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "複製"
           }
         }
       }
@@ -2030,6 +2079,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "更多選項"
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "移動"
           }
         }
       }

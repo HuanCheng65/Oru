@@ -40,6 +40,9 @@ struct EditCommands: Commands {
             Button("New Folder") { state.keyWorkspace?.newFolder() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(!state.canEdit)
+            Button("Duplicate") { state.keyWorkspace?.duplicateSelected() }
+                .keyboardShortcut("d")
+                .disabled(!state.canEdit || state.selectionCount == 0)
             Button("Rename") { state.keyWorkspace?.renameSelected() }
                 .disabled(!state.canEdit || state.selectionCount != 1)
             Button("Delete") { state.keyWorkspace?.deleteSelected() }

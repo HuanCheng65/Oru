@@ -387,7 +387,7 @@ private struct Browser: View {
         .background(Color.clear.contentShape(Rectangle()).onTapGesture { session.selection = [] })
         // Editing is the workspace's: files dropped here open it and are
         // added there.
-        .onDrop(of: [.fileURL], delegate: AddDrop(session: session) { [session] urls in
+        .onDrop(of: [.fileURL], delegate: AddDrop(session: session, folder: nil) { [session] urls in
             guard let expand = session.onExpand else { return }
             session.pendingAdd = (urls, session.current?.folder ?? "")
             expand()

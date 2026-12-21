@@ -66,6 +66,7 @@ struct ColumnsView: View {
             session.columnTrail = Array(session.columnFolders.dropFirst().prefix(index))
             session.selection = []
         })
+        .dropsIn(session, folder: folder)
     }
 
     private func row(_ node: Node, column: Int, onTrail: Bool) -> some View {
@@ -94,6 +95,7 @@ struct ColumnsView: View {
         .contentShape(Rectangle())
         .onTapGesture { click(node, column: column) }
         .dragsOut(node, in: session)
+        .dropsIn(session, folder: node.isDir ? node.path : node.parent)
         .contextMenu { menu(selected ? session.selection : [node.path]) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)

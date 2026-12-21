@@ -65,6 +65,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         window.toolbar = toolbar
         session.onClose = { [weak self] in self?.close() }
         session.onAddRequest = { [weak self] urls, folder in self?.add(urls, into: folder) }
+        session.onMoveRequest = { [weak self] paths, folder, copy in self?.move(paths, into: folder, copy: copy) }
         session.onRenameRequest = { [weak self] path in self?.beginRename(path) }
         session.onSavedAs = { [weak self] url in self?.openSavedCopy(url) }
         session.watchesOpenedFiles = true
@@ -333,6 +334,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         beginRename(nodes[0].path)
     }
 
+    func duplicateSelected() {
+        guard session.canEdit else { return }
+        session.duplicate(session.selectedNodes)
+    }
+
     func deleteSelected() {
         // ⌘⌫ while typing (a name, the search) deletes text, as in Finder.
         if let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor {
@@ -429,6 +435,31 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             if response == .alertFirstButtonReturn { update() }
         }
         return true
+    }
+
+    /// Moves (copies) items of the archive into `folder`, asking first when
+    /// names there are taken.
+    private func move(_ paths: [String], into folder: String, copy: Bool) {
+        guard let window, session.canEdit else { return }
+        let taken = session.clashes(moving: paths, into: folder, copy: copy)
+        guard !taken.isEmpty else {
+            session.move(paths, into: folder, copy: copy, onClash: .keepBoth)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = taken.count == 1
+            ? String(localized: "\(Format.quoted(taken[0])) already exists")
+            : String(localized: "\(taken.count) items already exist")
+        alert.addButton(withTitle: String(localized: "Keep Both"))
+        alert.addButton(withTitle: String(localized: "Replace"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            switch response {
+            case .alertFirstButtonReturn: self?.session.move(paths, into: folder, copy: copy, onClash: .keepBoth)
+            case .alertSecondButtonReturn: self?.session.move(paths, into: folder, copy: copy, onClash: .replace)
+            default: break
+            }
+        }
     }
 
     // MARK: Saving

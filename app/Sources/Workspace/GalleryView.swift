@@ -103,6 +103,7 @@ struct GalleryView: View {
             .help(node.name)
             .onTapGesture { click(node) }
             .dragsOut(node, in: session)
+            .dropsIn(session, folder: node.isDir ? node.path : node.parent)
             .contextMenu { menu(selected ? session.selection : [node.path]) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: node.name))

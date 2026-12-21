@@ -1392,9 +1392,16 @@ final class ArchiveSession: ObservableObject {
     func rename(_ node: Node, to name: String) {
         let name = name.precomposedStringWithCanonicalMapping
         guard canEdit, name != node.name, check(name, for: node) == nil else { return }
-        let old = node.path
-        let new = Self.joined(node.parent, name)
         var items = editItems
+        let new = Self.joined(node.parent, name)
+        Self.relocate(&items, from: node.path, to: new)
+        follow([(node.path, new)])
+        change(to: items, name: String(localized: "Rename"))
+    }
+
+    /// Moves the item at `old`, and what it holds, to `new`, marked as not
+    /// saved. A folder with no entry of its own gets one, to show it so.
+    private static func relocate(_ items: inout [TreeItem], from old: String, to new: String) {
         var own = false
         for i in items.indices {
             if items[i].path == old {
@@ -1405,10 +1412,18 @@ final class ArchiveSession: ObservableObject {
                 items[i].path = new + items[i].path.dropFirst(old.count)
             }
         }
-        // A folder with no entry of its own gets one, to show it renamed.
         if !own { items.append(TreeItem(path: new, isDir: true, size: nil, mtime: nil, entryIndex: nil, storedPath: nil, pending: true)) }
+    }
+
+    /// What refers to moved items by path follows them: the selection, the
+    /// open folders, the place shown, copies open in other apps.
+    private func follow(_ moves: [(String, String)]) {
         let moved = { (p: String) -> String in
-            p == old ? new : p.hasPrefix(old + "/") ? new + p.dropFirst(old.count) : p
+            for (old, new) in moves {
+                if p == old { return new }
+                if p.hasPrefix(old + "/") { return new + p.dropFirst(old.count) }
+            }
+            return p
         }
         selection = Set(selection.map(moved))
         cursor = cursor.map(moved)
@@ -1420,7 +1435,126 @@ final class ArchiveSession: ObservableObject {
         }
         levels[0].folder = moved(levels[0].folder)
         for copy in openedCopies { copy.path = moved(copy.path) }
-        change(to: items, name: String(localized: "Rename"))
+    }
+
+    /// The items at `paths` that can go into `folder`: none inside another
+    /// of them (it goes with that one), none into itself or a folder of its
+    /// own, and, for a move, none already there.
+    func movable(_ paths: [String], into folder: String, copy: Bool) -> [String] {
+        let set = Set(paths)
+        return paths.filter { p in
+            var up = (p as NSString).deletingLastPathComponent
+            while !up.isEmpty {
+                if set.contains(up) { return false }
+                up = (up as NSString).deletingLastPathComponent
+            }
+            if folder == p || folder.hasPrefix(p + "/") { return false }
+            return copy || (p as NSString).deletingLastPathComponent != folder
+        }
+    }
+
+    /// The names of `paths` already used in `folder` by other items.
+    func clashes(moving paths: [String], into folder: String, copy: Bool) -> [String] {
+        let moving = movable(paths, into: folder, copy: copy)
+        let own = Set(moving.map { $0.lowercased() })
+        let taken = Set(names(in: folder, items: editItems).filter { !own.contains(Self.joined(folder, $0).lowercased()) }
+            .map { $0.lowercased() })
+        return moving.filter { p in
+            // A copy into its own folder is named anew (“名称 副本”).
+            !(copy && (p as NSString).deletingLastPathComponent == folder) && taken.contains((p as NSString).lastPathComponent.lowercased())
+        }.map { ($0 as NSString).lastPathComponent }
+    }
+
+    /// Moves the items at `paths` into `folder`, or with `copy` puts copies
+    /// there: Option-drag and 复制 (⌘D). A copy in its own folder is named
+    /// as Finder names one.
+    func move(_ paths: [String], into folder: String, copy: Bool, onClash clash: Clash) {
+        guard canEdit else { return }
+        let moving = movable(paths, into: folder, copy: copy)
+        guard !moving.isEmpty else { return }
+        var items = editItems
+        var moves: [(String, String)] = []
+        var made: [String] = []
+        var replaced: [String] = []
+        for p in moving {
+            let isDir = current?.tree.node(at: p)?.isDir ?? false
+            var name = (p as NSString).lastPathComponent
+            let from = (p as NSString).deletingLastPathComponent
+            if copy && from == folder {
+                name = copyName(name, isDir: isDir, in: folder, items: items)
+            } else if let existing = names(in: folder, items: items).first(where: { $0.lowercased() == name.lowercased() }),
+                      Self.joined(folder, existing) != p {
+                switch clash {
+                case .replace:
+                    let old = Self.joined(folder, existing)
+                    replaced.append(old)
+                    items.removeAll { $0.path == old || $0.path.hasPrefix(old + "/") }
+                case .keepBoth:
+                    name = freeName(name, isDir: isDir, in: folder, items: items)
+                }
+            }
+            let target = Self.joined(folder, name)
+            if copy {
+                let inside = items.filter { $0.path == p || $0.path.hasPrefix(p + "/") }
+                for var item in inside {
+                    item.path = target + item.path.dropFirst(p.count)
+                    item.pending = true
+                    // A folder's copy is a new folder; its files are copies of theirs.
+                    if item.isDir { item.entryIndex = nil; item.storedPath = nil }
+                    items.append(item)
+                }
+                if !inside.contains(where: { $0.path == p }) {
+                    items.append(TreeItem(path: target, isDir: true, size: nil, mtime: nil, entryIndex: nil, storedPath: nil, pending: true))
+                }
+            } else {
+                Self.relocate(&items, from: p, to: target)
+                moves.append((p, target))
+                // A folder left empty stays, as in Finder.
+                if !from.isEmpty && !items.contains(where: { $0.path == from || $0.path.hasPrefix(from + "/") }) {
+                    items.append(TreeItem(path: from, isDir: true, size: nil, mtime: nil, entryIndex: nil, storedPath: nil))
+                }
+            }
+            made.append(target)
+        }
+        if !moves.isEmpty { follow(moves) }
+        change(to: items, name: copy ? String(localized: "Copy") : String(localized: "Move"))
+        thumbnails.forget(replaced)
+        selection = Set(made)
+        cursor = made.last
+    }
+
+    /// Finder's name for a copy beside its original: “名称 副本”, then
+    /// “名称 副本 2”…
+    private func copyName(_ name: String, isDir: Bool, in folder: String, items: [TreeItem]) -> String {
+        let ext = isDir ? "" : (name as NSString).pathExtension
+        let stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
+        let base = String(localized: "\(stem) copy", comment: "Name of a copy of an item beside it, as Finder names one")
+        return freeName(ext.isEmpty ? base : base + "." + ext, isDir: isDir, in: folder, items: items)
+    }
+
+    /// 复制 (⌘D): a copy of each item beside it.
+    func duplicate(_ nodes: [Node]) {
+        guard canEdit, !nodes.isEmpty else { return }
+        var items = editItems
+        var made: [String] = []
+        for n in nodes where movable(nodes.map(\.path), into: n.parent, copy: true).contains(n.path) {
+            let target = Self.joined(n.parent, copyName(n.name, isDir: n.isDir, in: n.parent, items: items))
+            let inside = items.filter { $0.path == n.path || $0.path.hasPrefix(n.path + "/") }
+            for var item in inside {
+                item.path = target + item.path.dropFirst(n.path.count)
+                item.pending = true
+                if item.isDir { item.entryIndex = nil; item.storedPath = nil }
+                items.append(item)
+            }
+            if !inside.contains(where: { $0.path == n.path }) {
+                items.append(TreeItem(path: target, isDir: true, size: nil, mtime: nil, entryIndex: nil, storedPath: nil, pending: true))
+            }
+            made.append(target)
+        }
+        guard !made.isEmpty else { return }
+        change(to: items, name: String(localized: "Duplicate"))
+        selection = Set(made)
+        cursor = made.last
     }
 
     /// Adds an empty folder to `folder`; returns its path, to rename it.
@@ -1608,9 +1742,11 @@ final class ArchiveSession: ObservableObject {
             return
         }
         var request = UpdateRequest(items: [], password: needsPassword ? l.password : nil)
+        var kept = Set<UInt32>()
         for item in draft {
             if let i = item.entryIndex {
-                request.items.append(.keep(index: i, path: item.path))
+                // An entry shown twice (a copy made in the archive): kept once, copied once more.
+                request.items.append(kept.insert(i).inserted ? .keep(index: i, path: item.path) : .copy(index: i, path: item.path))
             } else if let source = item.source, !item.isDir {
                 request.items.append(.add(source: source.path, path: item.path))
             } else if item.isDir {
@@ -1710,6 +1846,9 @@ final class ArchiveSession: ObservableObject {
     var afterSave: (() -> Void)?
     /// Asks the window to add dropped files: it settles name clashes first.
     var onAddRequest: (([URL], String) -> Void)?
+    /// Asks the window to move (or, true, copy) items into a folder, after
+    /// settling name clashes.
+    var onMoveRequest: (([String], String, Bool) -> Void)?
     /// Files dropped on the mini window, added once the workspace it
     /// expands into is up.
     var pendingAdd: (urls: [URL], folder: String)?

@@ -1,24 +1,43 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Files dropped on an archive window from elsewhere, to be added to it.
-/// Entries dragged out of an archive window are refused before their data
-/// is asked for: taking them would extract them only to add copies.
+/// Files dropped on an archive window from elsewhere, to be added to it,
+/// or its own items dropped on it, moved (copied with Option) to `folder`.
+/// Entries dragged out of another archive window are refused before their
+/// data is asked for: taking them would extract them only to add copies.
 struct AddDrop: DropDelegate {
     let session: ArchiveSession
-    /// Hands the files over: the workspace settles name clashes first, the
+    /// Where its own items go; nil where they cannot (the mini window, which
+    /// does not edit).
+    var folder: String?
+    /// Hands files over: the workspace settles name clashes first, the
     /// mini window expands into a workspace first.
     let deliver: ([URL]) -> Void
 
+    private var inside: [String]? {
+        guard let folder, let paths = DragFiles.paths(from: session) else { return nil }
+        let moving = session.movable(paths, into: folder, copy: DragFiles.copiesInside)
+        return moving.isEmpty ? nil : paths
+    }
+
     func validateDrop(info: DropInfo) -> Bool {
-        session.canEdit && !DragFiles.draggingOut && info.hasItemsConforming(to: [.fileURL])
+        guard session.canEdit else { return false }
+        if DragFiles.draggingOut { return inside != nil }
+        return info.hasItemsConforming(to: [.fileURL])
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .copy)
+        guard DragFiles.draggingOut else { return DropProposal(operation: .copy) }
+        guard inside != nil else { return DropProposal(operation: .forbidden) }
+        return DropProposal(operation: DragFiles.copiesInside ? .copy : .move)
     }
 
     func performDrop(info: DropInfo) -> Bool {
+        if DragFiles.draggingOut {
+            guard let folder, let paths = inside else { return false }
+            session.onMoveRequest?(paths, folder, DragFiles.copiesInside)
+            return true
+        }
         let providers = info.itemProviders(for: [.fileURL])
         let found = Found(count: providers.count)
         let group = DispatchGroup()
@@ -56,5 +75,15 @@ struct AddDrop: DropDelegate {
             urls[i] = url
             if let error, self.error == nil { self.error = error }
         }
+    }
+}
+
+extension View {
+    /// Takes drops for `folder` of the workspace: files from elsewhere are
+    /// added there, the archive's own items moved (copied with Option) there.
+    func dropsIn(_ session: ArchiveSession, folder: String) -> some View {
+        onDrop(of: [.fileURL], delegate: AddDrop(session: session, folder: folder) { [session] urls in
+            session.onAddRequest?(urls, folder)
+        })
     }
 }

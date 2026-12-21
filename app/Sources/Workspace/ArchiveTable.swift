@@ -101,6 +101,8 @@ struct ArchiveTable: NSViewRepresentable {
             table.menu = NSMenu()
             table.menu?.delegate = self
             table.setDraggingSourceOperationMask(.copy, forLocal: false)
+            // Inside the app a drag moves, or copies with Option.
+            table.setDraggingSourceOperationMask([.move, .copy], forLocal: true)
             // Files dropped from elsewhere are added to the archive.
             table.registerForDraggedTypes([.fileURL])
             table.onSpace = { [weak self] in self?.toggleQuickLook() }
@@ -313,6 +315,9 @@ struct ArchiveTable: NSViewRepresentable {
             })
             guard session.canEdit else { return }
             menu.addItem(.separator())
+            menu.addItem(ClosureItem(String(localized: "Duplicate")) { [weak self] in
+                self?.session.duplicate(nodes)
+            })
             if nodes.count == 1 {
                 menu.addItem(ClosureItem(String(localized: "Rename")) { [weak self] in
                     self?.session.selection = paths
@@ -332,10 +337,12 @@ struct ArchiveTable: NSViewRepresentable {
 
         func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forItems draggedItems: [Any]) {
             DragFiles.draggingOut = true
+            DragFiles.current = (self.session, draggedItems.compactMap { ($0 as? Item)?.node.path })
         }
 
         func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
             DragFiles.draggingOut = false
+            DragFiles.current = nil
         }
 
         // MARK: Drop in
@@ -343,18 +350,38 @@ struct ArchiveTable: NSViewRepresentable {
         /// Onto a folder's row: into that folder; anywhere else: into the
         /// folder shown. Entries dragged out of an archive window are not
         /// taken back in.
-        func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
-            guard info.draggingSource == nil, !DragFiles.draggingOut, session.canEdit, !session.isSearching else { return [] }
+        /// The folder a drop on `item` goes into: a folder row's own, else
+        /// the one the row is in.
+        private func dropFolder(_ outlineView: NSOutlineView, _ item: Any?) -> (Item?, String)? {
             var target = item as? Item
             if let t = target, !t.node.isDir { target = outlineView.parent(forItem: t) as? Item }
+            guard let folder = target?.node.path ?? session.current?.folder else { return nil }
+            return (target, folder)
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+            guard session.canEdit, !session.isSearching, let (target, folder) = dropFolder(outlineView, item) else { return [] }
+            if let paths = DragFiles.paths(from: session) {
+                // The archive's own items: moved, or copied with Option.
+                let copy = DragFiles.copiesInside
+                guard !session.movable(paths, into: folder, copy: copy).isEmpty else { return [] }
+                outlineView.setDropItem(target, dropChildIndex: NSOutlineViewDropOnItemIndex)
+                return copy ? .copy : .move
+            }
+            guard info.draggingSource == nil, !DragFiles.draggingOut else { return [] }
             outlineView.setDropItem(target, dropChildIndex: NSOutlineViewDropOnItemIndex)
             return .copy
         }
 
         func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+            guard let (_, folder) = dropFolder(outlineView, item) else { return false }
+            if let paths = DragFiles.paths(from: session) {
+                session.onMoveRequest?(paths, folder, DragFiles.copiesInside)
+                return true
+            }
             let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-            guard !urls.isEmpty, let here = session.current?.folder else { return false }
-            session.onAddRequest?(urls, (item as? Item)?.node.path ?? here)
+            guard !urls.isEmpty else { return false }
+            session.onAddRequest?(urls, folder)
             return true
         }
 

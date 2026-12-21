@@ -312,6 +312,12 @@ enum Snapshot {
                     field.stringValue = arg
                 }
             case "newfolder": workspace((replacement ?? window)())?.newFolder()
+            case "move", "copyto":
+                // move:<path|path…>><folder>, as a drag inside the window does (copyto: with Option).
+                let spec = arg.split(separator: ">", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+                session?.onMoveRequest?(spec[0].split(separator: "|").map(String.init), spec[1], parts[0] == "copyto")
+            case "dup":
+                if let s = session, let n = s.current?.tree.node(at: arg) { s.duplicate([n]) }
             case "openfile":
                 // Opens an item in its default app, as a double click does.
                 if let s = session, let n = s.current?.tree.node(at: arg) { s.open(n) }

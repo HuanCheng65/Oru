@@ -138,6 +138,8 @@ struct UpdateRequest: Encodable {
         case add(source: String, path: String)
         /// An empty folder.
         case folder(path: String)
+        /// A file entry written once more at `path`.
+        case copy(index: UInt32, path: String)
 
         private enum Key: String, CodingKey { case kind, index, path, source }
 
@@ -154,6 +156,10 @@ struct UpdateRequest: Encodable {
                 try c.encode(path, forKey: .path)
             case .folder(let path):
                 try c.encode("folder", forKey: .kind)
+                try c.encode(path, forKey: .path)
+            case .copy(let index, let path):
+                try c.encode("copy", forKey: .kind)
+                try c.encode(index, forKey: .index)
                 try c.encode(path, forKey: .path)
             }
         }

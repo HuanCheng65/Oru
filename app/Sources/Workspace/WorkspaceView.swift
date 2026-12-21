@@ -28,10 +28,9 @@ struct WorkspaceView: View {
                     case .columns where session.isSearching: table
                     case .columns:
                         ColumnsView(session: session, toggleQuickLook: toggleQuickLook) { AnyView(menu(for: $0)) }
-                            .onDrop(of: [.fileURL], delegate: drop)
                     case .gallery:
                         GalleryView(session: session, toggleQuickLook: toggleQuickLook) { AnyView(menu(for: $0)) }
-                            .onDrop(of: [.fileURL], delegate: drop)
+                            .dropsIn(session, folder: here)
                     }
                 }
                     .overlay {
@@ -46,12 +45,8 @@ struct WorkspaceView: View {
         .frame(minWidth: 480, minHeight: 300)
     }
 
-    /// Dropped files go to the folder shown (the list takes them onto its
-    /// folder rows itself).
-    private var drop: AddDrop {
-        let folder = session.current?.folder ?? ""
-        return AddDrop(session: session) { [session] urls in session.onAddRequest?(urls, folder) }
-    }
+    /// The folder shown, where drops on no folder of its own go.
+    private var here: String { session.current?.folder ?? "" }
 
     private var table: some View {
         ArchiveTable(session: session, toggleQuickLook: toggleQuickLook)
@@ -79,6 +74,7 @@ struct WorkspaceView: View {
         }
         if session.canEdit, !nodes.isEmpty {
             Divider()
+            Button("Duplicate") { session.duplicate(nodes) }
             if nodes.count == 1 {
                 Button("Rename") {
                     session.selection = paths
@@ -109,7 +105,7 @@ struct WorkspaceView: View {
                 .padding(12)
             }
             .background(Color.clear.contentShape(Rectangle()).onTapGesture { session.selection = [] })
-            .onDrop(of: [.fileURL], delegate: drop)
+            .dropsIn(session, folder: here)
             .focusable()
             .focused($gridFocused)
             .onAppear { gridFocused = true }
@@ -156,6 +152,7 @@ struct WorkspaceView: View {
         .contentShape(Rectangle())
         .onTapGesture { click(node) }
         .dragsOut(node, in: session)
+        .dropsIn(session, folder: node.isDir ? node.path : (session.current?.folder ?? ""))
         .contextMenu { menu(for: selected ? session.selection : [node.path]) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])

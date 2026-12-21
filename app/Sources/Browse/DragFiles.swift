@@ -27,10 +27,23 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
 
     private var jobs: [ObjectIdentifier: Job] = [:]
 
-    /// A drag of entries out of an archive window is under way. Dropping it
-    /// back on an archive window adds nothing: the drop would extract the
-    /// entries only to add copies of them.
+    /// A drag of entries out of an archive window is under way. Dropped on
+    /// another archive window it adds nothing: the drop would extract the
+    /// entries only to add copies of them. Dropped on its own window, it
+    /// moves them there (see `current`).
     static var draggingOut = false
+    /// What the drag under way carries: from which window, which items.
+    static var current: (session: ArchiveSession, paths: [String])?
+
+    /// The drag under way carries items of `session`: a drop there moves
+    /// or copies them inside the archive.
+    static func paths(from session: ArchiveSession) -> [String]? {
+        guard let c = current, c.session === session else { return nil }
+        return c.paths
+    }
+
+    /// Inside its own window a drag moves, or copies with Option, as Finder does.
+    static var copiesInside: Bool { NSEvent.modifierFlags.contains(.option) }
 
     func item(for node: Node, in session: ArchiveSession) -> NSPasteboardItem? {
         guard let level = session.current else { return nil }
@@ -66,7 +79,7 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
     nonisolated func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {}
 
     nonisolated func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        .copy
+        context == .withinApplication ? [.move, .copy] : .copy
     }
 
     nonisolated func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) {
@@ -74,6 +87,9 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
     }
 
     nonisolated func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        MainActor.assumeIsolated { Self.draggingOut = false }
+        MainActor.assumeIsolated {
+            Self.draggingOut = false
+            Self.current = nil
+        }
     }
 }
