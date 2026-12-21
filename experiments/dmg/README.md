@@ -37,6 +37,15 @@ diskutil eject <dir>                                                            
 | 权限 | 本机账户在 admin 组，/Applications 属 root:admin、组可写，替换自己装的 App 不用授权 | 用 .pkg 装、属 root 的旧版要授权；第一版先说明“需要在访达里手动替换”，或走 NSWorkspace 的授权接口，待定 |
 | 推出 | 卷被占用时 `diskutil eject` 失败，并说出占用的进程（`Unmount was dissented by PID … (/usr/bin/tail)`）；关掉后推出正常 | 推出失败时说出是哪个程序在用 |
 
+## 第二轮：把 DMG 当成压缩包读
+
+| 项目 | 结果 | 对 App 的影响 |
+|---|---|---|
+| 不挂载直接读 | 7-Zip 的 Dmg 处理器只列出分区；用它标出的主分区（`kpidMainSubfile`）再按文件系统打开，APFS 和 HFS+ 都能列出文件、解压 | 引擎已这样做（53795e5）。扩展属性被 7-Zip 列成 `名字:属性` 的单独项，HFS+ 外面多一层以卷名命名的文件夹，还有 `.background`、`.fseventsd`、`[HFS+ Private Data]`、`.HFS+ Private Directory Data`（名字末尾带回车）等卷管理文件，都不显示 |
+| “应用程序”替身 | 安装用的 DMG 都有指向 `/Applications` 的链接，引擎原来把整次解压当成不安全拒绝 | 只跳过指向 `/Applications` 本身的链接，其他指向包外的链接照旧拒绝（91467bc） |
+| 加密 DMG | 7-Zip 不认识（文件以 `encrcdsa` 开头），报格式不支持；`diskutil image attach --stdinpass --noMount` 用密码解开、不挂载，得到属于本人账户、可读的设备（`/dev/rdiskNsM`，`content-hint` 为 `Apple_APFS` 或 `Apple_HFS`），引擎直接读这个设备，列表和普通 DMG 一样 | 认出 `encrcdsa` 就用密码卡片要密码，解开后读设备，关窗口时推出 |
+| 许可协议 | 7-Zip 直接读 DMG 时不管许可协议 | 有协议的 DMG 打开时先显示协议，同意后才显示内容 |
+
 ## 没做的
 
 - `.pkg`：交给系统“安装器”打开（`NSWorkspace.open(_:withApplicationAt:)`），没有实测。
