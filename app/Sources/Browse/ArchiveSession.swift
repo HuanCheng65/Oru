@@ -10,6 +10,12 @@ final class ArchiveSession: ObservableObject {
         let url: URL
         /// Path of this archive inside the level above; "" for the opened file.
         var pathInParent = ""
+        /// Where its edits are kept (`drafts`): the paths of the nested
+        /// archives down to it, joined by U+0001; "" for the opened file.
+        var key = ""
+        /// The entry of the level above it was read from; nil for the
+        /// opened file and for a file added there and not yet saved.
+        var origin: UInt32?
         let title: String
         let handle: ArchiveHandle
         var info: ArchiveInfo
@@ -169,9 +175,9 @@ final class ArchiveSession: ObservableObject {
 
     // MARK: Editing state
 
-    /// The opened archive as edited and not yet saved: every item, kept or
-    /// added. Nil while it is as saved.
-    @Published private(set) var draft: [TreeItem]? {
+    /// Each archive edited and not yet saved, by its level's `key`: every
+    /// item, kept or added. An archive as saved has none.
+    @Published private(set) var drafts: [String: [TreeItem]] = [:] {
         didSet { AppState.shared.refresh() }
     }
     /// Bumped whenever an edit changes the items shown in place, so the
@@ -328,7 +334,7 @@ final class ArchiveSession: ObservableObject {
     /// when any is unknown.
     var totalSize: UInt64? {
         guard let l = current else { return nil }
-        guard isEditedHere, let draft else { return l.info.totalSize }
+        guard let draft = drafts[l.key] else { return l.info.totalSize }
         let sizes = draft.filter { !$0.isDir }.map(\.size)
         return sizes.contains(nil) ? nil : sizes.compactMap { $0 }.reduce(0, +)
     }
@@ -1087,11 +1093,11 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
-    /// The opened archive is shown with edits not yet saved.
-    var isEditedHere: Bool { draft != nil && levels.count == 1 }
+    /// The archive shown has edits not yet saved.
+    var isEditedHere: Bool { current.map { drafts[$0.key] != nil } ?? false }
 
     /// Something not yet saved: the items, or the password.
-    var isEdited: Bool { draft != nil || protection != nil }
+    var isEdited: Bool { !drafts.isEmpty || protection != nil }
 
     /// A new password for the whole archive (or none), set with 设置密码
     /// and written by 存储. Kept apart from the level's password, which
@@ -1136,8 +1142,7 @@ final class ArchiveSession: ObservableObject {
     }
 
     func recipe(for nodes: [Node], strip: String, in level: Level) -> Recipe {
-        // Nested archives are never edited; only the opened one has a draft.
-        guard draft != nil, level.pathInParent.isEmpty else {
+        guard drafts[level.key] != nil else {
             return Recipe(indices: level.tree.indices(for: nodes), strip: strip, steps: nil)
         }
         var steps: [Recipe.Step] = []
@@ -1219,33 +1224,52 @@ final class ArchiveSession: ObservableObject {
     }
 
     private var editItems: [TreeItem] {
-        draft ?? levels[0].info.entries.map(TreeItem.init)
+        guard let l = current else { preconditionFailure("editing with no archive read") }
+        return items(of: l)
     }
 
-    /// Makes `items` what the archive shows, undoably under `name`.
+    /// What `level` holds as edited, or as saved.
+    private func items(of level: Level) -> [TreeItem] {
+        drafts[level.key] ?? level.info.entries.map(TreeItem.init)
+    }
+
+    /// Makes `items` what the archive shown holds, undoably under `name`.
     private func change(to items: [TreeItem]?, name: String) {
-        let old = draft
+        guard let l = current else { preconditionFailure("editing with no archive read") }
+        var state = drafts
+        state[l.key] = items
+        apply(state, at: l.key, name: name)
+    }
+
+    /// Puts `state` in place of every draft, as one step undone under
+    /// `name`; `key` is the archive the step changed.
+    private func apply(_ state: [String: [TreeItem]], at key: String, name: String) {
+        let old = drafts
         undoManager.beginUndoGrouping()
         undoManager.registerUndo(withTarget: self) { s in
             // The window offers this undo manager only while edits can be made.
             precondition(s.canEdit, "an edit was undone while the archive cannot be edited")
-            s.change(to: old, name: name)
+            s.apply(old, at: key, name: name)
         }
         undoManager.setActionName(name)
         undoManager.endUndoGrouping()
-        draft = items
-        showDraft()
+        drafts = state
+        showDrafts(changed: Set(old.keys).union(state.keys).filter { old[$0] != state[$0] })
     }
 
-    /// Rebuilds the list from the draft, keeping what still exists chosen.
-    private func showDraft() {
-        guard var l = levels.first, levels.count == 1 else { return }
-        l.tree = Tree(items: draft ?? l.info.entries.map(TreeItem.init))
-        // A folder undone away: show the nearest one left.
-        while !l.folder.isEmpty && l.tree.node(at: l.folder) == nil {
-            l.folder = (l.folder as NSString).deletingLastPathComponent
+    /// Rebuilds the lists of the archives at `changed` keys that are open,
+    /// keeping what still exists chosen.
+    private func showDrafts(changed: Set<String>) {
+        for i in levels.indices where changed.contains(levels[i].key) {
+            var l = levels[i]
+            l.tree = Tree(items: items(of: l))
+            // A folder undone away: show the nearest one left.
+            while !l.folder.isEmpty && l.tree.node(at: l.folder) == nil {
+                l.folder = (l.folder as NSString).deletingLastPathComponent
+            }
+            levels[i] = l
         }
-        levels[0] = l
+        guard let l = current else { return }
         let gone = selection.filter { l.tree.node(at: $0) == nil }
         if !gone.isEmpty { selection.subtract(gone) }
         if let c = cursor, l.tree.node(at: c) == nil { cursor = nil }
@@ -1561,7 +1585,7 @@ final class ArchiveSession: ObservableObject {
                 k.hasPrefix(key + "\u{0}") ? key + "\u{0}" + moved(String(k.dropFirst(key.count + 1))) : k
             })
         }
-        levels[0].folder = moved(levels[0].folder)
+        levels[levels.count - 1].folder = moved(levels[levels.count - 1].folder)
         for copy in openedCopies { copy.path = moved(copy.path) }
     }
 
@@ -1839,10 +1863,11 @@ final class ArchiveSession: ObservableObject {
     /// 复原: back to the archive as saved, edits dropped.
     func revert() {
         guard isEdited, case .browsing = phase else { return }
-        draft = nil
+        let changed = Set(drafts.keys)
+        drafts = [:]
         protection = nil
         undoManager.removeAllActions()
-        showDraft()
+        showDrafts(changed: changed)
     }
 
     // MARK: - Saving
@@ -2113,7 +2138,7 @@ final class ArchiveSession: ObservableObject {
                     while !l.folder.isEmpty && l.tree.node(at: l.folder) == nil {
                         l.folder = (l.folder as NSString).deletingLastPathComponent
                     }
-                    self.draft = nil
+                    self.drafts = [:]
                     self.protection = nil
                     self.undoManager.removeAllActions()
                     self.levels = [l]

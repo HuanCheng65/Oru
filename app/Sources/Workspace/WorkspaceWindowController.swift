@@ -81,7 +81,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification, object: window)
             .sink { [weak session] _ in DispatchQueue.main.async { session?.openedCopiesChanged() } }
             .store(in: &observers)
-        session.$draft.sink { [weak self] _ in DispatchQueue.main.async { self?.editsChanged() } }.store(in: &observers)
+        session.$drafts.sink { [weak self] _ in DispatchQueue.main.async { self?.editsChanged() } }.store(in: &observers)
         session.$protection.sink { [weak self] _ in DispatchQueue.main.async { self?.editsChanged() } }.store(in: &observers)
         // Changes land after the publisher fires: read the new state on the next turn.
         session.$phase.sink { [weak self] _ in DispatchQueue.main.async { self?.phaseChanged() } }.store(in: &observers)
