@@ -18,7 +18,7 @@ use std::sync::{Mutex, OnceLock};
 use crate::macmeta;
 use crate::error::{ArcError, Result};
 use crate::compress::Item as WalkItem;
-use crate::model::{ArchiveInfo, Entry, ExtractRequest, UpdateRequest, UpdateResult};
+use crate::model::{ArchiveInfo, Entry, ExtractRequest, Protection, UpdateRequest, UpdateResult};
 use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::sink::{ensure_space, free_space, FileOut, Progress, Sink};
@@ -435,6 +435,8 @@ impl SevenBackend {
             encoding: None,
             editable: self.editable(),
             volumes: self.volumes,
+            zip_encryption: None,
+            names_encrypted: self.names_encrypted,
         }
     }
 
@@ -446,7 +448,9 @@ impl SevenBackend {
     /// stored, except that a solid block losing items is repacked. An
     /// encrypted archive needs its password for any edit (a repacked block
     /// is decrypted, added items are encrypted with it), checked first;
-    /// encrypted names stay encrypted.
+    /// encrypted names stay encrypted. With a new protection nothing is
+    /// copied as stored, which would keep the old key: every file is
+    /// decoded and written again under it.
     pub fn update(&mut self, req: &UpdateRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<UpdateResult> {
         if !self.editable() {
             return Err(ArcError::Other(format!("a {} archive{} cannot be edited", self.format, if self.split { " split into parts" } else { "" })));
@@ -466,103 +470,176 @@ impl SevenBackend {
             (None, true) => return Err(ArcError::NeedPassword),
             (pw, _) => pw,
         };
+        if let Some(p) = &req.protection {
+            if p.encryption.is_some() {
+                return Err(ArcError::Other("7z has one encryption method; `encryption` is for ZIP".into()));
+            }
+            if p.encrypt_names && p.password.is_none() {
+                return Err(ArcError::Other("encrypting names needs a password".into()));
+            }
+        }
         if let Some(pw) = password {
             self.check_password(pw)?;
         }
-        // Items of a 7z cannot share stored data: a copy is extracted here,
-        // beside the archive, and stored again from there.
-        let copies = plan.copies();
-        let copied = if copies.is_empty() { None } else { Some(crate::compress::tempfile_in(&self.path)?) };
-        let result = self.write_update(&plan, copied.as_deref(), &copies, password, cb);
+        // Items of a 7z cannot share stored data: a copy is decoded here,
+        // beside the archive, and stored again from there; so is every file
+        // kept under a new protection.
+        let mut staged = plan.copies();
+        if req.protection.is_some() {
+            staged.extend(plan.steps.iter().filter_map(|s| match s {
+                Step::Keep { index, is_dir: false, .. } => Some(*index),
+                _ => None,
+            }));
+        }
+        staged.sort_unstable();
+        staged.dedup();
+        let dir = if staged.is_empty() { None } else { Some(crate::compress::tempfile_in(&self.path)?) };
+        let result = self.write_update(&plan, dir.as_deref(), &staged, password, req.protection.as_ref(), cb);
         // The update's own error comes first.
-        let cleanup = copied.as_ref().map(std::fs::remove_dir_all).transpose();
+        let cleanup = dir.as_ref().map(std::fs::remove_dir_all).transpose();
         let output = result?;
         cleanup?;
         Ok(UpdateResult { output: output.to_string_lossy().into_owned(), renamed: plan.renamed })
     }
 
+    /// `staged`: file entries decoded into `dir` first, each named by its
+    /// index, to be written again (copies, and with `protection` every file
+    /// kept).
     fn write_update(
         &mut self,
         plan: &update::Plan,
-        copied: Option<&Path>,
-        copies: &[u32],
+        dir: Option<&Path>,
+        staged: &[u32],
         password: Option<&str>,
+        protection: Option<&Protection>,
         cb: &(dyn Fn(u64, u64) -> bool + Sync),
     ) -> Result<PathBuf> {
         let lib = lib()?;
-        if let Some(dir) = copied {
+        if let Some(dir) = dir {
+            // Checked up front, as extracting does: the decoded files take
+            // their full size beside the archive.
+            let total = staged.iter().map(|&i| self.metas[i as usize].size.unwrap_or(0)).sum();
+            ensure_space(dir.parent().expect("the staging folder is beside the archive"), total)?;
             std::fs::create_dir(dir)?;
-            let mut indices = copies.to_vec();
-            indices.sort_unstable();
-            indices.dedup();
-            let req = ExtractRequest {
-                indices: Some(indices),
-                dest: dir.to_string_lossy().into_owned(),
-                strip_prefix: String::new(),
-                password: password.map(str::to_owned),
-                quarantine_from: None,
-                rename_case_collisions: false,
-                space_floor: None,
-                ask_low_space: false,
-            };
+            let items = staged.iter().map(|&i| (i, PathBuf::from(i.to_string()))).collect();
             // Only a cancel is passed on: progress is the update's.
-            self.extract(&req, &|_, _| cb(0, 1), &|_| false)?;
-        }
-        let mut keep: Vec<CString> = Vec::new();
-        let mut citems = Vec::with_capacity(plan.steps.len());
-        for step in &plan.steps {
-            citems.push(match step {
-                Step::Keep { index, path, renamed, .. } => {
-                    let mut item = empty_item();
-                    if *renamed {
-                        item.path = c_ptr(&mut keep, Some(path.as_bytes()))?;
-                    }
-                    UpdateItemC { keep_index: *index as i64, item }
-                }
-                Step::New(w) => UpdateItemC { keep_index: -1, item: c_item(&mut keep, &walk_item(w))? },
-                Step::Copy { index, path } => {
-                    let dir = copied.expect("copies are extracted first");
-                    UpdateItemC { keep_index: -1, item: c_item(&mut keep, &self.copied_item(*index, path, dir)?)? }
-                }
-            });
+            let cancel = |_, _| cb(0, 1);
+            let progress = Progress::new(PROGRESS_SCALE, &cancel);
+            let space = SpaceWatch { dest: dir, floor: None, ask: None, state: Mutex::new((0, false)) };
+            self.decode(items, dir, password, None, &progress, space)?;
         }
         let tmp = crate::compress::tempfile_in(&self.path)?;
         let file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&tmp)?;
-        let options = CreateOptions { level: crate::compress::NORMAL_7Z_LEVEL, encrypt_names: self.names_encrypted as i32 };
-        let cpw = password.map(|p| CString::new(p).map_err(ArcError::other)).transpose()?;
-        let handle = self.handle;
-        let out = write_out(Out::File { file, tmp }, cb, |callbacks, st| {
-            // SAFETY: handle is open; every pointer is valid for the call.
-            unsafe {
-                (lib.update_7z)(
-                    handle,
-                    citems.as_ptr(),
-                    citems.len() as u32,
-                    cpw.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
-                    &options,
-                    callbacks,
-                    st,
-                )
+        let mut keep: Vec<CString> = Vec::new();
+        let out = match protection {
+            // Every item is new, so the archive is written as a new one: the
+            // open archive's handler would reuse the password it was opened
+            // with for an update given none (7zHandlerOut.cpp), keeping a
+            // password the user removed.
+            Some(p) => {
+                let mut items = Vec::with_capacity(plan.steps.len());
+                for step in &plan.steps {
+                    let item = match step {
+                        Step::Keep { index, path, is_dir: true, .. } => self.folder_item(*index, path),
+                        Step::Keep { index, path, .. } | Step::Copy { index, path } => {
+                            self.staged_item(*index, path, dir.expect("files kept are decoded first"))?
+                        }
+                        Step::New(w) => walk_item(w),
+                    };
+                    items.push(c_item(&mut keep, &item)?);
+                }
+                let options = CreateOptions { level: crate::compress::NORMAL_7Z_LEVEL, encrypt_names: p.encrypt_names as i32 };
+                let cpw = p.password.as_deref().map(|p| CString::new(p).map_err(ArcError::other)).transpose()?;
+                write_out(Out::File { file, tmp }, cb, |callbacks, st| {
+                    // SAFETY: every pointer is valid for the call; see arc7.h.
+                    unsafe {
+                        (lib.create_7z)(
+                            items.as_ptr(),
+                            items.len() as u32,
+                            cpw.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
+                            &options,
+                            callbacks,
+                            st,
+                        )
+                    }
+                })?
             }
-        })?;
+            None => {
+                let mut citems = Vec::with_capacity(plan.steps.len());
+                for step in &plan.steps {
+                    citems.push(match step {
+                        Step::Keep { index, path, renamed, .. } => {
+                            let mut item = empty_item();
+                            if *renamed {
+                                item.path = c_ptr(&mut keep, Some(path.as_bytes()))?;
+                            }
+                            UpdateItemC { keep_index: *index as i64, item }
+                        }
+                        Step::New(w) => UpdateItemC { keep_index: -1, item: c_item(&mut keep, &walk_item(w))? },
+                        Step::Copy { index, path } => {
+                            let dir = dir.expect("copies are decoded first");
+                            UpdateItemC { keep_index: -1, item: c_item(&mut keep, &self.staged_item(*index, path, dir)?)? }
+                        }
+                    });
+                }
+                let options = CreateOptions { level: crate::compress::NORMAL_7Z_LEVEL, encrypt_names: self.names_encrypted as i32 };
+                let cpw = password.map(|p| CString::new(p).map_err(ArcError::other)).transpose()?;
+                let handle = self.handle;
+                write_out(Out::File { file, tmp }, cb, |callbacks, st| {
+                    // SAFETY: handle is open; every pointer is valid for the call.
+                    unsafe {
+                        (lib.update_7z)(
+                            handle,
+                            citems.as_ptr(),
+                            citems.len() as u32,
+                            cpw.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
+                            &options,
+                            callbacks,
+                            st,
+                        )
+                    }
+                })?
+            }
+        };
         let Out::File { file, tmp } = out else { unreachable!("written to a file") };
         file.sync_all()?;
         Ok(tmp)
     }
 
-    /// Entry `index`, extracted under `dir`, as a new item at `path`.
-    fn copied_item(&self, index: u32, path: &str, dir: &Path) -> Result<NewItem> {
+    fn mtime(&self, index: u32) -> std::time::SystemTime {
+        self.metas[index as usize].mtime.map_or(std::time::UNIX_EPOCH, |t| {
+            std::time::UNIX_EPOCH + std::time::Duration::new(t.unix_seconds().max(0) as u64, t.nanoseconds())
+        })
+    }
+
+    /// Folder entry `index` as a new item at `path`.
+    fn folder_item(&self, index: u32, path: &str) -> NewItem {
+        const S_IFDIR: u32 = 0o040000;
+        let m = &self.metas[index as usize];
+        NewItem {
+            path: path.to_owned(),
+            source: None,
+            link_target: None,
+            size: 0,
+            mtime: self.mtime(index),
+            mode: m.mode.unwrap_or(S_IFDIR | 0o755),
+            is_dir: true,
+        }
+    }
+
+    /// File entry `index`, decoded into `dir` under its index, as a new
+    /// item at `path`.
+    fn staged_item(&self, index: u32, path: &str, dir: &Path) -> Result<NewItem> {
         const S_IFREG: u32 = 0o100000;
         let m = &self.metas[index as usize];
-        let mtime = m.mtime.map_or(std::time::UNIX_EPOCH, |t| {
-            std::time::UNIX_EPOCH + std::time::Duration::new(t.unix_seconds().max(0) as u64, t.nanoseconds())
-        });
+        let mtime = self.mtime(index);
+        let staged = dir.join(index.to_string());
         // A link's target is a property in some formats, and in 7z written
-        // by 7-Zip itself the entry's data: extracted, it is the link made.
+        // by 7-Zip itself the entry's data: decoded, it is the link made.
         let target = match &m.symlink {
             Some(t) => Some(t.clone()),
             None if m.mode.is_some_and(|mode| mode & S_IFMT == S_IFLNK) => {
-                Some(std::fs::read_link(dir.join(&m.path))?.to_string_lossy().into_owned())
+                Some(std::fs::read_link(&staged)?.to_string_lossy().into_owned())
             }
             None => None,
         };
@@ -578,7 +655,7 @@ impl SevenBackend {
             },
             None => NewItem {
                 path: path.to_owned(),
-                source: Some(dir.join(&m.path)),
+                source: Some(staged),
                 link_target: None,
                 size: m.size.unwrap_or(0),
                 mtime,
@@ -629,7 +706,6 @@ impl SevenBackend {
         cb: &(dyn Fn(u64, u64) -> bool + Sync),
         low_space: &(dyn Fn(u64) -> bool + Sync),
     ) -> Result<()> {
-        let lib = lib()?;
         let hidden = macmeta::Hidden::find(self.metas.iter().enumerate().map(|(i, m)| (m.path.as_str(), i as u32)));
         let Planned { items, total, meta } = plan(&self.entries, &hidden, req)?;
         let dest = Path::new(&req.dest);
@@ -637,14 +713,38 @@ impl SevenBackend {
         // ahead: SpaceWatch follows them as they are written.
         ensure_space(dest, total)?;
         let password = req.password.as_deref().or(self.password.as_deref());
-        if password.is_none() && items.iter().any(|(i, _)| self.metas[*i as usize].encrypted) {
-            return Err(ArcError::NeedPassword);
-        }
         // Progress is 7-Zip's own count of bytes decoded out of the bytes it
         // must decode (which includes solid-block data ahead of the wanted
         // entries), reported as a fraction.
         let progress = Progress::new(PROGRESS_SCALE, cb);
-        let sink = Sink::new(dest, req.quarantine_from.as_deref())?;
+        let space = SpaceWatch {
+            dest,
+            floor: req.space_floor,
+            ask: req.ask_low_space.then_some(low_space),
+            state: Mutex::new((0, false)),
+        };
+        self.decode(items, dest, password, req.quarantine_from.as_deref(), &progress, space)?;
+        // Last: every entry, symlinks and hard links included, now exists.
+        macmeta::restore(dest, &meta)?;
+        progress.finish()
+    }
+
+    /// Writes each entry of `items` at its path under `dest`, as stored:
+    /// no Finder metadata is applied, and the names are the caller's.
+    fn decode(
+        &self,
+        items: Vec<(u32, PathBuf)>,
+        dest: &Path,
+        password: Option<&str>,
+        quarantine_from: Option<&str>,
+        progress: &Progress,
+        space: SpaceWatch,
+    ) -> Result<()> {
+        let lib = lib()?;
+        if password.is_none() && items.iter().any(|(i, _)| self.metas[*i as usize].encrypted) {
+            return Err(ArcError::NeedPassword);
+        }
+        let sink = Sink::new(dest, quarantine_from)?;
         let mut wanted: HashMap<u32, PathBuf> = items.into_iter().collect();
         // A hard link's data lives in its target entry. When the target was
         // not requested, it is decoded anyway and written under the link's
@@ -672,13 +772,8 @@ impl SevenBackend {
             link_targets,
             wanted,
             sink: &sink,
-            progress: &progress,
-            space: SpaceWatch {
-                dest,
-                floor: req.space_floor,
-                ask: req.ask_low_space.then_some(low_space),
-                state: Mutex::new((0, false)),
-            },
+            progress,
+            space,
             current: Mutex::new(Current::Idle),
             failure: Mutex::new(None),
             item_errors: Mutex::new(Vec::new()),
@@ -733,9 +828,7 @@ impl SevenBackend {
         for (rel, target) in hardlinks.into_inner().expect("hardlink lock") {
             std::fs::hard_link(dest.join(&target), dest.join(&rel))?;
         }
-        // Last: every entry, symlinks and hard links included, now exists.
-        macmeta::restore(dest, &meta)?;
-        progress.finish()
+        Ok(())
     }
 
     fn classify_extract(&self, st: &Status, had_password: bool, ctx: &ExtractCtx) -> Result<()> {

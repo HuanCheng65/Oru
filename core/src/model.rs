@@ -48,6 +48,11 @@ pub struct ArchiveInfo {
     pub editable: bool,
     /// Files the archive spans: 1, or its parts (a split, a multi-part RAR).
     pub volumes: u32,
+    /// A ZIP's encryption, read from its first encrypted file: what a new
+    /// password keeps unless the user picks another.
+    pub zip_encryption: Option<ZipEncryption>,
+    /// A 7z's file list is encrypted: names need the password.
+    pub names_encrypted: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,7 +86,7 @@ pub struct ExtractRequest {
     pub ask_low_space: bool,
 }
 
-#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ZipEncryption {
     /// ZipCrypto: opens in Windows Explorer, weak.
@@ -161,10 +166,26 @@ pub struct UpdateRequest {
     /// Everything the edited archive holds, in order. Entries not kept are
     /// left out; the hidden Finder entries follow the entries they belong to.
     pub items: Vec<UpdateItem>,
-    /// Needed when the archive has encrypted entries: a ZIP's to encrypt
-    /// added files the same way, a 7z's for every edit (encrypted solid
-    /// blocks may be repacked). Refused when nothing is encrypted.
+    /// The archive's current password. Needed when it has encrypted
+    /// entries: a ZIP's to encrypt added files the same way (or, with
+    /// `protection`, to read the encrypted entries kept), a 7z's for every
+    /// edit (encrypted solid blocks may be repacked). Refused when nothing
+    /// is encrypted.
     pub password: Option<String>,
+    /// A new password for the whole archive, or none: every file kept is
+    /// decrypted and written again under it, and files added use it.
+    #[serde(default)]
+    pub protection: Option<Protection>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Protection {
+    /// None writes every file unencrypted.
+    pub password: Option<String>,
+    /// ZIP only, and required with a password.
+    pub encryption: Option<ZipEncryption>,
+    /// 7z only, with a password: encrypt the file list too.
+    pub encrypt_names: bool,
 }
 
 #[derive(Debug, Serialize)]

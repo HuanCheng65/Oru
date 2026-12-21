@@ -13,7 +13,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 use crate::compress::{self, tempfile_in, write_items, Item, Zw};
 use crate::encoding;
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, UpdateRequest, UpdateResult};
+use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, UpdateRequest, UpdateResult, ZipEncryption};
 use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::macmeta;
@@ -77,6 +77,8 @@ pub struct ZipBackend {
     archive: ZipArchive<SharedFile>,
     metas: Vec<Meta>,
     encoding: Option<EncodingInfo>,
+    /// How the first encrypted file is encrypted; None when none is.
+    encryption: Option<ZipEncryption>,
 }
 
 /// ZIP stores DOS local time; interpret it in the Mac's time zone, as Finder does.
@@ -123,7 +125,12 @@ impl ZipBackend {
         }
         let names: Vec<&[u8]> = metas.iter().filter(|m| !m.junk).map(|m| m.raw.as_slice()).collect();
         let encoding = encoding::detect(&names);
-        Ok(ZipBackend { path: path.to_owned(), archive, metas, encoding })
+        let encryption = match metas.iter().position(|m| !m.junk && m.encrypted) {
+            None => None,
+            Some(i) if archive.get_aes_verification_key_and_salt(i)?.is_some() => Some(ZipEncryption::Aes256),
+            Some(_) => Some(ZipEncryption::Standard),
+        };
+        Ok(ZipBackend { path: path.to_owned(), archive, metas, encoding, encryption })
     }
 
     fn enc_id(&self) -> &str {
@@ -155,6 +162,8 @@ impl ZipBackend {
             encoding: self.encoding.clone(),
             editable: true,
             volumes: 1,
+            zip_encryption: self.encryption,
+            names_encrypted: false,
         }
     }
 
@@ -247,14 +256,31 @@ impl ZipBackend {
         if req.password.is_some() && encrypted.is_empty() {
             return Err(ArcError::Other("update request has a password but nothing in the archive is encrypted".into()));
         }
-        let mut opts = SimpleFileOptions::default()
-            .compression_method(CompressionMethod::Deflated)
-            .compression_level(Some(compress::NORMAL_ZIP_LEVEL));
-        // The crate's parallel path cannot encrypt.
-        let encrypting = plan.adds_data() && !encrypted.is_empty();
-        if encrypting && req.password.is_none() {
+        if req.protection.as_ref().is_some_and(|p| p.encrypt_names) {
+            return Err(ArcError::Other("ZIP cannot encrypt file names".into()));
+        }
+        // With a new protection every file kept is read and written again,
+        // so the encrypted ones need the current password; otherwise only
+        // files added need it, to be encrypted like the rest.
+        let rewriting = req.protection.is_some();
+        let needs_password = if rewriting {
+            plan.steps.iter().any(|s| match s {
+                Step::Keep { index, .. } | Step::Copy { index, .. } => self.metas[*index as usize].encrypted,
+                Step::New(_) => false,
+            })
+        } else {
+            plan.adds_data() && !encrypted.is_empty()
+        };
+        if needs_password && req.password.is_none() {
             return Err(ArcError::NeedPassword);
         }
+        let base = SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)
+            .compression_level(Some(compress::NORMAL_ZIP_LEVEL));
+        let mut opts = match &req.protection {
+            Some(p) => compress::encrypted(base, p.password.as_deref(), p.encryption)?,
+            None => base,
+        };
         // A password given is proven, whether or not it is used: the app
         // remembers one that saving accepted.
         if let Some(pw) = req.password.as_deref() {
@@ -265,7 +291,7 @@ impl ZipBackend {
             let mut f = z.by_index_decrypt(sample, pw.as_bytes())?;
             io::copy(&mut f, &mut io::sink()).map_err(ArcError::from)?;
             drop(f);
-            if encrypting {
+            if needs_password && !rewriting {
                 opts = match z.get_aes_verification_key_and_salt(sample)? {
                     Some(aes) => opts.with_aes_encryption(aes.aes_mode, pw),
                     None => {
@@ -275,6 +301,11 @@ impl ZipBackend {
                 };
             }
         }
+        // The crate's parallel path cannot encrypt.
+        let parallel = match &req.protection {
+            Some(p) => p.password.is_none(),
+            None => !needs_password,
+        };
         // Names stored in a legacy encoding are written as UTF-8, read as
         // they are shown: a renamed entry gets a UTF-8 name, and readers
         // guess one encoding per archive, so mixing the two would garble
@@ -293,7 +324,7 @@ impl ZipBackend {
         let tmp = tempfile_in(&self.path)?;
         let file = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
         let mut zw: Zw = ZipWriter::new(io::BufWriter::with_capacity(1 << 20, file));
-        let parallel = !encrypting;
+        let current = req.password.as_deref();
         let written = (|| -> Result<()> {
             zw.set_raw_comment(self.archive.comment().into())?;
             let mut z = self.archive.clone();
@@ -305,12 +336,14 @@ impl ZipBackend {
                         write_items(&mut zw, &run, opts, compress::NORMAL_ZIP_LEVEL, parallel, &progress)?;
                         run.clear();
                         progress.check()?;
-                        let f = z.by_index_raw(index as usize)?;
-                        let packed = f.compressed_size();
-                        if renamed || rename_all {
-                            zw.raw_copy_file_rename(f, if is_dir { format!("{path}/") } else { path })?;
+                        let packed = self.metas[index as usize].packed;
+                        let path = if is_dir { format!("{path}/") } else { path };
+                        if rewriting {
+                            rewrite(&mut zw, &mut z, index, self.metas[index as usize].encrypted, &path, current, opts, &progress)?;
+                        } else if renamed || rename_all {
+                            zw.raw_copy_file_rename(z.by_index_raw(index as usize)?, path)?;
                         } else {
-                            zw.raw_copy_file(f)?;
+                            zw.raw_copy_file(z.by_index_raw(index as usize)?)?;
                         }
                         progress.add(packed)?;
                     }
@@ -318,9 +351,12 @@ impl ZipBackend {
                         write_items(&mut zw, &run, opts, compress::NORMAL_ZIP_LEVEL, parallel, &progress)?;
                         run.clear();
                         progress.check()?;
-                        let f = z.by_index_raw(index as usize)?;
-                        let packed = f.compressed_size();
-                        zw.raw_copy_file_rename(f, path)?;
+                        let packed = self.metas[index as usize].packed;
+                        if rewriting {
+                            rewrite(&mut zw, &mut z, index, self.metas[index as usize].encrypted, &path, current, opts, &progress)?;
+                        } else {
+                            zw.raw_copy_file_rename(z.by_index_raw(index as usize)?, path)?;
+                        }
                         progress.add(packed)?;
                     }
                 }
@@ -337,6 +373,100 @@ impl ZipBackend {
         }
         Ok(UpdateResult { output: tmp.to_string_lossy().into_owned(), renamed: plan.renamed })
     }
+}
+
+/// Entry `index` written again at `path` with `opts` (a new protection):
+/// decrypted with `password` when `encrypted`, decompressed, and stored
+/// as it was (stored or deflated), with its dates, permissions and, for a
+/// link, its target.
+#[allow(clippy::too_many_arguments)]
+fn rewrite<R: Read + Seek>(
+    zw: &mut Zw,
+    z: &mut ZipArchive<R>,
+    index: u32,
+    encrypted: bool,
+    path: &str,
+    password: Option<&str>,
+    opts: zip::write::FileOptions<'_, 'static, ()>,
+    progress: &Progress,
+) -> Result<()> {
+    let mut f = if encrypted {
+        let pw = password.expect("checked before writing: encrypted entries kept need the password");
+        z.by_index_decrypt(index as usize, pw.as_bytes())?
+    } else {
+        z.by_index(index as usize)?
+    };
+    let mut o = opts;
+    if let Some(t) = f.last_modified() {
+        o = o.last_modified_time(t);
+    }
+    if let Some(mode) = f.unix_mode() {
+        o = o.unix_permissions(mode);
+    }
+    // The DOS date has two-second steps; the exact times, when the entry
+    // has them, are in these extra fields, carried over. Info-ZIP's first
+    // Unix field (which ditto writes) is reserved by the zip crate, so its
+    // modification time goes into the field that replaced it.
+    let mut o = o.into_full_options();
+    let extra = f.extra_data().unwrap_or_default();
+    let fields = extra_fields(&extra);
+    let has_timestamp = fields.iter().any(|(id, _)| *id == EXTENDED_TIMESTAMP);
+    for (id, data) in fields {
+        match id {
+            EXTENDED_TIMESTAMP | NTFS_TIMES => o.add_extra_field(id, data, false)?,
+            // Access time, then modification time, each 4 bytes.
+            OLD_UNIX_TIMES if !has_timestamp && data.len() >= 8 => {
+                let mut ut = vec![1u8];
+                ut.extend_from_slice(&data[4..8]);
+                o.add_extra_field(EXTENDED_TIMESTAMP, ut, false)?;
+            }
+            _ => {}
+        }
+    }
+    if f.is_dir() {
+        zw.add_directory(path, o)?;
+        return Ok(());
+    }
+    if f.is_symlink() {
+        let mut target = String::new();
+        f.read_to_string(&mut target)?;
+        zw.add_symlink(path, target, o)?;
+        return Ok(());
+    }
+    let stored = f.compression() == CompressionMethod::Stored;
+    let o = o
+        .compression_method(if stored { CompressionMethod::Stored } else { CompressionMethod::Deflated })
+        .compression_level(if stored { None } else { Some(compress::NORMAL_ZIP_LEVEL) })
+        .large_file(f.size() >= u32::MAX as u64 - (1 << 20));
+    zw.start_file(path, o)?;
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        progress.check()?;
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            return Ok(());
+        }
+        zw.write_all(&buf[..n])?;
+    }
+}
+
+const EXTENDED_TIMESTAMP: u16 = 0x5455;
+const NTFS_TIMES: u16 = 0x000a;
+/// Info-ZIP's first Unix field, which ditto writes.
+const OLD_UNIX_TIMES: u16 = 0x5855;
+
+/// The (id, data) fields of an extra block as the zip crate writes it out
+/// from the fields it parsed, so each is whole.
+fn extra_fields(mut b: &[u8]) -> Vec<(u16, &[u8])> {
+    let mut out = Vec::new();
+    while b.len() >= 4 {
+        let id = u16::from_le_bytes([b[0], b[1]]);
+        let len = u16::from_le_bytes([b[2], b[3]]) as usize;
+        let data = b.get(4..4 + len).expect("the zip crate writes whole extra fields");
+        out.push((id, data));
+        b = &b[4 + len..];
+    }
+    out
 }
 
 fn open_error(e: zip::result::ZipError) -> ArcError {

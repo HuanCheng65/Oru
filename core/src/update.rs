@@ -292,6 +292,7 @@ mod tests {
         let req = UpdateRequest {
             items: vec![keep(0, "c"), keep(1, "c/x.txt"), keep(9, "b/z.txt")],
             password: None,
+            protection: None,
         };
         let p = plan(&req, &existing).expect("plan");
         assert_eq!(
@@ -313,7 +314,7 @@ mod tests {
     fn implicit_folders_carry_their_hidden_entries() {
         // "a" has no entry of its own; renaming it renames its children.
         let existing = [e(0, "a/x.txt", false), e(1, "a/.DS_Store", false)];
-        let req = UpdateRequest { items: vec![keep(0, "b/x.txt")], password: None };
+        let req = UpdateRequest { items: vec![keep(0, "b/x.txt")], password: None, protection: None };
         let p = plan(&req, &existing).expect("plan");
         assert_eq!(paths(&p), vec![(0, "b/x.txt".into()), (1, "b/.DS_Store".into())]);
     }
@@ -329,7 +330,7 @@ mod tests {
             e(4, "b/.DS_Store", false),
             e(5, "__MACOSX/a/._x.txt", false),
         ];
-        let req = UpdateRequest { items: vec![keep(0, "b/x.txt"), keep(1, "a/y.txt"), keep(3, "b/z.txt")], password: None };
+        let req = UpdateRequest { items: vec![keep(0, "b/x.txt"), keep(1, "a/y.txt"), keep(3, "b/z.txt")], password: None, protection: None };
         let p = plan(&req, &existing).expect("plan");
         assert_eq!(
             paths(&p),
@@ -343,12 +344,12 @@ mod tests {
             ]
         );
         // Everything in a moves into b: a's .DS_Store would land on b's own.
-        let all = UpdateRequest { items: vec![keep(0, "b/x.txt"), keep(1, "b/y.txt"), keep(3, "b/z.txt")], password: None };
+        let all = UpdateRequest { items: vec![keep(0, "b/x.txt"), keep(1, "b/y.txt"), keep(3, "b/z.txt")], password: None, protection: None };
         let p = plan(&all, &existing).expect("plan");
         assert!(paths(&p).contains(&(4, "b/.DS_Store".into())));
         assert!(!paths(&p).iter().any(|(i, _)| *i == 2));
         // A folder moved whole into another, a level deeper.
-        let deeper = UpdateRequest { items: vec![keep(0, "b/a/x.txt"), keep(1, "b/a/y.txt"), keep(3, "b/z.txt")], password: None };
+        let deeper = UpdateRequest { items: vec![keep(0, "b/a/x.txt"), keep(1, "b/a/y.txt"), keep(3, "b/z.txt")], password: None, protection: None };
         let p = plan(&deeper, &existing).expect("plan");
         assert!(paths(&p).contains(&(2, "b/a/.DS_Store".into())));
     }
@@ -359,26 +360,27 @@ mod tests {
         let ok = UpdateRequest {
             items: vec![keep(1, "a/x.txt"), UpdateItem::Copy { index: 1, path: "a/x 副本.txt".into() }],
             password: None,
+            protection: None,
         };
         assert_eq!(plan(&ok, &existing).expect("plan").copies(), vec![1]);
-        let dir = UpdateRequest { items: vec![UpdateItem::Copy { index: 0, path: "b".into() }], password: None };
+        let dir = UpdateRequest { items: vec![UpdateItem::Copy { index: 0, path: "b".into() }], password: None, protection: None };
         assert!(plan(&dir, &existing).is_err());
     }
 
     #[test]
     fn refuses_clashes_and_bad_paths() {
         let existing = [e(0, "a.txt", false), e(1, "b.txt", false), e(2, "__MACOSX/._a.txt", false)];
-        let clash = UpdateRequest { items: vec![keep(0, "A.TXT"), keep(1, "a.txt")], password: None };
+        let clash = UpdateRequest { items: vec![keep(0, "A.TXT"), keep(1, "a.txt")], password: None, protection: None };
         assert!(matches!(plan(&clash, &existing), Err(ArcError::NameCollision(_))));
-        let inside = UpdateRequest { items: vec![keep(0, "a.txt"), keep(1, "a.txt/b.txt")], password: None };
+        let inside = UpdateRequest { items: vec![keep(0, "a.txt"), keep(1, "a.txt/b.txt")], password: None, protection: None };
         assert!(matches!(plan(&inside, &existing), Err(ArcError::NameCollision(_))));
         for bad in ["", "/a", "a/", "a/../b", "._a", ".DS_Store"] {
-            let r = UpdateRequest { items: vec![keep(0, bad)], password: None };
+            let r = UpdateRequest { items: vec![keep(0, bad)], password: None, protection: None };
             assert!(matches!(plan(&r, &existing), Err(ArcError::Other(_))), "{bad:?} accepted");
         }
-        let hidden = UpdateRequest { items: vec![keep(2, "x")], password: None };
+        let hidden = UpdateRequest { items: vec![keep(2, "x")], password: None, protection: None };
         assert!(plan(&hidden, &existing).is_err());
-        let twice = UpdateRequest { items: vec![keep(0, "a.txt"), keep(0, "c.txt")], password: None };
+        let twice = UpdateRequest { items: vec![keep(0, "a.txt"), keep(0, "c.txt")], password: None, protection: None };
         assert!(plan(&twice, &existing).is_err());
     }
 }

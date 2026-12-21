@@ -184,6 +184,8 @@ impl TarBackend {
             encoding: self.encoding.clone(),
             editable: false,
             volumes: 1,
+            zip_encryption: None,
+            names_encrypted: false,
         }
     }
 

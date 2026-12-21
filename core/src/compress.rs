@@ -218,8 +218,18 @@ fn options<'a>(req: &'a CompressRequest) -> Result<FileOptions<'a, 'static, ()>>
     let base = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .compression_level(Some(level(req)));
-    Ok(match (&req.password, req.encryption) {
-        (None, _) => base,
+    encrypted(base, req.password.as_deref(), req.encryption)
+}
+
+/// `base` encrypted with `password` by `encryption`; unchanged without a password.
+pub(crate) fn encrypted<'a>(
+    base: FileOptions<'a, 'static, ()>,
+    password: Option<&'a str>,
+    encryption: Option<ZipEncryption>,
+) -> Result<FileOptions<'a, 'static, ()>> {
+    Ok(match (password, encryption) {
+        (None, None) => base,
+        (None, Some(_)) => return Err(ArcError::Other("encryption method given without a password".into())),
         (Some(pw), Some(ZipEncryption::Aes256)) => base.with_aes_encryption(AesMode::Aes256, pw),
         (Some(pw), Some(ZipEncryption::Standard)) => {
             use zip::unstable::write::FileOptionsExt;
