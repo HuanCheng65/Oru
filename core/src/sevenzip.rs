@@ -446,7 +446,6 @@ impl SevenBackend {
         if !self.editable() {
             return Err(ArcError::Other(format!("a {} archive{} cannot be edited", self.format, if self.split { " split into parts" } else { "" })));
         }
-        let lib = lib()?;
         let existing: Vec<Existing> = self
             .metas
             .iter()
@@ -465,6 +464,45 @@ impl SevenBackend {
         if let Some(pw) = password {
             self.check_password(pw)?;
         }
+        // Items of a 7z cannot share stored data: a copy is extracted here,
+        // beside the archive, and stored again from there.
+        let copies = plan.copies();
+        let copied = if copies.is_empty() { None } else { Some(crate::compress::tempfile_in(&self.path)?) };
+        let result = self.write_update(&plan, copied.as_deref(), &copies, password, cb);
+        // The update's own error comes first.
+        let cleanup = copied.as_ref().map(std::fs::remove_dir_all).transpose();
+        let output = result?;
+        cleanup?;
+        Ok(UpdateResult { output: output.to_string_lossy().into_owned(), renamed: plan.renamed })
+    }
+
+    fn write_update(
+        &mut self,
+        plan: &update::Plan,
+        copied: Option<&Path>,
+        copies: &[u32],
+        password: Option<&str>,
+        cb: &(dyn Fn(u64, u64) -> bool + Sync),
+    ) -> Result<PathBuf> {
+        let lib = lib()?;
+        if let Some(dir) = copied {
+            std::fs::create_dir(dir)?;
+            let mut indices = copies.to_vec();
+            indices.sort_unstable();
+            indices.dedup();
+            let req = ExtractRequest {
+                indices: Some(indices),
+                dest: dir.to_string_lossy().into_owned(),
+                strip_prefix: String::new(),
+                password: password.map(str::to_owned),
+                quarantine_from: None,
+                rename_case_collisions: false,
+                space_floor: None,
+                ask_low_space: false,
+            };
+            // Only a cancel is passed on: progress is the update's.
+            self.extract(&req, &|_, _| cb(0, 1), &|_| false)?;
+        }
         let mut keep: Vec<CString> = Vec::new();
         let mut citems = Vec::with_capacity(plan.steps.len());
         for step in &plan.steps {
@@ -477,6 +515,10 @@ impl SevenBackend {
                     UpdateItemC { keep_index: *index as i64, item }
                 }
                 Step::New(w) => UpdateItemC { keep_index: -1, item: c_item(&mut keep, &walk_item(w))? },
+                Step::Copy { index, path } => {
+                    let dir = copied.expect("copies are extracted first");
+                    UpdateItemC { keep_index: -1, item: c_item(&mut keep, &self.copied_item(*index, path, dir)?)? }
+                }
             });
         }
         let tmp = crate::compress::tempfile_in(&self.path)?;
@@ -500,7 +542,45 @@ impl SevenBackend {
         })?;
         let Out::File { file, tmp } = out else { unreachable!("written to a file") };
         file.sync_all()?;
-        Ok(UpdateResult { output: tmp.to_string_lossy().into_owned(), renamed: plan.renamed })
+        Ok(tmp)
+    }
+
+    /// Entry `index`, extracted under `dir`, as a new item at `path`.
+    fn copied_item(&self, index: u32, path: &str, dir: &Path) -> Result<NewItem> {
+        const S_IFREG: u32 = 0o100000;
+        let m = &self.metas[index as usize];
+        let mtime = m.mtime.map_or(std::time::UNIX_EPOCH, |t| {
+            std::time::UNIX_EPOCH + std::time::Duration::new(t.unix_seconds().max(0) as u64, t.nanoseconds())
+        });
+        // A link's target is a property in some formats, and in 7z written
+        // by 7-Zip itself the entry's data: extracted, it is the link made.
+        let target = match &m.symlink {
+            Some(t) => Some(t.clone()),
+            None if m.mode.is_some_and(|mode| mode & S_IFMT == S_IFLNK) => {
+                Some(std::fs::read_link(dir.join(&m.path))?.to_string_lossy().into_owned())
+            }
+            None => None,
+        };
+        Ok(match target {
+            Some(target) => NewItem {
+                path: path.to_owned(),
+                source: None,
+                link_target: Some(target.clone()),
+                size: target.len() as u64,
+                mtime,
+                mode: m.mode.unwrap_or(S_IFLNK | 0o755),
+                is_dir: false,
+            },
+            None => NewItem {
+                path: path.to_owned(),
+                source: Some(dir.join(&m.path)),
+                link_target: None,
+                size: m.size.unwrap_or(0),
+                mtime,
+                mode: m.mode.unwrap_or(S_IFREG | 0o644),
+                is_dir: false,
+            },
+        })
     }
 
     /// Proves `pw` before anything is written with it: encrypted names

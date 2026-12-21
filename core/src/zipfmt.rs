@@ -283,7 +283,7 @@ impl ZipBackend {
             .steps
             .iter()
             .map(|s| match s {
-                Step::Keep { index, .. } => self.metas[*index as usize].packed,
+                Step::Keep { index, .. } | Step::Copy { index, .. } => self.metas[*index as usize].packed,
                 Step::New(Item::File { size, .. }) => *size,
                 Step::New(_) => 0,
             })
@@ -311,6 +311,15 @@ impl ZipBackend {
                         } else {
                             zw.raw_copy_file(f)?;
                         }
+                        progress.add(packed)?;
+                    }
+                    Step::Copy { index, path } => {
+                        write_items(&mut zw, &run, opts, compress::NORMAL_ZIP_LEVEL, parallel, &progress)?;
+                        run.clear();
+                        progress.check()?;
+                        let f = z.by_index_raw(index as usize)?;
+                        let packed = f.compressed_size();
+                        zw.raw_copy_file_rename(f, path)?;
                         progress.add(packed)?;
                     }
                 }

@@ -148,6 +148,10 @@ pub enum UpdateItem {
     Add { source: String, path: String },
     /// An empty folder.
     Folder { path: String },
+    /// A second copy of a file entry at `path`; the entry itself may be
+    /// kept too. A ZIP copies it as stored; a 7z, whose items cannot share
+    /// stored data, extracts it and compresses it again.
+    Copy { index: u32, path: String },
 }
 
 #[derive(Debug, Deserialize)]
