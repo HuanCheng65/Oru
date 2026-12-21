@@ -1955,7 +1955,11 @@ final class ArchiveSession: ObservableObject {
                 phase = .problem(Problem(title: title, message: String(localized: "There isn’t enough disk space."), detail: detail))
             case .serviceLost, .handleLost:
                 // The archive's handle died with the service: nothing in this window works now.
-                phase = .problem(Problem(title: title, message: String(localized: "Open this archive again."), detail: detail, closesWindow: true))
+                // What it was writing stays beside the archive, decrypted files
+                // included while a password changes: removed here.
+                let leftovers = Self.removeLeftovers(beside: archiveURL)
+                phase = .problem(Problem(title: title, message: String(localized: "Open this archive again."),
+                                         detail: ([detail] + leftovers).joined(separator: "\n"), closesWindow: true))
             default:
                 phase = .problem(Problem(title: title, message: nil, detail: detail))
             }
@@ -1988,6 +1992,47 @@ final class ArchiveSession: ObservableObject {
             return
         }
         reopenSaved()
+    }
+
+    /// Removes what an engine that has ended left beside `archive` while
+    /// saving: its hidden ".<name>.<pid>.<n>.partial" copy or staging
+    /// folder (compress.rs tempfile_in). A live engine's are left alone.
+    /// Returns what could not be removed, for the problem's details.
+    private static func removeLeftovers(beside archive: URL) -> [String] {
+        let dir = archive.deletingLastPathComponent()
+        let prefix = "." + archive.lastPathComponent + "."
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        } catch {
+            return ["could not look for leftovers in \(dir.path): \(error)"]
+        }
+        var failures: [String] = []
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix(".partial") {
+            let parts = name.dropFirst(prefix.count).dropLast(".partial".count).split(separator: ".")
+            guard parts.count == 2, let pid = pid_t(parts[0]), Int(parts[1]) != nil else { continue }
+            guard !isRunning(pid) else { continue }
+            do {
+                try FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+            } catch {
+                failures.append("could not remove \(name): \(error.localizedDescription)")
+            }
+        }
+        return failures
+    }
+
+    /// `pid` is a process that has not ended. One just killed is still
+    /// listed while it exits (P_WEXIT), then as a zombie until it is
+    /// reaped; kill(pid, 0) counts both as running, and a lost connection
+    /// is reported while the process is still exiting.
+    private static func isRunning(_ pid: pid_t) -> Bool {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else {
+            preconditionFailure("sysctl for pid \(pid): \(String(cString: strerror(errno)))")
+        }
+        return size > 0 && info.kp_proc.p_stat != SZOMB && info.kp_proc.p_flag & P_WEXIT == 0
     }
 
     /// Opens the copy saved as, in place of this window (set by the window).
