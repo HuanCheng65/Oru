@@ -10,6 +10,8 @@ final class AppState: ObservableObject {
     @Published var keySession: ArchiveSession? {
         didSet { refresh() }
     }
+    /// The same window when it is a workspace, where archives are edited.
+    weak var keyWorkspace: WorkspaceWindowController?
     /// Whether 显示 › 更改编码… applies to the current window. Published here
     /// because menu commands observe this object, not the sessions.
     @Published private(set) var canChangeEncoding = false
@@ -17,6 +19,11 @@ final class AppState: ObservableObject {
     @Published private(set) var canGoUp = false
     @Published private(set) var canGoBack = false
     @Published private(set) var canGoForward = false
+    /// What 文件 menu's editing commands apply to: the key window is a
+    /// workspace showing an archive that can be edited.
+    @Published private(set) var canEdit = false
+    @Published private(set) var isEdited = false
+    @Published private(set) var selectionCount = 0
 
     func refresh() {
         let value = keySession?.canChangeEncoding ?? false
@@ -27,6 +34,13 @@ final class AppState: ObservableObject {
         if back != canGoBack { canGoBack = back }
         let forward = keySession?.canGoForward ?? false
         if forward != canGoForward { canGoForward = forward }
+        let workspace = keyWorkspace != nil && keyWorkspace?.session === keySession
+        let edit = workspace && keySession?.canEdit == true
+        if edit != canEdit { canEdit = edit }
+        let edited = workspace && keySession?.draft != nil
+        if edited != isEdited { isEdited = edited }
+        let count = keySession?.selection.count ?? 0
+        if count != selectionCount { selectionCount = count }
     }
 }
 
@@ -60,7 +74,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated {
                 let w = n.object as? NSWindow
-                AppState.shared.keySession = self?.archiveWindows.first { $0.window === w }?.session
+                let key = self?.archiveWindows.first { $0.window === w }
+                AppState.shared.keyWorkspace = key as? WorkspaceWindowController
+                AppState.shared.keySession = key?.session
             }
         }
         // Launched to answer a 服务 command, which arrives after launch, or
@@ -113,6 +129,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// engine to stop, then removes every staging folder, so no hidden
     /// partial output is left next to the user's files.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // Edits not yet saved are settled first, one window at a time: the
+        // quit is called off, and asked for again once that window's are
+        // saved or dropped. (While a quit waits, the main queue that saving
+        // reports back on is not drained.)
+        let edited = archiveWindows.compactMap { $0 as? WorkspaceWindowController }.first { $0.session.draft != nil }
+        if let edited {
+            edited.window?.makeKeyAndOrderFront(nil)
+            edited.confirmEdits { NSApp.terminate(nil) }
+            return .terminateCancel
+        }
         let sessions = archiveWindows.map(\.session) + (batch?.queue.allSessions ?? [])
         sessions.forEach { $0.close() }
         if !sessions.contains(where: \.isBusy) {
@@ -378,9 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 展开为完整窗口: the workspace takes the mini window's session as it is.
     private func expand(_ mini: MiniWindowController) {
-        let ws = WorkspaceWindowController(session: mini.session)
-        ws.onClosed = { [weak self] c in self?.archiveWindowClosed(c) }
-        archiveWindows.append(ws)
+        let ws = workspace(for: mini.session)
         becomeRegular()
         ws.show(over: mini.window?.frame)
         mini.handOver()
@@ -388,6 +412,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         Snapshot.retarget { [weak ws] in ws?.window }
         #endif
+    }
+
+    private func workspace(for session: ArchiveSession) -> WorkspaceWindowController {
+        let ws = WorkspaceWindowController(session: session)
+        ws.onClosed = { [weak self] c in self?.archiveWindowClosed(c) }
+        ws.onOpenCopy = { [weak self] url, frame in self?.openWorkspace(url, over: frame) }
+        archiveWindows.append(ws)
+        return ws
+    }
+
+    /// A copy saved with 存储为…, straight into a workspace like the window it came from.
+    private func openWorkspace(_ url: URL, over frame: NSRect?) {
+        let session = ArchiveSession(url: url, extractImmediately: false)
+        let ws = workspace(for: session)
+        AppState.shared.keySession = session
+        session.load()
+        ws.show(over: frame)
+        NSApp.activate()
     }
 
     /// `unseen`: a right-click 压缩. It compresses with the defaults at once,

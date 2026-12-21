@@ -130,6 +130,40 @@ struct CompressRequest: Encodable {
     var keepMacMetadata: Bool
 }
 
+struct UpdateRequest: Encodable {
+    enum Item: Encodable {
+        /// An entry of the archive at `path`, its own or a new one.
+        case keep(index: UInt32, path: String)
+        /// A file or folder from disk, with what it holds.
+        case add(source: String, path: String)
+        /// An empty folder.
+        case folder(path: String)
+
+        private enum Key: String, CodingKey { case kind, index, path, source }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: Key.self)
+            switch self {
+            case .keep(let index, let path):
+                try c.encode("keep", forKey: .kind)
+                try c.encode(index, forKey: .index)
+                try c.encode(path, forKey: .path)
+            case .add(let source, let path):
+                try c.encode("add", forKey: .kind)
+                try c.encode(source, forKey: .source)
+                try c.encode(path, forKey: .path)
+            case .folder(let path):
+                try c.encode("folder", forKey: .kind)
+                try c.encode(path, forKey: .path)
+            }
+        }
+    }
+    /// Everything the edited archive holds, in order.
+    var items: [Item]
+    /// Exactly when the archive has encrypted entries.
+    var password: String?
+}
+
 private let encoder: JSONEncoder = {
     let e = JSONEncoder()
     e.keyEncodingStrategy = .convertToSnakeCase
@@ -295,6 +329,20 @@ enum Engine {
             }.0
         }
         _ = try decode(envelope, as: Nothing.self)
+    }
+
+    static func update(_ h: ArchiveHandle, _ req: UpdateRequest, sink: ProgressSink) throws -> UpdateResult {
+        let json = try encoder.encode(req)
+        let client = EngineClient.shared
+        let envelope = try client.operation(sink) { op in
+            try client.call(h) { proxy, reply in
+                proxy.update(handle: h.id, request: json, operation: op, reply: reply)
+            }.0
+        }
+        guard let r = try decode(envelope, as: UpdateResult.self) else {
+            throw EngineError(.other, "update returned nothing")
+        }
+        return r
     }
 
     static func compress(_ req: CompressRequest, sink: ProgressSink) throws -> CompressResult {

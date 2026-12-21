@@ -24,7 +24,7 @@ struct ArchiveTable: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
+    final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate, NSTextFieldDelegate {
         private let session: ArchiveSession
         private let toggleQuickLook: () -> Void
         private let table = KeyOutlineView()
@@ -43,12 +43,14 @@ struct ArchiveTable: NSViewRepresentable {
         private var syncing = false
         private let drags = DragFiles()
 
-        /// What decides the rows: the place, the search, the names' encoding.
+        /// What decides the rows: the place, the search, the names' encoding,
+        /// the edits.
         private struct Listing: Equatable {
             let level: Int
             let folder: String?
             let search: String
             let encoding: String?
+            let revision: Int
         }
 
         private enum Column: String {
@@ -99,6 +101,8 @@ struct ArchiveTable: NSViewRepresentable {
             table.menu = NSMenu()
             table.menu?.delegate = self
             table.setDraggingSourceOperationMask(.copy, forLocal: false)
+            // Files dropped from elsewhere are added to the archive.
+            table.registerForDraggedTypes([.fileURL])
             table.onSpace = { [weak self] in self?.toggleQuickLook() }
             table.onReturn = { [weak self] in self?.openSelected() }
             let scroll = NSScrollView()
@@ -112,13 +116,22 @@ struct ArchiveTable: NSViewRepresentable {
 
         func update() {
             let now = Listing(level: session.levels.count, folder: session.current?.folder,
-                              search: session.searchText, encoding: session.encoding?.current)
+                              search: session.searchText, encoding: session.encoding?.current,
+                              revision: session.revision)
             if now != listing {
                 listing = now
                 reloadRows()
             }
             if session.expanded != applied { applyExpansion() }
             syncSelection()
+            if let path = session.renaming {
+                // After this update: the session is not changed from inside one.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.session.renaming == path else { return }
+                    self.session.renaming = nil
+                    self.beginEditing(path)
+                }
+            }
             if case .browsing = session.phase { table.isEnabled = true } else { table.isEnabled = false }
         }
 
@@ -226,6 +239,8 @@ struct ArchiveTable: NSViewRepresentable {
                 let cell = tableView.makeView(withIdentifier: column.identifier, owner: nil) as? TextCell
                     ?? TextCell(id: column.identifier, alignment: id == .size ? .right : .left)
                 cell.text.stringValue = id == .size ? sizeText(node) : dateText(node)
+                // Added or renamed and not saved yet, as the prototype marks it.
+                cell.text.textColor = id == .date && node.pending ? .controlAccentColor : .secondaryLabelColor
                 return cell
             }
         }
@@ -270,7 +285,17 @@ struct ArchiveTable: NSViewRepresentable {
         /// when it is part of it, and select it as Finder does.
         func menuNeedsUpdate(_ menu: NSMenu) {
             menu.removeAllItems()
-            guard let clicked = (table.item(atRow: table.clickedRow) as? Item)?.node else { return }
+            guard let clicked = (table.item(atRow: table.clickedRow) as? Item)?.node else {
+                // Below the rows: what applies to the folder shown.
+                if session.canEdit, !session.isSearching {
+                    menu.addItem(ClosureItem(String(localized: "New Folder")) { [weak self] in
+                        guard let self, let folder = self.session.current?.folder,
+                              let path = self.session.newFolder(in: folder) else { return }
+                        self.session.renaming = path
+                    })
+                }
+                return
+            }
             let paths = session.selection.contains(clicked.path) ? session.selection : [clicked.path]
             let nodes = paths.compactMap { session.current?.tree.node(at: $0) }
             if nodes.count == 1 {
@@ -286,12 +311,98 @@ struct ArchiveTable: NSViewRepresentable {
                 self?.session.selection = paths
                 self?.session.extractSelected()
             })
+            guard session.canEdit else { return }
+            menu.addItem(.separator())
+            if nodes.count == 1 {
+                menu.addItem(ClosureItem(String(localized: "Rename")) { [weak self] in
+                    self?.session.selection = paths
+                    self?.session.renaming = nodes[0].path
+                })
+            }
+            menu.addItem(ClosureItem(String(localized: "Delete")) { [weak self] in
+                self?.session.delete(nodes)
+            })
         }
 
         // MARK: Drag out
 
         func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
             drags.item(for: (item as! Item).node, in: session)
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forItems draggedItems: [Any]) {
+            DragFiles.draggingOut = true
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+            DragFiles.draggingOut = false
+        }
+
+        // MARK: Drop in
+
+        /// Onto a folder's row: into that folder; anywhere else: into the
+        /// folder shown. Entries dragged out of an archive window are not
+        /// taken back in.
+        func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+            guard info.draggingSource == nil, !DragFiles.draggingOut, session.canEdit, !session.isSearching else { return [] }
+            var target = item as? Item
+            if let t = target, !t.node.isDir { target = outlineView.parent(forItem: t) as? Item }
+            outlineView.setDropItem(target, dropChildIndex: NSOutlineViewDropOnItemIndex)
+            return .copy
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+            let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+            guard !urls.isEmpty, let here = session.current?.folder else { return false }
+            session.onAddRequest?(urls, (item as? Item)?.node.path ?? here)
+            return true
+        }
+
+        // MARK: Rename in place
+
+        private func beginEditing(_ path: String) {
+            guard let item = made[path] else { return }
+            let row = table.row(forItem: item)
+            guard row >= 0, let cell = table.view(atColumn: 0, row: row, makeIfNecessary: true) as? NameCell else { return }
+            table.scrollRowToVisible(row)
+            table.selectRowIndexes([row], byExtendingSelection: false)
+            cell.beginEditing(delegate: self)
+            // The name without its extension is chosen, as Finder does.
+            let name = item.node.name
+            let stem = item.node.isDir ? name : (name as NSString).deletingPathExtension
+            cell.textField?.currentEditor()?.selectedRange = NSRange(location: 0, length: (stem as NSString).length)
+        }
+
+        func controlTextDidEndEditing(_ obj: Notification) {
+            guard let field = obj.object as? NSTextField, let cell = field.superview?.superview as? NameCell else { return }
+            let row = table.row(for: cell)
+            let name = field.stringValue
+            cell.endEditing()
+            guard row >= 0, let node = (table.item(atRow: row) as? Item)?.node else { return }
+            // Esc keeps the name it had.
+            if (obj.userInfo?["NSTextMovement"] as? Int) == NSTextMovement.cancel.rawValue || name == node.name {
+                field.stringValue = node.name
+                return
+            }
+            if let problem = session.check(name, for: node) {
+                field.stringValue = node.name
+                guard problem != .empty, let window = table.window else { return }
+                WorkspaceWindowController.explain(problem, name: name, in: window) { [weak self] in
+                    self?.session.renaming = node.path
+                }
+                return
+            }
+            session.rename(node, to: name)
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            // Esc ends editing as a cancel rather than reaching the window.
+            if selector == #selector(NSResponder.cancelOperation(_:)) {
+                (control as? NSTextField)?.abortEditing()
+                if let cell = control.superview?.superview as? NameCell { cell.endEditing() }
+                return true
+            }
+            return false
         }
 
         // MARK: Text
@@ -310,6 +421,7 @@ struct ArchiveTable: NSViewRepresentable {
         /// Date and time in the system's own format, as Finder shows them;
         /// the same instant the extracted file will carry.
         private func dateText(_ node: Node) -> String {
+            if node.pending { return String(localized: "Not Saved") }
             guard let t = node.mtime else { return "" }
             return Date(timeIntervalSince1970: TimeInterval(t)).formatted(date: .long, time: .shortened)
         }
@@ -367,6 +479,22 @@ private final class NameCell: NSTableCellView {
         name.stringValue = node.name
         place.stringValue = location ?? ""
         place.isHidden = location == nil
+    }
+
+    /// The name becomes a field to type a new one in.
+    func beginEditing(delegate: NSTextFieldDelegate) {
+        name.isEditable = true
+        name.isBordered = true
+        name.drawsBackground = true
+        name.delegate = delegate
+        window?.makeFirstResponder(name)
+    }
+
+    func endEditing() {
+        name.isEditable = false
+        name.isBordered = false
+        name.drawsBackground = false
+        name.delegate = nil
     }
 }
 

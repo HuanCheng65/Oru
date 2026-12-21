@@ -10,8 +10,15 @@ struct Node: Identifiable, Hashable {
     /// nil for folders and for files whose size the archive does not record.
     let size: UInt64?
     let mtime: Int64?
-    /// The archive entry; nil for implicit folders.
+    /// The archive entry; nil for folders and for files added by an edit.
     let entryIndex: UInt32?
+    /// Where the entry's data is stored in the archive, which a rename
+    /// not yet saved makes differ from `path`.
+    var storedPath: String? = nil
+    /// The file or folder on disk an edit not yet saved adds.
+    var source: URL? = nil
+    /// Added or renamed by an edit not yet saved (未存储).
+    var pending = false
     var id: String { path }
 
     var ext: String { (name as NSString).pathExtension.lowercased() }
@@ -38,6 +45,35 @@ struct Node: Identifiable, Hashable {
     var isImage: Bool { !isDir && Icons.imageExtensions.contains(ext) }
 }
 
+/// One item a tree is built from: an archive entry, or what an edit put
+/// in its place (see `Node` for the fields).
+struct TreeItem: Hashable {
+    var path: String
+    var isDir: Bool
+    var size: UInt64?
+    var mtime: Int64?
+    var entryIndex: UInt32?
+    var storedPath: String?
+    var source: URL?
+    var pending = false
+
+    init(path: String, isDir: Bool, size: UInt64?, mtime: Int64?, entryIndex: UInt32?,
+         storedPath: String?, source: URL? = nil, pending: Bool = false) {
+        self.path = path
+        self.isDir = isDir
+        self.size = size
+        self.mtime = mtime
+        self.entryIndex = entryIndex
+        self.storedPath = storedPath
+        self.source = source
+        self.pending = pending
+    }
+
+    init(_ e: ArcEntry) {
+        self.init(path: e.path, isDir: e.isDir, size: e.size, mtime: e.mtime, entryIndex: e.index, storedPath: e.path)
+    }
+}
+
 /// Folder structure built from the flat entry list.
 struct Tree {
     private(set) var children: [String: [Node]] = [:]
@@ -47,8 +83,15 @@ struct Tree {
     private var subtree: [String: [UInt32]] = [:]
 
     init(entries: [ArcEntry]) {
+        self.init(items: entries.map(TreeItem.init))
+    }
+
+    init(items entries: [TreeItem]) {
         var folders: [String: [String: Node]] = ["": [:]]
         var dirsSeen = Set<String>()
+        // Folders with an item of their own: what an edit says about them.
+        var dirItems: [String: TreeItem] = [:]
+        for e in entries where e.isDir { dirItems[e.path] = e }
 
         func ensureFolder(_ path: String) {
             guard !path.isEmpty, !dirsSeen.contains(path) else { return }
@@ -56,7 +99,9 @@ struct Tree {
             let parent = (path as NSString).deletingLastPathComponent
             ensureFolder(parent)
             let name = (path as NSString).lastPathComponent
-            folders[parent, default: [:]][name] = Node(path: path, name: name, isDir: true, size: nil, mtime: nil, entryIndex: nil)
+            let item = dirItems[path]
+            folders[parent, default: [:]][name] = Node(path: path, name: name, isDir: true, size: nil, mtime: nil, entryIndex: nil,
+                                                       source: item?.source, pending: item?.pending ?? false)
             folders[path, default: [:]] = folders[path] ?? [:]
         }
 
@@ -65,20 +110,24 @@ struct Tree {
             ensureFolder(parent)
             // Every entry, including folders with their own entry, belongs to
             // the subtree of each ancestor (for extracting a folder).
-            var anc = parent
-            while true {
-                subtree[anc, default: []].append(e.index)
-                if anc.isEmpty { break }
-                anc = (anc as NSString).deletingLastPathComponent
+            if let index = e.entryIndex {
+                var anc = parent
+                while true {
+                    subtree[anc, default: []].append(index)
+                    if anc.isEmpty { break }
+                    anc = (anc as NSString).deletingLastPathComponent
+                }
             }
             if e.isDir {
                 ensureFolder(e.path)
-                subtree[e.path, default: []].append(e.index)
+                if let index = e.entryIndex { subtree[e.path, default: []].append(index) }
                 continue
             }
             fileCount += 1
             let name = (e.path as NSString).lastPathComponent
-            folders[parent, default: [:]][name] = Node(path: e.path, name: name, isDir: false, size: e.size, mtime: e.mtime, entryIndex: e.index)
+            folders[parent, default: [:]][name] = Node(path: e.path, name: name, isDir: false, size: e.size, mtime: e.mtime,
+                                                       entryIndex: e.entryIndex, storedPath: e.storedPath,
+                                                       source: e.source, pending: e.pending)
         }
         for nodes in folders.values {
             for n in nodes.values { byPath[n.path] = n }
@@ -107,6 +156,19 @@ struct Tree {
     }
 
     func childCount(of folder: String) -> Int { children[folder]?.count ?? 0 }
+
+    /// Every node inside `folder`, at any depth.
+    func descendants(of folder: String) -> [Node] {
+        var out: [Node] = []
+        var queue = [folder]
+        while let f = queue.popLast() {
+            for n in items(in: f) {
+                out.append(n)
+                if n.isDir { queue.append(n.path) }
+            }
+        }
+        return out
+    }
 
     /// Entry indices to extract for `nodes`: files themselves, folders with
     /// everything below them.

@@ -55,6 +55,8 @@ final class ArchiveSession: ObservableObject {
         /// `wrong`: the last password was rejected.
         case password(wrong: Bool)
         case extracting(Double)
+        /// Writing the edited archive; the progress of that.
+        case saving(Double)
         /// A file of unknown size would leave less than `Engine.spaceFloor`
         /// free; the extraction waits for an answer. `progress` is where it stopped.
         case lowSpace(free: UInt64, progress: Double)
@@ -91,6 +93,10 @@ final class ArchiveSession: ObservableObject {
             if selection.isEmpty {
                 cursor = nil
                 anchor = nil
+            }
+            // 删除 and 重命名 follow the selection.
+            if selection.isEmpty != oldValue.isEmpty || selection.count == 1 || oldValue.count == 1 {
+                AppState.shared.refresh()
             }
         }
     }
@@ -132,9 +138,17 @@ final class ArchiveSession: ObservableObject {
 
     private enum Pending {
         /// `dest`: a folder the user chose (解压到…); nil for the usual place.
-        case extract(indices: [UInt32]?, strip: String, renameCaseCollisions: Bool, dest: URL?)
+        case extract(Recipe, renameCaseCollisions: Bool, dest: URL?)
         /// The archive hides its file names until a password is given.
         case openThenExtractAll
+        /// Saving the edits needs the password; `to` as for `save(to:)`.
+        case save(to: URL?)
+    }
+
+    /// The password asked for now is for saving the edits.
+    var isPasswordForSave: Bool {
+        if case .save = pending { return true }
+        return false
     }
 
     private var pending: Pending?
@@ -145,6 +159,45 @@ final class ArchiveSession: ObservableObject {
     /// Hidden folder of the extraction in progress or awaiting placement.
     private var activeStaging: URL?
     private let extractImmediately: Bool
+
+    // MARK: Editing state
+
+    /// The opened archive as edited and not yet saved: every item, kept or
+    /// added. Nil while it is as saved.
+    @Published private(set) var draft: [TreeItem]? {
+        didSet { AppState.shared.refresh() }
+    }
+    /// Bumped whenever an edit changes the items shown in place, so the
+    /// lists, which otherwise reload only on moving elsewhere, reload.
+    @Published private(set) var revision = 0
+    /// 撤销 and 重做 of edits; the workspace window hands it to AppKit.
+    /// Each edit is a step of its own (see `change`), not whatever one
+    /// event happened to do.
+    let undoManager: UndoManager = {
+        let u = UndoManager()
+        u.groupsByEvent = false
+        return u
+    }()
+    /// The archive file as it was read. An edit is saved over it only if it
+    /// is still that file: one changed elsewhere since would be lost.
+    private var openedStamp: Result<FileStamp, Error>?
+
+    struct FileStamp: Equatable {
+        let size: UInt64
+        let modified: Date
+        let inode: UInt64
+
+        init(_ url: URL) throws {
+            let a = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard let size = (a[.size] as? NSNumber)?.uint64Value, let modified = a[.modificationDate] as? Date,
+                  let inode = (a[.systemFileNumber] as? NSNumber)?.uint64Value else {
+                throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: url.path])
+            }
+            self.size = size
+            self.modified = modified
+            self.inode = inode
+        }
+    }
 
     init(url: URL, extractImmediately: Bool) {
         archiveURL = url
@@ -259,8 +312,18 @@ final class ArchiveSession: ObservableObject {
 
     var subtitle: String {
         guard let root = levels.first else { return fileSize.map(Format.size) ?? "" }
-        guard let total = root.info.totalSize else { return Format.files(root.tree.fileCount) }
+        let total = levels.count == 1 ? totalSize : root.info.totalSize
+        guard let total else { return Format.files(root.tree.fileCount) }
         return Format.joined(Format.files(root.tree.fileCount), Format.size(total))
+    }
+
+    /// Sum of the file sizes of the archive shown, edits included; nil
+    /// when any is unknown.
+    var totalSize: UInt64? {
+        guard let l = current else { return nil }
+        guard isEditedHere, let draft else { return l.info.totalSize }
+        let sizes = draft.filter { !$0.isDir }.map(\.size)
+        return sizes.contains(nil) ? nil : sizes.compactMap { $0 }.reduce(0, +)
     }
 
     var crumbs: [Crumb] {
@@ -323,8 +386,11 @@ final class ArchiveSession: ObservableObject {
                 NSLog("Oru: no remembered password for %@: %@", url.path, String(describing: error))
             }
             let (fp, pw) = (fingerprint, stored)
+            // Read before the archive: a change after this one is caught at saving.
+            let stamp = Result { try FileStamp(url) }
             let result = Result { try Engine.open(url, password: pw) }
             await MainActor.run {
+                self.openedStamp = stamp
                 self.fingerprint = fp
                 self.storedPassword = pw
                 self.didOpen(result, title: url.lastPathComponent, url: url, password: pw)
@@ -614,22 +680,25 @@ final class ArchiveSession: ObservableObject {
     // MARK: - Extracting
 
     func extractAll() {
-        extract(indices: nil, strip: "", renameCaseCollisions: false, dest: nil)
+        guard let l = current else { return }
+        // Edited, everything shown is what there is to extract.
+        let recipe = isEditedHere ? recipe(for: l.tree.items(in: ""), strip: "", in: l) : Recipe(indices: nil, strip: "", steps: nil)
+        extract(recipe, renameCaseCollisions: false, dest: nil)
     }
 
     /// `dest`: 解压到… a folder the user chose; nil for the usual place.
     func extractSelected(to dest: URL? = nil) {
         let nodes = selectedNodes
         guard let l = current, !nodes.isEmpty else { return }
-        extract(indices: l.tree.indices(for: nodes), strip: Node.commonFolder(nodes), renameCaseCollisions: false, dest: dest)
+        extract(recipe(for: nodes, strip: Node.commonFolder(nodes), in: l), renameCaseCollisions: false, dest: dest)
     }
 
     /// The user chose to extract after all, numbering the later of each
     /// pair of names that differ only in case.
     func extractRenamingCaseCollisions() {
-        guard case .caseCollision = phase, case .extract(let indices, let strip, _, let dest) = pending else { return }
+        guard case .caseCollision = phase, case .extract(let recipe, _, let dest) = pending else { return }
         pending = nil
-        extract(indices: indices, strip: strip, renameCaseCollisions: true, dest: dest)
+        extract(recipe, renameCaseCollisions: true, dest: dest)
     }
 
     private func needsPassword(_ indices: [UInt32]?) -> Bool {
@@ -639,12 +708,13 @@ final class ArchiveSession: ObservableObject {
         return l.info.entries.contains { set.contains($0.index) && $0.encrypted }
     }
 
-    private func extract(indices: [UInt32]?, strip: String, renameCaseCollisions: Bool, dest chosen: URL?) {
+    private func extract(_ recipe: Recipe, renameCaseCollisions: Bool, dest chosen: URL?) {
         guard let l = current else { return }
-        // "移到废纸篓" applies only when the opened archive was fully extracted.
-        let wholeArchive = indices == nil && levels.count == 1
-        if needsPassword(indices) {
-            pending = .extract(indices: indices, strip: strip, renameCaseCollisions: renameCaseCollisions, dest: chosen)
+        // "移到废纸篓" applies only when the opened archive was fully
+        // extracted, as saved: never with edits not saved.
+        let wholeArchive = recipe.indices == nil && levels.count == 1
+        if needsPassword(recipe.indices) {
+            pending = .extract(recipe, renameCaseCollisions: renameCaseCollisions, dest: chosen)
             phase = .password(wrong: false)
             return
         }
@@ -656,9 +726,8 @@ final class ArchiveSession: ObservableObject {
             phase = .problem(Self.problem(for: error, name: displayName, archive: self.archiveURL))
             return
         }
-        let req = ExtractRequest(indices: indices, dest: staging.path, stripPrefix: strip,
-                                 password: l.password, quarantineFrom: archiveURL.path,
-                                 renameCaseCollisions: renameCaseCollisions)
+        let password = l.password
+        let quarantine = archiveURL.path
         let sink = ProgressSink(onProgress: { [weak self] p in
             Task { @MainActor in
                 guard let self, case .extracting = self.phase else { return }
@@ -682,14 +751,17 @@ final class ArchiveSession: ObservableObject {
         let nameSource = levels.count > 1 ? URL(fileURLWithPath: name) : archiveURL
         thumbnails.hold()
         Task.detached(priority: .userInitiated) {
-            let r = Result { try Engine.extract(handle, req, sink: sink) }
+            let r = Result {
+                try Self.produce(recipe, handle: handle, password: password, quarantineFrom: quarantine,
+                                 renameCaseCollisions: renameCaseCollisions, into: staging, sink: sink)
+            }
             // Clean up here, off the main thread: when the app is quitting the
             // main queue may not run this task's continuation.
             if case .failure = r { Placement.discard(staging) }
             sink.markFinished()
             await MainActor.run {
                 self.didExtract(r, staging: staging, dest: dest, nameSource: nameSource,
-                                retry: .extract(indices: indices, strip: strip, renameCaseCollisions: renameCaseCollisions, dest: chosen),
+                                retry: .extract(recipe, renameCaseCollisions: renameCaseCollisions, dest: chosen),
                                 wholeArchive: wholeArchive)
             }
         }
@@ -812,9 +884,13 @@ final class ArchiveSession: ObservableObject {
         levels.append(l)
         let p = pending
         pending = nil
-        if case .extract(let indices, let strip, let rename, let dest) = p {
-            extract(indices: indices, strip: strip, renameCaseCollisions: rename, dest: dest)
-        } else {
+        switch p {
+        case .extract(let recipe, let rename, let dest):
+            extract(recipe, renameCaseCollisions: rename, dest: dest)
+        case .save(let to):
+            phase = .browsing
+            save(to: to)
+        case .openThenExtractAll, nil:
             phase = .browsing
         }
     }
@@ -831,12 +907,13 @@ final class ArchiveSession: ObservableObject {
 
     func cancel() {
         switch phase {
-        case .extracting:
+        case .extracting, .saving:
             sink?.cancel()
         case .lowSpace(_, let p):
             phase = .extracting(p)
             sink?.cancel()
         case .password:
+            if case .save = pending { afterSave = nil }
             pending = nil
             if levels.isEmpty { close() } else { phase = .browsing }
         case .conflict:
@@ -912,13 +989,14 @@ final class ArchiveSession: ObservableObject {
         let dir = outlivesWindow ? TempFiles.newFolder() : windowTemps.newFolder()
         // Search results may come from several folders.
         let strip = Node.commonFolder(nodes)
-        let req = ExtractRequest(indices: l.tree.indices(for: nodes), dest: dir.path,
-                                 stripPrefix: strip, password: l.password, quarantineFrom: archiveURL.path,
-                                 renameCaseCollisions: false)
-        let handle = l.handle
+        let recipe = recipe(for: nodes, strip: strip, in: l)
+        let (handle, password, quarantine) = (l.handle, l.password, archiveURL.path)
         thumbnails.hold()
         Task.detached(priority: .userInitiated) {
-            let r = Result { try Engine.extract(handle, req, sink: sink) }
+            let r = Result {
+                try Self.produce(recipe, handle: handle, password: password, quarantineFrom: quarantine,
+                                 renameCaseCollisions: false, into: dir, sink: sink)
+            }
                 .map { nodes.map { dir.appendingPathComponent($0.path(below: strip)) } }
             // A failed copy that outlives the window would wait for the next
             // launch to be removed, and it may be large (stopped at the
@@ -939,13 +1017,11 @@ final class ArchiveSession: ObservableObject {
     }
 
     /// Synchronous variant for drag-and-drop providers (called off the main thread).
-    nonisolated static func materializeBlocking(handle: ArchiveHandle, indices: [UInt32], strip: String,
+    nonisolated static func materializeBlocking(handle: ArchiveHandle, recipe: Recipe,
                                                 password: String?, quarantineFrom: String, name: String,
                                                 in dir: URL) throws -> URL {
-        let req = ExtractRequest(indices: indices, dest: dir.path, stripPrefix: strip,
-                                 password: password, quarantineFrom: quarantineFrom,
-                                 renameCaseCollisions: false)
-        try Engine.extract(handle, req, sink: ProgressSink { _ in })
+        try produce(recipe, handle: handle, password: password, quarantineFrom: quarantineFrom,
+                    renameCaseCollisions: false, into: dir, sink: ProgressSink { _ in })
         return dir.appendingPathComponent(name)
     }
 
@@ -953,7 +1029,7 @@ final class ArchiveSession: ObservableObject {
         guard let l = current else { return }
         // An encrypted file opens only after the password is known; once it
         // is entered the window returns to the list (nothing is extracted).
-        if needsPassword(l.tree.indices(for: [node])) {
+        if needsPassword(recipe(for: [node], strip: node.parent, in: l).indices) {
             pending = nil
             phase = .password(wrong: false)
             return
@@ -970,6 +1046,645 @@ final class ArchiveSession: ObservableObject {
 
     func show(_ problem: Problem) {
         phase = .problem(problem)
+    }
+
+    // MARK: - Producing files
+
+    /// How nodes of the list become files on disk. Unedited, the engine
+    /// writes them itself, stripping `strip`. Edited, what the list shows
+    /// may be renamed or added, so the entries are extracted as stored and
+    /// `steps` lay everything out as shown, added files copied in.
+    struct Recipe: Sendable {
+        /// The entries the engine extracts; nil for all.
+        let indices: [UInt32]?
+        let strip: String
+        let steps: [Step]?
+
+        enum Step: Sendable {
+            case folder(String)
+            /// An entry extracted at its stored path, moved to `to`.
+            case entry(stored: String, to: String)
+            /// An added file or link, copied from disk.
+            case copy(URL, to: String)
+        }
+    }
+
+    /// The opened archive is shown with edits not yet saved.
+    var isEditedHere: Bool { draft != nil && levels.count == 1 }
+
+    func recipe(for nodes: [Node], strip: String, in level: Level) -> Recipe {
+        // Nested archives are never edited; only the opened one has a draft.
+        guard draft != nil, level.pathInParent.isEmpty else {
+            return Recipe(indices: level.tree.indices(for: nodes), strip: strip, steps: nil)
+        }
+        var steps: [Recipe.Step] = []
+        var indices: [UInt32] = []
+        func add(_ n: Node) {
+            let to = n.path(below: strip)
+            if n.isDir {
+                steps.append(.folder(to))
+            } else if let i = n.entryIndex, let stored = n.storedPath {
+                indices.append(i)
+                steps.append(.entry(stored: stored, to: to))
+            } else if let source = n.source {
+                steps.append(.copy(source, to: to))
+            } else {
+                preconditionFailure("\(n.path) is neither an entry nor an added file")
+            }
+        }
+        for n in nodes {
+            add(n)
+            if n.isDir { level.tree.descendants(of: n.path).forEach(add) }
+        }
+        return Recipe(indices: indices.sorted(), strip: strip, steps: steps)
+    }
+
+    /// Writes what `recipe` describes into `dir`, an existing empty folder.
+    nonisolated static func produce(_ recipe: Recipe, handle: ArchiveHandle, password: String?, quarantineFrom: String?,
+                                    renameCaseCollisions: Bool, into dir: URL, sink: ProgressSink) throws {
+        guard let steps = recipe.steps else {
+            let req = ExtractRequest(indices: recipe.indices, dest: dir.path, stripPrefix: recipe.strip,
+                                     password: password, quarantineFrom: quarantineFrom,
+                                     renameCaseCollisions: renameCaseCollisions)
+            try Engine.extract(handle, req, sink: sink)
+            return
+        }
+        let fm = FileManager.default
+        // On the destination's volume, so the moves below are renames.
+        let scratch = dir.appendingPathComponent(".oru-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: scratch, withIntermediateDirectories: false)
+        defer {
+            do {
+                try fm.removeItem(at: scratch)
+            } catch {
+                NSLog("Oru: could not remove %@: %@", scratch.path, error.localizedDescription)
+            }
+        }
+        if let indices = recipe.indices, !indices.isEmpty {
+            let req = ExtractRequest(indices: indices, dest: scratch.path, stripPrefix: "",
+                                     password: password, quarantineFrom: quarantineFrom,
+                                     renameCaseCollisions: renameCaseCollisions)
+            try Engine.extract(handle, req, sink: sink)
+        }
+        for step in steps {
+            switch step {
+            case .folder(let to):
+                try fm.createDirectory(at: dir.appendingPathComponent(to), withIntermediateDirectories: true)
+            case .entry(let stored, let to):
+                let target = dir.appendingPathComponent(to)
+                try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.moveItem(at: scratch.appendingPathComponent(stored), to: target)
+            case .copy(let source, let to):
+                let target = dir.appendingPathComponent(to)
+                try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.copyItem(at: source, to: target)
+            }
+        }
+    }
+
+    // MARK: - Editing
+
+    /// Edits go to the opened archive, never to one inside it, and only
+    /// when the engine can write its format (ZIP, 7z not split in parts).
+    var canEdit: Bool {
+        guard levels.count == 1, let l = levels.first, l.info.editable else { return false }
+        // Saving writes the names as read now: a reading not yet confirmed
+        // would become the names for good.
+        if l.info.encoding?.unsure == true { return false }
+        if case .browsing = phase { return true }
+        return false
+    }
+
+    private var editItems: [TreeItem] {
+        draft ?? levels[0].info.entries.map(TreeItem.init)
+    }
+
+    /// Makes `items` what the archive shows, undoably under `name`.
+    private func change(to items: [TreeItem]?, name: String) {
+        let old = draft
+        undoManager.beginUndoGrouping()
+        undoManager.registerUndo(withTarget: self) { s in
+            // The window offers this undo manager only while edits can be made.
+            precondition(s.canEdit, "an edit was undone while the archive cannot be edited")
+            s.change(to: old, name: name)
+        }
+        undoManager.setActionName(name)
+        undoManager.endUndoGrouping()
+        draft = items
+        showDraft()
+    }
+
+    /// Rebuilds the list from the draft, keeping what still exists chosen.
+    private func showDraft() {
+        guard var l = levels.first, levels.count == 1 else { return }
+        l.tree = Tree(items: draft ?? l.info.entries.map(TreeItem.init))
+        // A folder undone away: show the nearest one left.
+        while !l.folder.isEmpty && l.tree.node(at: l.folder) == nil {
+            l.folder = (l.folder as NSString).deletingLastPathComponent
+        }
+        levels[0] = l
+        let gone = selection.filter { l.tree.node(at: $0) == nil }
+        if !gone.isEmpty { selection.subtract(gone) }
+        if let c = cursor, l.tree.node(at: c) == nil { cursor = nil }
+        pruneHistory()
+        revision += 1
+    }
+
+    /// Places in 返回 and 前进 an edit took away are dropped: a folder gone,
+    /// or an archive inside gone or replaced (what it held may differ).
+    private func pruneHistory() {
+        guard let tree = levels.first?.tree else { return }
+        let valid = { (loc: Location) -> Bool in
+            guard let first = loc.nested.first else {
+                return loc.folder.isEmpty || tree.node(at: loc.folder)?.isDir == true
+            }
+            guard let n = tree.node(at: first) else { return false }
+            return !n.pending
+        }
+        let back = backStack.filter(valid)
+        if back.count != backStack.count { backStack = back }
+        let forward = forwardStack.filter(valid)
+        if forward.count != forwardStack.count { forwardStack = forward }
+    }
+
+    /// Names of `folder`'s items, folders with no item of their own
+    /// included, as stored.
+    private func names(in folder: String, items: [TreeItem]) -> Set<String> {
+        let prefix = folder.isEmpty ? "" : folder + "/"
+        var out = Set<String>()
+        for i in items where i.path.hasPrefix(prefix) {
+            let rest = i.path.dropFirst(prefix.count)
+            out.insert(String(rest.split(separator: "/", maxSplits: 1)[0]))
+        }
+        return out
+    }
+
+    /// The same, lower-cased: APFS and Windows ignore case.
+    private func takenNames(in folder: String, items: [TreeItem]) -> Set<String> {
+        Set(names(in: folder, items: items).map { $0.lowercased() })
+    }
+
+    /// `name`, or Finder's "name 2.ext", "name 3.ext"… if taken in `folder`.
+    private func freeName(_ name: String, isDir: Bool, in folder: String, items: [TreeItem]) -> String {
+        let taken = takenNames(in: folder, items: items)
+        guard taken.contains(name.lowercased()) else { return name }
+        let ext = isDir ? "" : (name as NSString).pathExtension
+        let stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
+        var n = 2
+        while true {
+            let candidate = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
+            if !taken.contains(candidate.lowercased()) { return candidate }
+            n += 1
+        }
+    }
+
+    private static func joined(_ folder: String, _ name: String) -> String {
+        folder.isEmpty ? name : folder + "/" + name
+    }
+
+    /// Finder and AppleDouble files: never added, as compressing leaves them
+    /// out (the engine's compress::is_junk).
+    private static func isJunk(_ name: String) -> Bool {
+        name == ".DS_Store" || name.hasPrefix("._") || name == "__MACOSX"
+            || name == ".Spotlight-V100" || name == ".Trashes" || name == ".fseventsd"
+    }
+
+    enum Clash { case replace, keepBoth }
+
+    /// The names among `urls` already used in `folder` (ignoring case).
+    func clashes(_ urls: [URL], in folder: String) -> [String] {
+        let taken = takenNames(in: folder, items: editItems)
+        return urls.map { Self.windowsSafe($0.lastPathComponent) }
+            .filter { !Self.isJunk($0) && taken.contains($0.lowercased()) }
+    }
+
+    /// The name an added file is stored under, as compressing stores it
+    /// (the engine's compress::windows_safe): characters Windows cannot use
+    /// become full-width look-alikes, and so do a trailing dot or space.
+    /// Shown so from the start, what is listed is what is saved.
+    static func windowsSafe(_ name: String) -> String {
+        var s = String(name.precomposedStringWithCanonicalMapping.map { (c: Character) -> Character in
+            switch c {
+            case ":": "："
+            case "*": "＊"
+            case "?": "？"
+            case "\"": "＂"
+            case "<": "＜"
+            case ">": "＞"
+            case "|": "｜"
+            case "\\": "＼"
+            default: c.unicodeScalars.count == 1 && c.unicodeScalars.first!.value < 0x20 ? "_" : c
+            }
+        })
+        if s.hasSuffix(".") {
+            s.removeLast()
+            s.append("．")
+        } else if s.hasSuffix(" ") {
+            s.removeLast()
+            s.append("\u{a0}")
+        }
+        return s
+    }
+
+    /// Adds files and folders from disk to `folder`. They are read from
+    /// where they are when the archive is saved, not copied now.
+    func add(_ urls: [URL], into folder: String, onClash clash: Clash) {
+        guard canEdit else { return }
+        var items = editItems
+        // Replaced items: a thumbnail of what was there is not theirs.
+        var replaced: [String] = []
+        do {
+            for url in urls {
+                var name = Self.windowsSafe(url.lastPathComponent)
+                guard !Self.isJunk(name) else { continue }
+                if takenNames(in: folder, items: items).contains(name.lowercased()) {
+                    switch clash {
+                    case .replace:
+                        let lower = name.lowercased()
+                        guard let existing = names(in: folder, items: items).first(where: { $0.lowercased() == lower }) else {
+                            preconditionFailure("\(name) is taken in \(folder) but no item there has it")
+                        }
+                        let old = Self.joined(folder, existing)
+                        replaced.append(old)
+                        items.removeAll { $0.path == old || $0.path.hasPrefix(old + "/") }
+                    case .keepBoth:
+                        name = freeName(name, isDir: url.hasDirectoryPath, in: folder, items: items)
+                    }
+                }
+                try Self.read(url, as: Self.joined(folder, name), into: &items)
+            }
+        } catch {
+            phase = .problem(Problem(title: String(localized: "Can’t add to \(Format.quoted(displayName))"),
+                                     message: nil, detail: String(describing: error)))
+            return
+        }
+        change(to: items, name: String(localized: "Add"))
+        thumbnails.forget(replaced)
+    }
+
+    /// `url` and, for a folder, everything in it, as items at `path`.
+    private static func read(_ url: URL, as path: String, into items: inout [TreeItem]) throws {
+        let v = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey])
+        let isDir = v.isDirectory == true && v.isSymbolicLink != true
+        let mtime = v.contentModificationDate.map { Int64($0.timeIntervalSince1970) }
+        items.append(TreeItem(path: path, isDir: isDir, size: isDir ? nil : UInt64(v.fileSize ?? 0), mtime: mtime,
+                              entryIndex: nil, storedPath: nil, source: url, pending: true))
+        guard isDir else { return }
+        let children = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
+        for c in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let name = windowsSafe(c.lastPathComponent)
+            guard !isJunk(name) else { continue }
+            try read(c, as: joined(path, name), into: &items)
+        }
+    }
+
+    /// Deletes `nodes` and what they hold. A folder left empty stays, as
+    /// in Finder.
+    func delete(_ nodes: [Node]) {
+        guard canEdit, !nodes.isEmpty else { return }
+        var items = editItems
+        for n in nodes {
+            items.removeAll { $0.path == n.path || $0.path.hasPrefix(n.path + "/") }
+            let parent = n.parent
+            if !parent.isEmpty && !items.contains(where: { $0.path == parent || $0.path.hasPrefix(parent + "/") }) {
+                items.append(TreeItem(path: parent, isDir: true, size: nil, mtime: nil, entryIndex: nil, storedPath: nil))
+            }
+        }
+        change(to: items, name: String(localized: "Delete"))
+    }
+
+    enum NameProblem: Error, Equatable {
+        case empty
+        /// A slash, or a name the archive's hidden Finder files use.
+        case invalid
+        /// Another item in the folder has it (ignoring case).
+        case taken
+    }
+
+    /// Why `name` cannot be `node`'s new name, or nil when it can.
+    func check(_ name: String, for node: Node) -> NameProblem? {
+        let name = name.precomposedStringWithCanonicalMapping
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { return .empty }
+        if name.contains("/") || name == "." || name == ".." || Self.isJunk(name) { return .invalid }
+        // A change of case of its own name is no clash.
+        if name.lowercased() != node.name.lowercased(),
+           takenNames(in: node.parent, items: editItems).contains(name.lowercased()) { return .taken }
+        return nil
+    }
+
+    func rename(_ node: Node, to name: String) {
+        let name = name.precomposedStringWithCanonicalMapping
+        guard canEdit, name != node.name, check(name, for: node) == nil else { return }
+        let old = node.path
+        let new = Self.joined(node.parent, name)
+        var items = editItems
+        var own = false
+        for i in items.indices {
+            if items[i].path == old {
+                items[i].path = new
+                items[i].pending = true
+                own = true
+            } else if items[i].path.hasPrefix(old + "/") {
+                items[i].path = new + items[i].path.dropFirst(old.count)
+            }
+        }
+        // A folder with no entry of its own gets one, to show it renamed.
+        if !own { items.append(TreeItem(path: new, isDir: true, size: nil, mtime: nil, entryIndex: nil, storedPath: nil, pending: true)) }
+        let moved = { (p: String) -> String in
+            p == old ? new : p.hasPrefix(old + "/") ? new + p.dropFirst(old.count) : p
+        }
+        selection = Set(selection.map(moved))
+        cursor = cursor.map(moved)
+        columnTrail = columnTrail.map(moved)
+        if let key = levelKey {
+            expanded = Set(expanded.map { k in
+                k.hasPrefix(key + "\u{0}") ? key + "\u{0}" + moved(String(k.dropFirst(key.count + 1))) : k
+            })
+        }
+        levels[0].folder = moved(levels[0].folder)
+        change(to: items, name: String(localized: "Rename"))
+    }
+
+    /// Adds an empty folder to `folder`; returns its path, to rename it.
+    @discardableResult
+    func newFolder(in folder: String) -> String? {
+        guard canEdit else { return nil }
+        var items = editItems
+        let name = freeName(String(localized: "untitled folder"), isDir: true, in: folder, items: items)
+        let path = Self.joined(folder, name)
+        items.append(TreeItem(path: path, isDir: true, size: nil, mtime: Int64(Date().timeIntervalSince1970),
+                              entryIndex: nil, storedPath: nil, pending: true))
+        change(to: items, name: String(localized: "New Folder"))
+        selection = [path]
+        cursor = path
+        return path
+    }
+
+    /// 复原: back to the archive as saved, edits dropped.
+    func revert() {
+        guard draft != nil, case .browsing = phase else { return }
+        draft = nil
+        undoManager.removeAllActions()
+        showDraft()
+    }
+
+    // MARK: - Saving
+
+    /// Writes the edits: over the archive (`to` nil), which is replaced
+    /// only once the edited copy is complete, or to `to` (存储为…), leaving
+    /// the archive as it is.
+    func save(to: URL? = nil) {
+        guard let draft, let l = levels.first, levels.count == 1, case .browsing = phase else {
+            afterSave = nil
+            return
+        }
+        let failed = { (message: String?, detail: String?) in
+            self.afterSave = nil
+            self.phase = .problem(Problem(title: String(localized: "Can’t save \(Format.quoted(self.displayName))"),
+                                          message: message, detail: detail))
+        }
+        // Added files are read where they were when added.
+        for item in draft where item.entryIndex == nil {
+            guard let source = item.source else { continue }
+            var st = stat()
+            if lstat(source.path, &st) != 0 {
+                failed(String(localized: "\(Format.quoted(source.lastPathComponent)) was moved or deleted."), source.path)
+                return
+            }
+        }
+        if to == nil {
+            do {
+                guard try archiveUnchanged() else {
+                    failed(String(localized: "The archive was changed by another app."), nil)
+                    return
+                }
+            } catch {
+                failed(nil, String(describing: error))
+                return
+            }
+        }
+        // A ZIP's entries are copied without being decrypted: its password
+        // is needed only to encrypt added files alike. A 7z may repack
+        // encrypted blocks, so it needs the password for any edit.
+        let addsData = draft.contains { $0.source != nil && !$0.isDir }
+        let needsPassword = l.info.needsPassword && (l.info.format != "zip" || addsData)
+        if needsPassword, l.password == nil {
+            pending = .save(to: to)
+            phase = .password(wrong: false)
+            return
+        }
+        var request = UpdateRequest(items: [], password: needsPassword ? l.password : nil)
+        for item in draft {
+            if let i = item.entryIndex {
+                request.items.append(.keep(index: i, path: item.path))
+            } else if let source = item.source, !item.isDir {
+                request.items.append(.add(source: source.path, path: item.path))
+            } else if item.isDir {
+                request.items.append(.folder(path: item.path))
+            }
+        }
+        let sink = ProgressSink(onProgress: { [weak self] p in
+            Task { @MainActor in
+                guard let self, case .saving = self.phase else { return }
+                self.phase = .saving(p)
+            }
+        })
+        self.sink = sink
+        phase = .saving(0)
+        preview.stop()
+        thumbnails.hold()
+        let handle = l.handle
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Engine.update(handle, request, sink: sink) }
+            sink.markFinished()
+            await MainActor.run { self.didWrite(r, to: to) }
+        }
+    }
+
+    /// The archive is still the file that was read.
+    private func archiveUnchanged() throws -> Bool {
+        guard let opened = openedStamp else { preconditionFailure("saving an archive that was never read") }
+        return try opened.get() == FileStamp(archiveURL)
+    }
+
+    private func didWrite(_ r: Result<UpdateResult, Error>, to: URL?) {
+        thumbnails.release()
+        sink = nil
+        // Anything but success leaves the edits for the user to see.
+        if case .failure = r { afterSave = nil }
+        let title = String(localized: "Can’t save \(Format.quoted(displayName))")
+        let written: URL
+        switch r {
+        case .success(let result):
+            written = URL(fileURLWithPath: result.output)
+        case .failure(let e as EngineError) where e.kind == .cancelled:
+            phase = .browsing
+            return
+        case .failure(let e as EngineError) where e.kind == .needPassword || e.kind == .wrongPassword:
+            levels[0].password = nil
+            pending = .save(to: to)
+            phase = .password(wrong: e.kind == .wrongPassword)
+            return
+        case .failure(let e as EngineError):
+            let detail = [e.kind.rawValue, e.detail].compactMap { $0 }.joined(separator: ": ")
+            switch e.kind {
+            case .nameCollision:
+                phase = .problem(Problem(title: title, message: String(localized: "Two items would have the same name."), detail: detail))
+            case .diskFull:
+                phase = .problem(Problem(title: title, message: String(localized: "There isn’t enough disk space."), detail: detail))
+            case .serviceLost, .handleLost:
+                // The archive's handle died with the service: nothing in this window works now.
+                phase = .problem(Problem(title: title, message: String(localized: "Open this archive again."), detail: detail, closesWindow: true))
+            default:
+                phase = .problem(Problem(title: title, message: nil, detail: detail))
+            }
+            return
+        case .failure(let e):
+            phase = .problem(Problem(title: title, message: nil, detail: String(describing: e)))
+            return
+        }
+        let target = to ?? archiveURL
+        do {
+            // Checked again: the archive may have changed while the copy was written.
+            if to == nil, try !archiveUnchanged() {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "the archive changed while saving"])
+            }
+            try Self.place(written, over: target, keepingFrom: archiveURL)
+        } catch {
+            do {
+                try FileManager.default.removeItem(at: written)
+            } catch {
+                NSLog("Oru: could not remove %@: %@", written.path, error.localizedDescription)
+            }
+            afterSave = nil
+            phase = .problem(Problem(title: title, message: nil, detail: String(describing: error)))
+            return
+        }
+        if let to {
+            // The archive is as it was; the copy opens in its own window.
+            phase = .browsing
+            onSavedAs?(to)
+            return
+        }
+        reopenSaved()
+    }
+
+    /// Opens the copy saved as, in place of this window (set by the window).
+    var onSavedAs: ((URL) -> Void)?
+    /// Run once the edits are saved over the archive and it is read again
+    /// (the window closing, the app quitting); dropped if saving fails.
+    var afterSave: (() -> Void)?
+    /// Asks the window to add dropped files: it settles name clashes first.
+    var onAddRequest: (([URL], String) -> Void)?
+    /// Files dropped on the mini window, added once the workspace it
+    /// expands into is up.
+    var pendingAdd: (urls: [URL], folder: String)?
+    /// The list view's row to rename in place, set by 重命名.
+    @Published var renaming: String?
+    /// Asks the window to rename the item at a path (a context menu's 重命名).
+    var onRenameRequest: ((String) -> Void)?
+
+    /// Moves `written` to `target` in one step. Replacing the archive, the
+    /// new file takes the old one's extended attributes (quarantine, Finder
+    /// tags) and permissions; only its contents and dates are new.
+    nonisolated private static func place(_ written: URL, over target: URL, keepingFrom original: URL) throws {
+        let fm = FileManager.default
+        if target == original {
+            let attrs = try fm.attributesOfItem(atPath: original.path)
+            var keep: [FileAttributeKey: Any] = [:]
+            for key in [FileAttributeKey.posixPermissions, .creationDate] { keep[key] = attrs[key] }
+            try fm.setAttributes(keep, ofItemAtPath: written.path)
+            guard copyfile(original.path, written.path, nil, copyfile_flags_t(COPYFILE_XATTR)) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            // copyfile writes the quarantine afresh (new time, no agent):
+            // the original's is copied as it is.
+            let qtn = "com.apple.quarantine"
+            let size = getxattr(original.path, qtn, nil, 0, 0, XATTR_NOFOLLOW)
+            if size >= 0 {
+                var value = [UInt8](repeating: 0, count: size)
+                guard getxattr(original.path, qtn, &value, size, 0, XATTR_NOFOLLOW) == size,
+                      setxattr(written.path, qtn, value, size, 0, XATTR_NOFOLLOW) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            } else if errno != ENOATTR {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            guard Darwin.rename(written.path, target.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        } else if fm.fileExists(atPath: target.path) {
+            // 存储为… onto a file the save panel already asked to replace.
+            _ = try fm.replaceItemAt(target, withItemAt: written)
+        } else {
+            try fm.moveItem(at: written, to: target)
+        }
+    }
+
+    /// After saving over the archive: it is read again, the edits are now
+    /// what it holds, and the place and selection stay.
+    private func reopenSaved() {
+        guard let old = levels.first else { return }
+        phase = .loading
+        let url = archiveURL
+        let password = old.password
+        Task.detached(priority: .userInitiated) {
+            let stamp = Result { try FileStamp(url) }
+            let r = Result { try Engine.open(url, password: password) }
+            let fp = Result { try PasswordStore.fingerprint(of: url) }
+            await MainActor.run {
+                switch r {
+                case .success(let (handle, info)):
+                    self.openedStamp = stamp
+                    var l = Level(url: url, title: old.title, handle: handle, info: info,
+                                  tree: Tree(entries: info.entries), password: password)
+                    l.folder = old.folder
+                    while !l.folder.isEmpty && l.tree.node(at: l.folder) == nil {
+                        l.folder = (l.folder as NSString).deletingLastPathComponent
+                    }
+                    self.draft = nil
+                    self.undoManager.removeAllActions()
+                    self.levels = [l]
+                    let gone = self.selection.filter { l.tree.node(at: $0) == nil }
+                    if !gone.isEmpty { self.selection.subtract(gone) }
+                    self.thumbnails.reset()
+                    self.revision += 1
+                    self.phase = .browsing
+                    self.movePassword(to: try? fp.get())
+                    // Saving proved a password typed with 记住密码 on.
+                    self.rememberIfAsked(password)
+                    if let p = self.pendingProblem {
+                        self.pendingProblem = nil
+                        self.phase = .problem(p)
+                    }
+                    let then = self.afterSave
+                    self.afterSave = nil
+                    then?()
+                case .failure(let e):
+                    self.phase = .problem(Self.problem(for: e, name: self.displayName, archive: url))
+                }
+            }
+        }
+    }
+
+    /// A remembered password is kept under the archive's contents, which
+    /// saving changed: it moves to the new contents.
+    private func movePassword(to newFingerprint: String?) {
+        let old = fingerprint
+        fingerprint = newFingerprint
+        guard let pw = storedPassword, let old else { return }
+        guard let new = newFingerprint else {
+            phase = .problem(Problem(title: String(localized: "Can’t remember the password for \(Format.quoted(displayName))"),
+                                     message: nil, detail: "the saved archive could not be read"))
+            return
+        }
+        do {
+            try PasswordStore.save(pw, for: new, archiveName: displayName)
+            try PasswordStore.forget(old)
+        } catch {
+            phase = .problem(Problem(title: String(localized: "Can’t remember the password for \(Format.quoted(displayName))"),
+                                     message: nil, detail: String(describing: error)))
+        }
     }
 
     // MARK: - Error copy

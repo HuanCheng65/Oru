@@ -89,6 +89,25 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
         }
     }
 
+    func update(handle: Int64, request: Data, operation: Int64, reply: @escaping (Data) -> Void) {
+        work.async {
+            guard let h = self.handle(handle) else { reply(Self.unknownHandle(handle)); return }
+            let op = Unmanaged.passRetained(Operation(id: operation, server: self))
+            defer { op.release() }
+            self.start(operation)
+            h.lock.lock()
+            let raw = String(decoding: request, as: UTF8.self).withCString {
+                arc_update(h.ptr, $0, progressCallback, op.toOpaque())
+            }
+            h.lock.unlock()
+            let envelope = Self.take(raw)
+            if self.finish(operation) {
+                Self.removeOrphanedUpdateOutput(envelope)
+            }
+            reply(envelope)
+        }
+    }
+
     func cancel(operation: Int64) {
         lock.lock()
         cancelled.insert(operation)
@@ -218,6 +237,27 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
         guard let raw else { fatalError("arccore returned no result") }
         defer { arc_string_free(raw) }
         return Data(bytes: raw, count: strlen(raw))
+    }
+
+    /// An edited archive is written beside the original for the app to move
+    /// into place; with the app gone it never will, so the service removes
+    /// it. Only the engine's hidden ".partial" files are removed.
+    private static func removeOrphanedUpdateOutput(_ envelope: Data) {
+        guard let obj = try? JSONSerialization.jsonObject(with: envelope) as? [String: Any] else {
+            NSLog("ArcEngine: update reply is not JSON; nothing to clean up")
+            return
+        }
+        // A failed update left nothing behind.
+        guard let ok = obj["ok"] as? [String: Any] else { return }
+        guard let output = ok["output"] as? String, output.hasSuffix(".partial") else {
+            NSLog("ArcEngine: update result names no .partial output; left in place")
+            return
+        }
+        do {
+            try FileManager.default.removeItem(atPath: output)
+        } catch {
+            NSLog("ArcEngine: could not remove orphaned edited archive %@: %@", output, error.localizedDescription)
+        }
     }
 
     /// The app writes compressions into a hidden ".compressing" folder and

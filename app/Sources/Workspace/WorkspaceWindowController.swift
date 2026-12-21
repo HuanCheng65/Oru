@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Quartz
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The full window for an archive (prototype Workspace.dc.html): a native
 /// toolbar with 全部解压, the listing, and an inspector on the right. What
@@ -12,17 +13,24 @@ import SwiftUI
 final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSToolbarItemValidation {
     let session: ArchiveSession
     var onClosed: ((WorkspaceWindowController) -> Void)?
+    /// Opens a copy saved with 存储为… in a workspace of its own.
+    var onOpenCopy: ((URL, NSRect?) -> Void)?
     private let quickLook = QuickLookSource()
     /// The card over the window. A child window, not a sheet: AppKit will
     /// neither quit nor close a window while a sheet is attached to it, so
     /// a sheet would trap the user in a long extraction or a conflict.
     private var card: MiniPanel?
+    /// What had the keyboard when the card came up, given it back after.
+    private weak var focusBeforeCard: NSResponder?
     private var observers: Set<AnyCancellable> = []
 
     private static let navigationItem = NSToolbarItem.Identifier("navigation")
     private static let viewModeItem = NSToolbarItem.Identifier("viewMode")
     private weak var viewModes: NSToolbarItemGroup?
     private static let extractAllItem = NSToolbarItem.Identifier("extractAll")
+    /// With edits not yet saved, 复原 and 存储 take 全部解压's place.
+    private static let revertItem = NSToolbarItem.Identifier("revert")
+    private static let saveItem = NSToolbarItem.Identifier("save")
     private weak var navigation: NSToolbarItemGroup?
     private static let searchItem = NSToolbarItem.Identifier("search")
     private weak var searchField: NSSearchField?
@@ -56,6 +64,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         toolbar.displayMode = .iconOnly
         window.toolbar = toolbar
         session.onClose = { [weak self] in self?.close() }
+        session.onAddRequest = { [weak self] urls, folder in self?.add(urls, into: folder) }
+        session.onRenameRequest = { [weak self] path in self?.beginRename(path) }
+        session.onSavedAs = { [weak self] url in self?.openSavedCopy(url) }
+        session.$draft.sink { [weak self] _ in DispatchQueue.main.async { self?.editsChanged() } }.store(in: &observers)
         // Changes land after the publisher fires: read the new state on the next turn.
         session.$phase.sink { [weak self] _ in DispatchQueue.main.async { self?.phaseChanged() } }.store(in: &observers)
         session.$levels.sink { [weak self] _ in DispatchQueue.main.async { self?.updateTitle() } }.store(in: &observers)
@@ -88,6 +100,11 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         }
         window.makeKeyAndOrderFront(nil)
         phaseChanged()
+        // Dropped on the mini window this came from.
+        if let drop = session.pendingAdd {
+            session.pendingAdd = nil
+            add(drop.urls, into: drop.folder)
+        }
     }
 
     /// The title is where the list is: the archive, or the folder (with the
@@ -95,12 +112,33 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     private func updateTitle() {
         guard let window else { return }
         let crumbs = session.crumbs
+        // 已编辑 beside the archive's name, as a document's title says it.
+        let edited = session.draft != nil
+        let mark = String(localized: "Edited", comment: "Window subtitle while an archive has edits not yet saved")
+        window.isDocumentEdited = edited
         if crumbs.count > 1, let here = crumbs.last {
             window.title = here.title
-            window.subtitle = session.displayName
+            window.subtitle = edited ? Format.joined(session.displayName, mark) : session.displayName
         } else {
             window.title = session.displayName
-            window.subtitle = ""
+            window.subtitle = edited ? mark : ""
+        }
+    }
+
+    private func editsChanged() {
+        updateTitle()
+        guard let toolbar = window?.toolbar else { return }
+        let ids = toolbar.items.map(\.itemIdentifier)
+        let edited = session.draft != nil
+        if edited, !ids.contains(Self.saveItem) {
+            if let i = ids.firstIndex(of: Self.extractAllItem) { toolbar.removeItem(at: i) }
+            toolbar.insertItem(withItemIdentifier: Self.revertItem, at: toolbar.items.count)
+            toolbar.insertItem(withItemIdentifier: Self.saveItem, at: toolbar.items.count)
+        } else if !edited, ids.contains(Self.saveItem) {
+            for id in [Self.saveItem, Self.revertItem] {
+                if let i = toolbar.items.firstIndex(where: { $0.itemIdentifier == id }) { toolbar.removeItem(at: i) }
+            }
+            toolbar.insertItem(withItemIdentifier: Self.extractAllItem, at: toolbar.items.count)
         }
     }
 
@@ -108,7 +146,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     private var needsCard: Bool {
         switch session.phase {
-        case .password, .extracting, .lowSpace, .conflict, .caseCollision, .problem: return true
+        case .password, .extracting, .saving, .lowSpace, .conflict, .caseCollision, .problem: return true
         case .loading, .browsing: return false
         }
     }
@@ -134,6 +172,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             let frame = window.frame
             let top = window.contentLayoutRect.maxY + frame.minY
             panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: top - 12 - panel.frame.height))
+            focusBeforeCard = window.firstResponder
             window.addChildWindow(panel, ordered: .above)
             panel.makeKeyAndOrderFront(nil)
             card = panel
@@ -148,6 +187,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         window.removeChildWindow(panel)
         panel.orderOut(nil)
         window.makeKey()
+        if let focus = focusBeforeCard as? NSView, focus.window === window { window.makeFirstResponder(focus) }
+        focusBeforeCard = nil
     }
 
     // MARK: Toolbar
@@ -157,7 +198,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
+        toolbarDefaultItemIdentifiers(toolbar) + [Self.revertItem, Self.saveItem]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -204,12 +245,31 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             item.target = self
             item.action = #selector(extractAll)
             return item
+        case Self.revertItem:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.title = String(localized: "Revert")
+            item.label = String(localized: "Revert")
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(revert)
+            return item
+        case Self.saveItem:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.title = String(localized: "Save")
+            item.label = String(localized: "Save")
+            item.isBordered = true
+            item.style = .prominent
+            item.target = self
+            item.action = #selector(save)
+            return item
         default:
             return nil
         }
     }
 
     @objc private func extractAll() { session.extractAll() }
+    @objc private func revert() { session.revert() }
+    @objc private func save() { session.save() }
 
     @objc private func chooseViewMode(_ sender: NSToolbarItemGroup) {
         session.setViewMode(ArchiveSession.ViewMode.allCases[sender.selectedIndex])
@@ -245,9 +305,173 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { quickLook.begin(panel) }
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { quickLook.end(panel) }
 
+    // MARK: Editing
+
+    /// The edits' undo manager, only while edits can be made: an undo
+    /// chosen meanwhile (inside an archive in this one, a card up) would
+    /// have nothing to act on.
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
+        session.canEdit ? session.undoManager : nil
+    }
+
+    func newFolder() {
+        guard session.canEdit, let l = session.current else { return }
+        // A search shows no folder of its own: the new one goes where the search began.
+        session.searchText = ""
+        if let path = session.newFolder(in: l.folder) { beginRename(path) }
+    }
+
+    func renameSelected() {
+        let nodes = session.selectedNodes
+        guard session.canEdit, nodes.count == 1 else { return }
+        beginRename(nodes[0].path)
+    }
+
+    func deleteSelected() {
+        // ⌘⌫ while typing (a name, the search) deletes text, as in Finder.
+        if let editor = window?.firstResponder as? NSTextView, editor.isFieldEditor {
+            editor.deleteToBeginningOfLine(nil)
+            return
+        }
+        guard session.canEdit else { return }
+        session.delete(session.selectedNodes)
+    }
+
+    /// The list renames in place, as Finder's does; the other views ask.
+    private func beginRename(_ path: String) {
+        guard session.canEdit, let node = session.current?.tree.node(at: path) else { return }
+        if session.viewMode == .list || (session.viewMode == .columns && session.isSearching) {
+            session.renaming = path
+        } else {
+            askName(for: node, proposed: node.name)
+        }
+    }
+
+    private func askName(for node: Node, proposed: String) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Rename \(Format.quoted(node.name))")
+        let field = NSTextField(string: proposed)
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 22)
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Rename"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            let name = field.stringValue
+            if let problem = self.session.check(name, for: node) {
+                guard problem != .empty else { return }
+                Self.explain(problem, name: name, in: window) { self.askName(for: node, proposed: name) }
+                return
+            }
+            self.session.rename(node, to: name)
+        }
+        // The name without its extension is chosen, as Finder does.
+        let stem = node.isDir ? proposed : (proposed as NSString).deletingPathExtension
+        field.currentEditor()?.selectedRange = NSRange(location: 0, length: (stem as NSString).length)
+    }
+
+    /// Why a name was refused; `then` runs once it is read.
+    static func explain(_ problem: ArchiveSession.NameProblem, name: String, in window: NSWindow, then: @escaping () -> Void) {
+        let alert = NSAlert()
+        switch problem {
+        case .taken:
+            alert.messageText = String(localized: "\(Format.quoted(name)) is already taken")
+        case .invalid:
+            alert.messageText = String(localized: "Can’t use \(Format.quoted(name)) as a name")
+            if name.contains("/") { alert.informativeText = String(localized: "Names can’t contain “/”.") }
+        case .empty:
+            preconditionFailure("an empty name is dropped, not explained")
+        }
+        alert.beginSheetModal(for: window) { _ in then() }
+    }
+
+    /// Adds dropped files to `folder`, asking first when names are taken.
+    private func add(_ urls: [URL], into folder: String) {
+        guard let window, session.canEdit else { return }
+        let taken = session.clashes(urls, in: folder)
+        guard !taken.isEmpty else {
+            session.add(urls, into: folder, onClash: .keepBoth)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = taken.count == 1
+            ? String(localized: "\(Format.quoted(taken[0])) already exists")
+            : String(localized: "\(taken.count) items already exist")
+        alert.addButton(withTitle: String(localized: "Keep Both"))
+        alert.addButton(withTitle: String(localized: "Replace"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            switch response {
+            case .alertFirstButtonReturn: self?.session.add(urls, into: folder, onClash: .keepBoth)
+            case .alertSecondButtonReturn: self?.session.add(urls, into: folder, onClash: .replace)
+            default: break
+            }
+        }
+    }
+
+    // MARK: Saving
+
+    func saveAs() {
+        guard let window, session.canEdit, session.draft != nil else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = session.displayName
+        panel.directoryURL = session.archiveURL.deletingLastPathComponent()
+        if let type = UTType(filenameExtension: session.archiveURL.pathExtension) { panel.allowedContentTypes = [type] }
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            self.session.save(to: url.standardizedFileURL == self.session.archiveURL.standardizedFileURL ? nil : url)
+        }
+    }
+
+    /// 存储为… wrote the edits to a copy; the archive itself is unchanged.
+    /// The copy is what the user goes on with, as with a document.
+    private func openSavedCopy(_ url: URL) {
+        let frame = window?.frame
+        session.revert()
+        session.close()
+        onOpenCopy?(url, frame)
+    }
+
+    /// 存储 / 不存储 / 取消 for edits not yet saved; `then` runs once they
+    /// are saved or dropped, never on 取消 or a failed save.
+    func confirmEdits(then: @escaping () -> Void) {
+        guard let window else { return }
+        guard case .browsing = session.phase else {
+            // A card is up (a problem, a password, saving): it comes first.
+            NSSound.beep()
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Do you want to save the changes to \(Format.quoted(session.displayName))?")
+        alert.addButton(withTitle: String(localized: "Save"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let dont = alert.addButton(withTitle: String(localized: "Don’t Save"))
+        dont.keyEquivalent = "d"
+        dont.keyEquivalentModifierMask = .command
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self else { return }
+            switch response {
+            case .alertFirstButtonReturn:
+                self.session.afterSave = then
+                self.session.save()
+            case .alertThirdButtonReturn:
+                self.session.revert()
+                then()
+            default:
+                break
+            }
+        }
+    }
+
     // MARK: Closing
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if session.draft != nil {
+            confirmEdits { [weak self] in self?.session.close() }
+            return false
+        }
         // Closing ends the session: a running extraction is cancelled and
         // cleans up, as quitting does.
         session.close()

@@ -72,7 +72,7 @@ struct MiniWindowView: View {
                         title: String(localized: "Duplicate file names"),
                         message: String(localized: "These names are the same or differ only in case, so they can’t share a folder. Extracting adds a number to one of them."),
                         detail: names)
-        case .browsing, .extracting:
+        case .browsing, .extracting, .saving:
             if !inSheet { Browser(session: session) }
         }
     }
@@ -147,7 +147,7 @@ private struct Header: View {
     private var showsBrowserControls: Bool {
         if inSheet { return false }
         switch session.phase {
-        case .browsing, .extracting: return session.current != nil
+        case .browsing, .extracting, .saving: return session.current != nil
         default: return false
         }
     }
@@ -385,11 +385,18 @@ private struct Browser: View {
         .opacity(isExtracting ? 0.55 : 1)
         .animation(.easeOut(duration: 0.15), value: isExtracting)
         .background(Color.clear.contentShape(Rectangle()).onTapGesture { session.selection = [] })
+        // Editing is the workspace's: files dropped here open it and are
+        // added there.
+        .onDrop(of: [.fileURL], delegate: AddDrop(session: session) { [session] urls in
+            guard let expand = session.onExpand else { return }
+            session.pendingAdd = (urls, session.current?.folder ?? "")
+            expand()
+        })
     }
 
     private var isExtracting: Bool {
         switch session.phase {
-        case .extracting, .lowSpace: return true
+        case .extracting, .saving, .lowSpace: return true
         default: return false
         }
     }
@@ -669,7 +676,7 @@ private struct Footer: View {
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 }
-            case .extracting(let p):
+            case .extracting(let p), .saving(let p):
                 ProgressView(value: p)
                     .progressViewStyle(.linear)
                     .controlSize(.small)
@@ -687,7 +694,7 @@ private struct Footer: View {
                 Spacer()
                 Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button(wrong ? String(localized: "Try Again") : String(localized: "Extract")) {
+                Button(wrong ? String(localized: "Try Again") : session.isPasswordForSave ? String(localized: "Save") : String(localized: "Extract")) {
                     NotificationCenter.default.post(name: .submitPassword, object: session)
                 }
                 .buttonStyle(.borderedProminent)

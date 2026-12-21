@@ -17,8 +17,7 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
     /// What writing one entry needs, taken when the drag starts.
     private struct Job {
         let handle: ArchiveHandle
-        let indices: [UInt32]
-        let strip: String
+        let recipe: ArchiveSession.Recipe
         let password: String?
         let quarantine: String
         let name: String
@@ -28,13 +27,18 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
 
     private var jobs: [ObjectIdentifier: Job] = [:]
 
+    /// A drag of entries out of an archive window is under way. Dropping it
+    /// back on an archive window adds nothing: the drop would extract the
+    /// entries only to add copies of them.
+    static var draggingOut = false
+
     func item(for node: Node, in session: ArchiveSession) -> NSPasteboardItem? {
         guard let level = session.current else { return nil }
         let item = NSPasteboardItem()
         item.setDataProvider(self, forTypes: [.fileURL])
-        jobs[ObjectIdentifier(item)] = Job(handle: level.handle, indices: level.tree.indices(for: [node]),
-                                           // The node's own folder: a search result need not be in the current one.
-                                           strip: node.parent, password: level.password,
+        // The node's own folder: a search result need not be in the current one.
+        jobs[ObjectIdentifier(item)] = Job(handle: level.handle, recipe: session.recipe(for: [node], strip: node.parent, in: level),
+                                           password: level.password,
                                            quarantine: session.archiveURL.path, name: node.name,
                                            session: session)
         return item
@@ -49,7 +53,7 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
             defer { job.session?.thumbnails.release() }
             do {
                 let url = try ArchiveSession.materializeBlocking(
-                    handle: job.handle, indices: job.indices, strip: job.strip, password: job.password,
+                    handle: job.handle, recipe: job.recipe, password: job.password,
                     quarantineFrom: job.quarantine, name: job.name, in: TempFiles.newFolder())
                 item.setString(url.absoluteString, forType: .fileURL)
             } catch {
@@ -63,5 +67,13 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
 
     nonisolated func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         .copy
+    }
+
+    nonisolated func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) {
+        MainActor.assumeIsolated { Self.draggingOut = true }
+    }
+
+    nonisolated func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        MainActor.assumeIsolated { Self.draggingOut = false }
     }
 }

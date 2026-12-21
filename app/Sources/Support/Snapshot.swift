@@ -9,7 +9,9 @@ import Combine
 /// replaces Engine.spaceFloor, so a small file can raise the low-space question.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · mode:<list|icons|columns|gallery> · trail:<a|a/b> · pick:<path> · wait · quit
+///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · mode:<list|icons|columns|gallery> · trail:<a|a/b> · pick:<path> ·
+///        add:<file>[><folder>] (as a drop) · delete:<path> · rename:<path>=<name> · renameui:<path> · typename:<text> ·
+///        newfolder · save · saveas:<file> · revert · undo · redo · sheetbtn:<title> (a button of the sheet shown) · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -287,12 +289,56 @@ enum Snapshot {
                     dump(main, 0)
                 }
                 if let dir { try? out.write(toFile: dir + "/menus-\(arg).txt", atomically: true, encoding: .utf8) }
+            case "add":
+                // What a drop does: the window settles name clashes, then adds.
+                let spec = arg.split(separator: ">", maxSplits: 1).map(String.init)
+                session?.onAddRequest?([URL(fileURLWithPath: spec[0])], spec.count > 1 ? spec[1] : (session?.current?.folder ?? ""))
+            case "delete":
+                if let s = session, let n = s.current?.tree.node(at: arg) { s.delete([n]) }
+            case "rename":
+                let spec = arg.split(separator: "=", maxSplits: 1).map(String.init)
+                if let s = session, let n = s.current?.tree.node(at: spec[0]) { s.rename(n, to: spec[1]) }
+            case "renameui":
+                // 重新命名 as the menu starts it: in place in the list, else asked.
+                session?.selection = [arg]
+                (workspace((replacement ?? window)()))?.renameSelected()
+            case "typename":
+                // Types into the name being edited and ends the editing with Return.
+                if let w = (replacement ?? window)(), let editor = w.firstResponder as? NSTextView {
+                    editor.string = arg
+                    editor.insertNewline(nil)
+                } else if let sheet = (replacement ?? window)()?.attachedSheet,
+                          let field = views(in: sheet.contentView).compactMap({ $0 as? NSTextField }).first(where: \.isEditable) {
+                    field.stringValue = arg
+                }
+            case "newfolder": workspace((replacement ?? window)())?.newFolder()
+            case "save": session?.save()
+            case "saveas": session?.save(to: URL(fileURLWithPath: arg))
+            case "revert": session?.revert()
+            case "undo": session?.undoManager.undo()
+            case "redo": session?.undoManager.redo()
+            case "sheetbtn":
+                if let sheet = (replacement ?? window)()?.attachedSheet,
+                   let button = views(in: sheet.contentView).compactMap({ $0 as? NSButton }).first(where: { $0.title == arg }) {
+                    button.performClick(nil)
+                } else {
+                    NSLog("Snapshot: no sheet button %@", arg)
+                }
             case "wait": break
             case "quit": NSApp.terminate(nil)
             default: NSLog("Snapshot: unknown step %@", step)
             }
             run(session: session, window: window)
         }
+    }
+
+    private static func workspace(_ w: NSWindow?) -> WorkspaceWindowController? {
+        w?.windowController as? WorkspaceWindowController
+    }
+
+    private static func views(in root: NSView?) -> [NSView] {
+        guard let root else { return [] }
+        return [root] + root.subviews.flatMap { views(in: $0) }
     }
 
     /// Window y of row `i`, accounting for the path bar and encoding banner.
@@ -345,7 +391,18 @@ enum Snapshot {
         let folder = session.map { ($0.location.nested + [$0.location.folder]).joined(separator: " > ") } ?? "-"
         let thumbs = session.map { "\($0.thumbnails.loaded)/\($0.thumbnails.failures)" } ?? "-"
         let rows = session.map { "\($0.listRows.count) trail=\($0.columnTrail.joined(separator: "|"))" } ?? "-"
-        let line = "\(label)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\trows=\(rows)\tfocus=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "-")\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\n"
+        // Editing: whether there are edits, every item shown (pending ones
+        // marked *), and what a sheet over the window says.
+        let edited = session.map { $0.draft != nil ? "yes" : "no" } ?? "-"
+        let tree = session?.levels.first.map { l in
+            l.tree.descendants(of: "").map { $0.path + ($0.pending ? "*" : "") }.sorted().joined(separator: "|")
+        } ?? "-"
+        let sheet = w.attachedSheet.map { s in
+            views(in: s.contentView).compactMap { ($0 as? NSTextField).flatMap { $0.isEditable ? nil : $0.stringValue } }
+                .filter { !$0.isEmpty }.joined(separator: " / ")
+        } ?? "-"
+        let toolbar = w.toolbar?.items.map(\.itemIdentifier.rawValue).joined(separator: "|") ?? "-"
+        let line = "\(label)\tedited=\(edited)\ttoolbar=\(toolbar)\ttitle=\(w.title)|\(w.subtitle)\ttree=\(tree)\tsheet=\(sheet)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\trows=\(rows)\tfocus=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "-")\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\n"
         let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
         let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
         try? (old + line).write(to: f, atomically: true, encoding: .utf8)

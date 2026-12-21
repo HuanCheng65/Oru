@@ -92,6 +92,22 @@ final class Thumbnails: ObservableObject {
         revision += 1
     }
 
+    /// Items an edit put new files in place of: their images are made again.
+    func forget(_ paths: [String]) {
+        guard !paths.isEmpty, let level = session.levelKey else { return }
+        // A run in flight may be reading what was there.
+        sink?.cancel()
+        generation += 1
+        for p in paths {
+            let key = Self.key(level, p)
+            cache.removeObject(forKey: key as NSString)
+            failed.remove(key)
+            alone.remove(key)
+            wanted[key] = nil
+        }
+        revision += 1
+    }
+
     /// The window is closing.
     func stop() {
         stopped = true
@@ -124,10 +140,13 @@ final class Thumbnails: ObservableObject {
         }
         guard !batch.isEmpty else { return }
         let nodes = batch.values.map(\.node)
+        // Added by an edit not yet saved: read where it is on disk.
+        let added = nodes.compactMap { n in n.source.map { (path: n.path, url: $0) } }
+        let stored = nodes.filter { $0.entryIndex != nil }
         let dir = TempFiles.newFolder()
         // Not the window's own folder: it is removed here, after the run,
         // whether or not the window is still open.
-        let req = ExtractRequest(indices: level.tree.indices(for: nodes), dest: dir.path, stripPrefix: "",
+        let req = ExtractRequest(indices: level.tree.indices(for: stored), dest: dir.path, stripPrefix: "",
                                  password: level.password, quarantineFrom: nil,
                                  // Names that differ only in case get a suffix; those images keep their icons.
                                  renameCaseCollisions: true)
@@ -135,11 +154,15 @@ final class Thumbnails: ObservableObject {
         let sink = ProgressSink { _ in }
         self.sink = sink
         let handle = level.handle
-        let paths = nodes.map(\.path)
+        // Extracted where they are stored, which an unsaved rename changes.
+        let paths = stored.map { (path: $0.path, at: $0.storedPath ?? $0.path) }
         let generation = generation
         Task.detached(priority: .utility) {
-            let r = Result { try Engine.extract(handle, req, sink: sink) }
-                .map { paths.map { (path: $0, image: Self.decode(dir.appendingPathComponent($0))) } }
+            let r = Result { if !paths.isEmpty { try Engine.extract(handle, req, sink: sink) } }
+                .map {
+                    paths.map { (path: $0.path, image: Self.decode(dir.appendingPathComponent($0.at))) }
+                        + added.map { (path: $0.path, image: Self.decode($0.url)) }
+                }
             do {
                 try FileManager.default.removeItem(at: dir)
             } catch {
@@ -237,5 +260,7 @@ struct EntryIcon: View {
             }
         }
         .onAppear { thumbnails.request(node) }
+        // An edit put another file in its place.
+        .onChange(of: node) { thumbnails.request(node) }
     }
 }

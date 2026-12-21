@@ -18,11 +18,43 @@ struct OruApp: App {
                 Button("Compress…") { delegate.showCompressPanel() }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
             }
+            EditCommands(state: AppState.shared)
             EncodingCommand(state: AppState.shared)
             GoCommands(state: AppState.shared)
             // No sidebar and no help book: drop the default items that would do nothing.
             CommandGroup(replacing: .sidebar) {}
             CommandGroup(replacing: .help) {}
+        }
+    }
+}
+
+/// 文件 menu's commands for editing an archive, as Finder places its own
+/// (新建文件夹, 重新命名, 移到废纸篓), and a document's 存储 commands, for the
+/// key workspace window.
+struct EditCommands: Commands {
+    @ObservedObject var state: AppState
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Divider()
+            Button("New Folder") { state.keyWorkspace?.newFolder() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(!state.canEdit)
+            Button("Rename") { state.keyWorkspace?.renameSelected() }
+                .disabled(!state.canEdit || state.selectionCount != 1)
+            Button("Delete") { state.keyWorkspace?.deleteSelected() }
+                .keyboardShortcut(.delete, modifiers: .command)
+                .disabled(!state.canEdit || state.selectionCount == 0)
+        }
+        CommandGroup(replacing: .saveItem) {
+            Button("Save") { state.keyWorkspace?.session.save() }
+                .keyboardShortcut("s")
+                .disabled(!state.isEdited || !state.canEdit)
+            Button("Save As…") { state.keyWorkspace?.saveAs() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(!state.isEdited || !state.canEdit)
+            Button("Revert to Saved") { state.keyWorkspace?.session.revert() }
+                .disabled(!state.isEdited || !state.canEdit)
         }
     }
 }

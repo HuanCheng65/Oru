@@ -34,6 +34,15 @@ struct ArchiveInfo: Decodable {
     let needsPassword: Bool
     /// nil when any entry's size is unknown.
     let totalSize: UInt64?
+    /// The engine can write an edited copy (a ZIP, or a 7z not split into parts).
+    let editable: Bool
+}
+
+struct UpdateResult: Decodable {
+    /// The edited archive: a hidden file beside the original.
+    let output: String
+    /// Added names changed so Windows can use them: [original, written].
+    let renamed: [[String]]
 }
 
 struct CompressResult: Decodable {

@@ -140,6 +140,11 @@ struct InspectorView: View {
         .onAppear { preview.show(nodes.count == 1 ? nodes[0] : nil, in: session) }
         .onChange(of: session.selection) { preview.show(single, in: session) }
         .onChange(of: session.levels.count) { preview.show(single, in: session) }
+        .onChange(of: session.revision) {
+            // An edit may have put another file where the one shown was.
+            preview.stop()
+            preview.show(single, in: session)
+        }
         .onChange(of: session.phase) {
             // An extraction waits for the preview's: give way to it.
             switch session.phase {
@@ -213,7 +218,7 @@ struct InspectorView: View {
             guard session.levels.count > 1 else { return session.subtitle }
             // A nested archive: its own contents.
             let files = Format.files(l.tree.fileCount)
-            return l.info.totalSize.map { Format.joined(files, Format.size($0)) } ?? files
+            return session.totalSize.map { Format.joined(files, Format.size($0)) } ?? files
         case 1:
             let n = nodes[0]
             if n.isDir {
@@ -235,7 +240,7 @@ struct InspectorView: View {
 
     @ViewBuilder private var facts: some View {
         VStack(spacing: 10) {
-            if let total = session.current?.info.totalSize {
+            if let total = session.totalSize {
                 fact("Extracted Size") { Text(Format.size(total)) }
             }
             if let enc = session.encoding {

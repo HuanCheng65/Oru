@@ -50,6 +50,38 @@
         }
       }
     },
+    "%@ is already taken": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@已被使用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@已被使用"
+          }
+        }
+      }
+    },
+    "%@ was moved or deleted.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@已被移走或删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@已被移走或刪除。"
+          }
+        }
+      }
+    },
     "%lld archives": {
       "localizations": {
         "en": {
@@ -254,6 +286,22 @@
         }
       }
     },
+    "%lld items already exist": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个项目已存在"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld 個項目已存在"
+          }
+        }
+      }
+    },
     "%lld others extracted": {
       "localizations": {
         "en": {
@@ -403,6 +451,22 @@
         }
       }
     },
+    "Add": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "加入"
+          }
+        }
+      }
+    },
     "After extracting, the archive": {
       "localizations": {
         "zh-Hans": {
@@ -495,6 +559,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "無法壓縮"
+          }
+        }
+      }
+    },
+    "Can’t add to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法添加到%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法加入%@"
           }
         }
       }
@@ -613,6 +693,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "無法記住%@的密碼"
+          }
+        }
+      }
+    },
+    "Can’t save %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法存储%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法儲存%@"
+          }
+        }
+      }
+    },
+    "Can’t use %@ as a name": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不能使用%@作为名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "不能使用%@作為名稱"
           }
         }
       }
@@ -937,6 +1049,22 @@
         }
       }
     },
+    "Delete": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "刪除"
+          }
+        }
+      }
+    },
     "Deselect All": {
       "localizations": {
         "zh-Hans": {
@@ -953,6 +1081,22 @@
         }
       }
     },
+    "Do you want to save the changes to %@?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要存储对%@的更改吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "要儲存對%@的變更嗎？"
+          }
+        }
+      }
+    },
     "Done": {
       "localizations": {
         "zh-Hans": {
@@ -965,6 +1109,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "已完成"
+          }
+        }
+      }
+    },
+    "Don’t Save": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不存储"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "不儲存"
           }
         }
       }
@@ -997,6 +1157,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "有檔案重名"
+          }
+        }
+      }
+    },
+    "Edited": {
+      "comment": "Window subtitle while an archive has edits not yet saved",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已編輯"
           }
         }
       }
@@ -1889,6 +2066,22 @@
         }
       }
     },
+    "Names can’t contain “/”.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称不能包含“/”。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "名稱不能包含「/」。"
+          }
+        }
+      }
+    },
     "Needs a password": {
       "localizations": {
         "zh-Hans": {
@@ -1901,6 +2094,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "需要密碼"
+          }
+        }
+      }
+    },
+    "New Folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新增檔案夾"
           }
         }
       }
@@ -1981,6 +2190,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "無"
+          }
+        }
+      }
+    },
+    "Not Saved": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未存储"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "未儲存"
           }
         }
       }
@@ -2402,6 +2627,38 @@
         }
       }
     },
+    "Rename": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新命名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重新命名"
+          }
+        }
+      }
+    },
+    "Rename %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新命名%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "重新命名%@"
+          }
+        }
+      }
+    },
     "Replace": {
       "localizations": {
         "zh-Hans": {
@@ -2418,6 +2675,38 @@
         }
       }
     },
+    "Revert": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复原"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "回復"
+          }
+        }
+      }
+    },
+    "Revert to Saved": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复原到上次存储的版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "回復成上次儲存的版本"
+          }
+        }
+      }
+    },
     "Right-click menu": {
       "localizations": {
         "zh-Hans": {
@@ -2430,6 +2719,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "右鍵選單"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "儲存"
+          }
+        }
+      }
+    },
+    "Save As…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储为…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "儲存為…"
           }
         }
       }
@@ -2707,6 +3028,22 @@
         }
       }
     },
+    "The archive was changed by another app.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩包已被其他 App 修改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮檔已被其他 App 修改。"
+          }
+        }
+      }
+    },
     "The full size of %@ isn’t known, and only %@ is left on the disk.": {
       "localizations": {
         "en": {
@@ -2891,6 +3228,22 @@
         }
       }
     },
+    "Two items would have the same name.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有两个项目会同名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "有兩個項目會同名。"
+          }
+        }
+      }
+    },
     "Unicode (UTF-8)": {
       "localizations": {
         "zh-Hans": {
@@ -3069,6 +3422,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "每更改一種檔案類型，系統都會請你確認一次。"
+          }
+        }
+      }
+    },
+    "untitled folder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未命名文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "未命名檔案夾"
           }
         }
       }

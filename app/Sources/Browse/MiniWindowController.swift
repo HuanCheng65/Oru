@@ -194,7 +194,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
         guard pendingReveal != nil else { return }
         if !force {
             switch session.phase {
-            case .loading, .extracting: return
+            case .loading, .extracting, .saving: return
             default: break
             }
         }

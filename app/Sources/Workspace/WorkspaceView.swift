@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The workspace's listing of the current folder, as a sortable table or as
 /// icons; folders first, as in the mini window.
@@ -27,8 +28,10 @@ struct WorkspaceView: View {
                     case .columns where session.isSearching: table
                     case .columns:
                         ColumnsView(session: session, toggleQuickLook: toggleQuickLook) { AnyView(menu(for: $0)) }
+                            .onDrop(of: [.fileURL], delegate: drop)
                     case .gallery:
                         GalleryView(session: session, toggleQuickLook: toggleQuickLook) { AnyView(menu(for: $0)) }
+                            .onDrop(of: [.fileURL], delegate: drop)
                     }
                 }
                     .overlay {
@@ -41,6 +44,13 @@ struct WorkspaceView: View {
             }
         }
         .frame(minWidth: 480, minHeight: 300)
+    }
+
+    /// Dropped files go to the folder shown (the list takes them onto its
+    /// folder rows itself).
+    private var drop: AddDrop {
+        let folder = session.current?.folder ?? ""
+        return AddDrop(session: session) { [session] urls in session.onAddRequest?(urls, folder) }
     }
 
     private var table: some View {
@@ -67,6 +77,16 @@ struct WorkspaceView: View {
                 session.extractSelected()
             }
         }
+        if session.canEdit, !nodes.isEmpty {
+            Divider()
+            if nodes.count == 1 {
+                Button("Rename") {
+                    session.selection = paths
+                    session.onRenameRequest?(nodes[0].path)
+                }
+            }
+            Button("Delete") { session.delete(nodes) }
+        }
     }
 
     // MARK: Icons
@@ -89,6 +109,7 @@ struct WorkspaceView: View {
                 .padding(12)
             }
             .background(Color.clear.contentShape(Rectangle()).onTapGesture { session.selection = [] })
+            .onDrop(of: [.fileURL], delegate: drop)
             .focusable()
             .focused($gridFocused)
             .onAppear { gridFocused = true }

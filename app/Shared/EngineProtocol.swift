@@ -18,6 +18,9 @@ enum EngineService {
     /// EngineProgressProtocol under `operation` until the reply.
     func extract(handle: Int64, request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
     func compress(request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
+    /// `request` is the engine's UpdateRequest JSON. The edited archive is
+    /// written beside the original, which the app then replaces with it.
+    func update(handle: Int64, request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
     /// Asks a running operation to stop; its reply then carries "cancelled".
     /// An operation waiting on a low-space question stops too.
     func cancel(operation: Int64)
