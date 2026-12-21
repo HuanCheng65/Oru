@@ -41,7 +41,7 @@ final class MiniPanel: NSPanel {
 }
 
 @MainActor
-final class MiniWindowController: NSWindowController, NSWindowDelegate {
+final class MiniWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation {
     let session: ArchiveSession
     private let quickLook = QuickLookSource()
     var onClosed: ((MiniWindowController) -> Void)?
@@ -94,6 +94,18 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// 编辑 › 拷贝: the selection, to paste in Finder or another archive.
+    @objc func copy(_ sender: Any?) {
+        guard case .browsing = session.phase else { return }
+        Clipboard.copy(session.selectedNodes, from: session)
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard item.action == #selector(copy(_:)) else { return true }
+        if case .browsing = session.phase { return !session.selection.isEmpty }
+        return false
+    }
 
     /// Appear next to the pointer, kept on the pointer's screen.
     /// Appears next to the pointer. Several archives opened together would

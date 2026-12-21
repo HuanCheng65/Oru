@@ -11,7 +11,7 @@ import Combine
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
 ///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · mode:<list|icons|columns|gallery> · trail:<a|a/b> · pick:<path> ·
 ///        add:<file>[><folder>] (as a drop) · delete:<path> · rename:<path>=<name> · renameui:<path> · typename:<text> ·
-///        newfolder · save · saveas:<file> · revert · undo · redo · sheetbtn:<title> (a button of the sheet shown) · wait · quit
+///        newfolder · move:<a|b>><folder> · copyto:… · dup:<path> · cmdc · cmdv · clipfile:<file> (PZ_PASTEBOARD) · save · saveas:<file> · revert · undo · redo · sheetbtn:<title> (a button of the sheet shown) · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -316,6 +316,27 @@ enum Snapshot {
                 // move:<path|path…>><folder>, as a drag inside the window does (copyto: with Option).
                 let spec = arg.split(separator: ">", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
                 session?.onMoveRequest?(spec[0].split(separator: "|").map(String.init), spec[1], parts[0] == "copyto")
+            case "cmdc":
+                let w = (replacement ?? window)()
+                if let ws = workspace(w) { ws.copy(nil) } else { (w?.windowController as? MiniWindowController)?.copy(nil) }
+            case "cmdv": workspace((replacement ?? window)())?.paste(nil)
+            case "clipfile":
+                // A file put on the harness's own pasteboard, as Finder's 拷贝 would.
+                guard let name = ProcessInfo.processInfo.environment["PZ_PASTEBOARD"] else { fatalError("clipfile needs PZ_PASTEBOARD") }
+                let pb = NSPasteboard(name: .init(name))
+                pb.clearContents()
+                pb.writeObjects([URL(fileURLWithPath: arg) as NSURL])
+            case "clipout":
+                // What pasting in Finder does: read the file URLs, copy them into a folder.
+                guard let name = ProcessInfo.processInfo.environment["PZ_PASTEBOARD"] else { fatalError("clipout needs PZ_PASTEBOARD") }
+                let urls = NSPasteboard(name: .init(name)).readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+                for url in urls {
+                    do {
+                        try FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: arg).appendingPathComponent(url.lastPathComponent))
+                    } catch {
+                        NSLog("Snapshot: pasting %@ failed: %@", url.path, String(describing: error))
+                    }
+                }
             case "dup":
                 if let s = session, let n = s.current?.tree.node(at: arg) { s.duplicate([n]) }
             case "openfile":

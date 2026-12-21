@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 /// card showing the mini window's own content for it. Opened from the mini window, it takes over
 /// the same session: handle, password, encoding and folder.
 @MainActor
-final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSToolbarItemValidation {
+final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSToolbarItemValidation, NSMenuItemValidation {
     let session: ArchiveSession
     var onClosed: ((WorkspaceWindowController) -> Void)?
     /// Opens a copy saved with 存储为… in a workspace of its own.
@@ -332,6 +332,38 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         let nodes = session.selectedNodes
         guard session.canEdit, nodes.count == 1 else { return }
         beginRename(nodes[0].path)
+    }
+
+    // 编辑 › 拷贝 and 粘贴, through the responder chain: a text field being
+    // typed in takes them first.
+
+    @objc func copy(_ sender: Any?) {
+        guard case .browsing = session.phase else { return }
+        Clipboard.copy(session.selectedNodes, from: session)
+    }
+
+    /// Into the folder shown: the archive's own copied items are copied
+    /// inside it, files (or items of another archive) added.
+    @objc func paste(_ sender: Any?) {
+        guard session.canEdit, let folder = session.current?.folder else { return }
+        if let paths = Clipboard.paths(of: session) {
+            move(paths, into: folder, copy: true)
+        } else {
+            let urls = Clipboard.fileURLs()
+            if !urls.isEmpty { add(urls, into: folder) }
+        }
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(copy(_:)):
+            if case .browsing = session.phase { return !session.selection.isEmpty }
+            return false
+        case #selector(paste(_:)):
+            return session.canEdit && Clipboard.hasFiles
+        default:
+            return true
+        }
     }
 
     func duplicateSelected() {
