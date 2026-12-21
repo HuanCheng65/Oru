@@ -23,6 +23,12 @@ struct GalleryView: View {
         VStack(spacing: 0) {
             stage
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The gallery shows no names: the one renamed is typed below the picture.
+            if let path = session.renaming, let node = session.current?.tree.node(at: path) {
+                RenameField(session: session, node: node, alignment: .center) { $focused.refocus() }
+                    .frame(width: 280)
+                    .padding(.bottom, 12)
+            }
             Divider()
             strip
                 .frame(height: 104)

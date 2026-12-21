@@ -484,39 +484,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         session.delete(session.selectedNodes)
     }
 
-    /// The list renames in place, as Finder's does; the other views ask.
+    /// Every view renames in place, as Finder's do (see `RenameField`).
     private func beginRename(_ path: String) {
-        guard session.canEdit, let node = session.current?.tree.node(at: path) else { return }
-        if session.viewMode == .list || (session.viewMode == .columns && session.isSearching) {
-            session.renaming = path
-        } else {
-            askName(for: node, proposed: node.name)
-        }
-    }
-
-    private func askName(for node: Node, proposed: String) {
-        guard let window else { return }
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Rename \(Format.quoted(node.name))")
-        let field = NSTextField(string: proposed)
-        field.frame = NSRect(x: 0, y: 0, width: 260, height: 22)
-        alert.accessoryView = field
-        alert.addButton(withTitle: String(localized: "Rename"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.window.initialFirstResponder = field
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .alertFirstButtonReturn else { return }
-            let name = field.stringValue
-            if let problem = self.session.check(name, for: node) {
-                guard problem != .empty else { return }
-                Self.explain(problem, name: name, in: window) { self.askName(for: node, proposed: name) }
-                return
-            }
-            self.session.rename(node, to: name)
-        }
-        // The name without its extension is chosen, as Finder does.
-        let stem = node.isDir ? proposed : (proposed as NSString).deletingPathExtension
-        field.currentEditor()?.selectedRange = NSRange(location: 0, length: (stem as NSString).length)
+        guard session.canEdit, session.current?.tree.node(at: path) != nil else { return }
+        session.renaming = path
     }
 
     /// Why a name was refused; `then` runs once it is read.

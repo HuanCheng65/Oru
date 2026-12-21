@@ -138,16 +138,22 @@ struct WorkspaceView: View {
         let selected = session.selection.contains(node.path)
         return VStack(spacing: 6) {
             EntryIcon(thumbnails: session.thumbnails, node: node, size: 64)
-            Text(node.name)
-                .font(.system(size: 12))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .truncationMode(.middle)
-                .padding(.horizontal, 4)
-                // The highlight hugs the name, one line or two, as in Finder.
-                .background(RoundedRectangle(cornerRadius: 4).fill(selected ? Color.accentColor : .clear))
-                .foregroundStyle(selected ? Color.white : Color.primary)
-                .frame(height: 32, alignment: .top)
+            if session.renaming == node.path {
+                RenameField(session: session, node: node, size: 12, alignment: .center) { $gridFocused.refocus() }
+                    .frame(width: Self.tileWidth - 8)
+                    .frame(height: 32, alignment: .top)
+            } else {
+                Text(node.name)
+                    .font(.system(size: 12))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .padding(.horizontal, 4)
+                    // The highlight hugs the name, one line or two, as in Finder.
+                    .background(RoundedRectangle(cornerRadius: 4).fill(selected ? Color.accentColor : .clear))
+                    .foregroundStyle(selected ? Color.white : Color.primary)
+                    .frame(height: 32, alignment: .top)
+            }
         }
         .padding(.vertical, 6)
         .frame(width: Self.tileWidth)

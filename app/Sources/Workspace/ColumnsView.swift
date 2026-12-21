@@ -75,10 +75,14 @@ struct ColumnsView: View {
             Image(nsImage: Icons.forEntry(name: node.name, isDir: node.isDir))
                 .resizable()
                 .frame(width: 16, height: 16)
-            Text(node.name)
-                .font(.system(size: 13))
-                .lineLimit(1)
-                .truncationMode(.middle)
+            if session.renaming == node.path {
+                RenameField(session: session, node: node) { $focused.refocus() }
+            } else {
+                Text(node.name)
+                    .font(.system(size: 13))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
             Spacer(minLength: 4)
             if node.isDir || node.isArchive {
                 Image(systemName: "chevron.right")

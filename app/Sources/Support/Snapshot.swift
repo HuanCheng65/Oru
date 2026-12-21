@@ -302,7 +302,7 @@ enum Snapshot {
                 let spec = arg.split(separator: "=", maxSplits: 1).map(String.init)
                 if let s = session, let n = s.current?.tree.node(at: spec[0]) { s.rename(n, to: spec[1]) }
             case "renameui":
-                // 重新命名 as the menu starts it: in place in the list, else asked.
+                // 重新命名 as the menu starts it: in place, in every view.
                 session?.selection = [arg]
                 (workspace((replacement ?? window)()))?.renameSelected()
             case "typename":
