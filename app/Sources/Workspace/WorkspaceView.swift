@@ -41,6 +41,10 @@ struct WorkspaceView: View {
                         }
                     }
             }
+            if session.current != nil {
+                Divider()
+                WorkspacePathBar(session: session)
+            }
         }
         .frame(minWidth: 480, minHeight: 300)
     }
@@ -188,5 +192,59 @@ struct WorkspaceView: View {
     private var isBrowsing: Bool {
         if case .browsing = session.phase { return true }
         return false
+    }
+}
+
+/// Finder's path bar at the foot of the window: where the list is, each
+/// part a way back there and a place to drop files or the archive's own
+/// items (moving one up a level, say).
+private struct WorkspacePathBar: View {
+    @ObservedObject var session: ArchiveSession
+
+    var body: some View {
+        let crumbs = session.crumbs
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                ForEach(Array(crumbs.enumerated()), id: \.offset) { i, c in
+                    if i > 0 {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    PathBarItem(session: session, crumb: c, archive: c.folder.isEmpty, last: i == crumbs.count - 1)
+                }
+            }
+            .padding(.horizontal, 10)
+        }
+        .frame(height: 26)
+    }
+}
+
+private struct PathBarItem: View {
+    @ObservedObject var session: ArchiveSession
+    let crumb: ArchiveSession.Crumb
+    /// The archive's own top, not a folder in it.
+    let archive: Bool
+    let last: Bool
+    @State private var targeted = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(nsImage: archive ? Icons.forEntry(name: session.displayName, isDir: false) : Icons.forEntry(name: crumb.title, isDir: true))
+                .resizable()
+                .frame(width: 14, height: 14)
+            Text(crumb.title)
+                .font(.system(size: 11))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: 4).fill(targeted ? Color.accentColor.opacity(0.25) : .clear))
+        .contentShape(Rectangle())
+        .onTapGesture { if !last { session.go(to: crumb) } }
+        // Inside an archive in this one nothing is edited, so nothing is taken.
+        .dropsIn(session, folder: crumb.folder, targeted: $targeted)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(last ? [] : .isButton)
     }
 }

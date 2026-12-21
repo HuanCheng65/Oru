@@ -13,6 +13,16 @@ struct AddDrop: DropDelegate {
     /// Hands files over: the workspace settles name clashes first, the
     /// mini window expands into a workspace first.
     let deliver: ([URL]) -> Void
+    /// Set while a drop it would take hovers over it, to highlight it.
+    var targeted: Binding<Bool>? = nil
+
+    func dropEntered(info: DropInfo) {
+        if validateDrop(info: info) { targeted?.wrappedValue = true }
+    }
+
+    func dropExited(info: DropInfo) {
+        targeted?.wrappedValue = false
+    }
 
     private var inside: [String]? {
         guard let folder, let paths = DragFiles.paths(from: session) else { return nil }
@@ -33,6 +43,7 @@ struct AddDrop: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
+        targeted?.wrappedValue = false
         if DragFiles.draggingOut {
             guard let folder, let paths = inside else { return false }
             session.onMoveRequest?(paths, folder, DragFiles.copiesInside)
@@ -81,9 +92,9 @@ struct AddDrop: DropDelegate {
 extension View {
     /// Takes drops for `folder` of the workspace: files from elsewhere are
     /// added there, the archive's own items moved (copied with Option) there.
-    func dropsIn(_ session: ArchiveSession, folder: String) -> some View {
-        onDrop(of: [.fileURL], delegate: AddDrop(session: session, folder: folder) { [session] urls in
+    func dropsIn(_ session: ArchiveSession, folder: String, targeted: Binding<Bool>? = nil) -> some View {
+        onDrop(of: [.fileURL], delegate: AddDrop(session: session, folder: folder, deliver: { [session] urls in
             session.onAddRequest?(urls, folder)
-        })
+        }, targeted: targeted))
     }
 }
