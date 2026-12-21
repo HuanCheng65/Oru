@@ -697,16 +697,26 @@ Z7_COM7F_IMF(CCallbackOutStream::SetSize(UInt64 newSize))
   return Cb->set_size(Cb->ctx, newSize) != 0 ? E_FAIL : S_OK;
 }
 
+/// One item of the archive being written: an item of the archive it is
+/// updated from (Keep >= 0, renamed when Item->path is set), or a new one.
+struct CSlot
+{
+  Int64 Keep;
+  const arc7_new_item *Item;
+};
+
 class CUpdateCallback Z7_final:
   public IArchiveUpdateCallback,
   public ICryptoGetTextPassword2,
+  public ICryptoGetTextPassword,
   public CMyUnknownImp
 {
-  Z7_IFACES_IMP_UNK_2(IArchiveUpdateCallback, ICryptoGetTextPassword2)
+  Z7_IFACES_IMP_UNK_3(IArchiveUpdateCallback, ICryptoGetTextPassword2, ICryptoGetTextPassword)
   Z7_IFACE_COM7_IMP(IProgress)
 public:
-  const arc7_new_item *Items;
-  UInt32 Count;
+  std::vector<CSlot> Slots;
+  /// The archive kept items come from; NULL for a new archive.
+  IInArchive *In;
   const arc7_create_callbacks *Cb;
   UInt64 Total;
   bool HasPassword;
@@ -714,7 +724,7 @@ public:
   /// First failure that 7-Zip's HRESULT would not explain on its own.
   std::string Failure;
 
-  CUpdateCallback(): Items(NULL), Count(0), Cb(NULL), Total(0), HasPassword(false) {}
+  CUpdateCallback(): In(NULL), Cb(NULL), Total(0), HasPassword(false) {}
 };
 
 Z7_COM7F_IMF(CUpdateCallback::SetTotal(UInt64 size))
@@ -728,23 +738,43 @@ Z7_COM7F_IMF(CUpdateCallback::SetCompleted(const UInt64 *completeValue))
   return Cb->progress(Cb->ctx, completeValue ? *completeValue : 0, Total) != 0 ? E_ABORT : S_OK;
 }
 
-Z7_COM7F_IMF(CUpdateCallback::GetUpdateItemInfo(UInt32 /* index */, Int32 *newData, Int32 *newProps, UInt32 *indexInArchive))
+Z7_COM7F_IMF(CUpdateCallback::GetUpdateItemInfo(UInt32 index, Int32 *newData, Int32 *newProps, UInt32 *indexInArchive))
 {
-  // A new archive: every item is new, none comes from an existing one.
+  if (index >= Slots.size())
+    return E_INVALIDARG;
+  const CSlot &s = Slots[index];
+  // A kept item's data is copied as it is stored (a solid block is
+  // repacked only when items of it are left out); a rename is new props.
+  const bool kept = s.Keep >= 0;
   if (newData)
-    *newData = 1;
+    *newData = kept ? 0 : 1;
   if (newProps)
-    *newProps = 1;
+    *newProps = (!kept || s.Item->path) ? 1 : 0;
   if (indexInArchive)
-    *indexInArchive = (UInt32)(Int32)-1;
+    *indexInArchive = kept ? (UInt32)s.Keep : (UInt32)(Int32)-1;
   return S_OK;
 }
 
 Z7_COM7F_IMF(CUpdateCallback::GetProperty(UInt32 index, PROPID propID, PROPVARIANT *value))
 {
-  if (index >= Count)
+  if (index >= Slots.size())
     return E_INVALIDARG;
-  const arc7_new_item &it = Items[index];
+  const CSlot &s = Slots[index];
+  if (s.Keep >= 0)
+  {
+    // A renamed item: 7-Zip asks for every property once props are new,
+    // and an empty answer would drop its attributes and times. All but
+    // the name come from the archive it is kept from.
+    if (propID == kpidPath)
+    {
+      CPropVariant prop;
+      prop = FromUtf8(s.Item->path);
+      prop.Detach(value);
+      return S_OK;
+    }
+    return In->GetProperty((UInt32)s.Keep, propID, value);
+  }
+  const arc7_new_item &it = *s.Item;
   CPropVariant prop;
   switch (propID)
   {
@@ -782,9 +812,9 @@ Z7_COM7F_IMF(CUpdateCallback::GetProperty(UInt32 index, PROPID propID, PROPVARIA
 Z7_COM7F_IMF(CUpdateCallback::GetStream(UInt32 index, ISequentialInStream **inStream))
 {
   *inStream = NULL;
-  if (index >= Count)
+  if (index >= Slots.size() || Slots[index].Keep >= 0)
     return E_INVALIDARG;
-  const arc7_new_item &it = Items[index];
+  const arc7_new_item &it = *Slots[index].Item;
   if (it.is_dir)
     return S_OK;
   if (it.link_target)
@@ -818,6 +848,66 @@ Z7_COM7F_IMF(CUpdateCallback::CryptoGetTextPassword2(Int32 *passwordIsDefined, B
   return StringToBstr(HasPassword ? Password : UString(), password);
 }
 
+// Asked when encrypted items of a solid block are repacked.
+Z7_COM7F_IMF(CUpdateCallback::CryptoGetTextPassword(BSTR *password))
+{
+  if (!HasPassword)
+  {
+    if (Failure.empty())
+      Failure = "an encrypted block must be repacked and no password was given";
+    return E_ABORT;
+  }
+  return StringToBstr(Password, password);
+}
+
+static int32_t SetWriteOptions(IOutArchive *out, const arc7_create_options *opt, arc7_status *st)
+{
+  // Names as 7-Zip's handlers parse them (Common/HandlerOut.cpp: "x";
+  // 7z/7zHandlerOut.cpp: "he").
+  CMyComPtr<ISetProperties> setProps;
+  out->QueryInterface(IID_ISetProperties, (void **)&setProps);
+  if (!setProps)
+  {
+    st->hresult = (int32_t)E_NOINTERFACE;
+    CopyOut(st->message, sizeof(st->message), "the 7z writer takes no properties");
+    return 1;
+  }
+  const wchar_t *names[2] = { L"x", L"he" };
+  CPropVariant values[2];
+  values[0] = (UInt32)opt->level;
+  values[1] = (opt->encrypt_names != 0);
+  const HRESULT r = setProps->SetProperties(names, values, opt->encrypt_names ? 2 : 1);
+  if (r != S_OK)
+  {
+    st->hresult = (int32_t)r;
+    CopyOut(st->message, sizeof(st->message), "the 7z writer refused the compression options");
+    return 1;
+  }
+  return 0;
+}
+
+static int32_t Write7z(IOutArchive *out, IInArchive *in, std::vector<CSlot> &&slots, const char *password,
+                       const arc7_create_callbacks *cb, arc7_status *st)
+{
+  CCallbackOutStream *streamSpec = new CCallbackOutStream;
+  CMyComPtr<IOutStream> stream(streamSpec);
+  streamSpec->Cb = cb;
+  CUpdateCallback *ucSpec = new CUpdateCallback;
+  CMyComPtr<IArchiveUpdateCallback> uc(ucSpec);
+  ucSpec->Slots = std::move(slots);
+  ucSpec->In = in;
+  ucSpec->Cb = cb;
+  if (password)
+  {
+    ucSpec->HasPassword = true;
+    ucSpec->Password = FromUtf8(password);
+  }
+  const HRESULT r = out->UpdateItems(stream, (UInt32)ucSpec->Slots.size(), uc);
+  st->hresult = (int32_t)r;
+  CopyOut(st->message, sizeof(st->message), ucSpec->Failure);
+  return (r == S_OK && ucSpec->Failure.empty()) ? 0 : 1;
+}
+
 static int32_t Create7zImpl(const arc7_new_item *items, uint32_t count, const char *password,
                             const arc7_create_options *opt, const arc7_create_callbacks *cb, arc7_status *st)
 {
@@ -848,46 +938,47 @@ static int32_t Create7zImpl(const arc7_new_item *items, uint32_t count, const ch
     return 1;
   }
   CopyOut(st->format, sizeof(st->format), "7z");
+  if (SetWriteOptions(out, opt, st) != 0)
+    return 1;
+  std::vector<CSlot> slots(count);
+  for (uint32_t i = 0; i < count; i++)
+    slots[i] = CSlot{ -1, &items[i] };
+  return Write7z(out, NULL, std::move(slots), password, cb, st);
+}
+
+static int32_t Update7zImpl(arc7_archive *a, const arc7_update_item *items, uint32_t count, const char *password,
+                            const arc7_create_options *opt, const arc7_create_callbacks *cb, arc7_status *st)
+{
+  if (a->Outer)
   {
-    // Names as 7-Zip's handlers parse them (Common/HandlerOut.cpp: "x";
-    // 7z/7zHandlerOut.cpp: "he").
-    CMyComPtr<ISetProperties> setProps;
-    out.QueryInterface(IID_ISetProperties, (void **)&setProps);
-    if (!setProps)
+    st->hresult = (int32_t)E_NOTIMPL;
+    CopyOut(st->message, sizeof(st->message), "a split archive cannot be updated");
+    return 1;
+  }
+  CMyComPtr<IOutArchive> out;
+  a->Arc.QueryInterface(IID_IOutArchive, (void **)&out);
+  if (!out)
+  {
+    st->hresult = (int32_t)E_NOINTERFACE;
+    CopyOut(st->message, sizeof(st->message), "this format cannot be updated");
+    return 1;
+  }
+  CopyOut(st->format, sizeof(st->format), "7z");
+  if (SetWriteOptions(out, opt, st) != 0)
+    return 1;
+  const UInt32 have = (UInt32)a->Items.size();
+  std::vector<CSlot> slots(count);
+  for (uint32_t i = 0; i < count; i++)
+  {
+    if (items[i].keep_index >= (Int64)have)
     {
-      st->hresult = (int32_t)E_NOINTERFACE;
-      CopyOut(st->message, sizeof(st->message), "the 7z writer takes no properties");
+      st->hresult = (int32_t)E_INVALIDARG;
+      CopyOut(st->message, sizeof(st->message), "kept item " + std::to_string(items[i].keep_index) + " is not in the archive");
       return 1;
     }
-    const wchar_t *names[2] = { L"x", L"he" };
-    CPropVariant values[2];
-    values[0] = (UInt32)opt->level;
-    values[1] = (opt->encrypt_names != 0);
-    r = setProps->SetProperties(names, values, opt->encrypt_names ? 2 : 1);
-    if (r != S_OK)
-    {
-      st->hresult = (int32_t)r;
-      CopyOut(st->message, sizeof(st->message), "the 7z writer refused the compression options");
-      return 1;
-    }
+    slots[i] = CSlot{ items[i].keep_index < 0 ? -1 : items[i].keep_index, &items[i].item };
   }
-  CCallbackOutStream *streamSpec = new CCallbackOutStream;
-  CMyComPtr<IOutStream> stream(streamSpec);
-  streamSpec->Cb = cb;
-  CUpdateCallback *ucSpec = new CUpdateCallback;
-  CMyComPtr<IArchiveUpdateCallback> uc(ucSpec);
-  ucSpec->Items = items;
-  ucSpec->Count = count;
-  ucSpec->Cb = cb;
-  if (password)
-  {
-    ucSpec->HasPassword = true;
-    ucSpec->Password = FromUtf8(password);
-  }
-  r = out->UpdateItems(stream, count, uc);
-  st->hresult = (int32_t)r;
-  CopyOut(st->message, sizeof(st->message), ucSpec->Failure);
-  return (r == S_OK && ucSpec->Failure.empty()) ? 0 : 1;
+  return Write7z(out, a->Arc, std::move(slots), password, cb, st);
 }
 
 int32_t arc7_create_7z(const arc7_new_item *items, uint32_t count, const char *password,
@@ -906,6 +997,27 @@ int32_t arc7_create_7z(const arc7_new_item *items, uint32_t count, const char *p
   catch (...)
   {
     CopyOut(st->message, sizeof(st->message), "exception inside 7-Zip while creating a 7z");
+  }
+  st->hresult = (int32_t)E_FAIL;
+  return 1;
+}
+
+int32_t arc7_update_7z(arc7_archive *a, const arc7_update_item *items, uint32_t count, const char *password,
+                       const arc7_create_options *opt, const arc7_create_callbacks *cb, arc7_status *st)
+{
+  memset(st, 0, sizeof(*st));
+  try
+  {
+    ForceUtf8();
+    return Update7zImpl(a, items, count, password, opt, cb, st);
+  }
+  catch (const std::bad_alloc &)
+  {
+    CopyOut(st->message, sizeof(st->message), "out of memory");
+  }
+  catch (...)
+  {
+    CopyOut(st->message, sizeof(st->message), "exception inside 7-Zip while updating a 7z");
   }
   st->hresult = (int32_t)E_FAIL;
   return 1;

@@ -132,6 +132,25 @@ typedef struct {
 int32_t arc7_create_7z(const arc7_new_item *items, uint32_t count, const char *password,
                        const arc7_create_options *opt, const arc7_create_callbacks *cb, arc7_status *st);
 
+/* One item of an updated archive. */
+typedef struct {
+  /* Index of an item of the open archive, stored as it is (its data is not
+   * recompressed), or -1 for a new item. */
+  int64_t keep_index;
+  /* A new item as for arc7_create_7z. For a kept item only `path` is
+   * read: its new name, or NULL to keep its own; the rest of its
+   * properties come from the archive. */
+  arc7_new_item item;
+} arc7_update_item;
+
+/* Writes `a` (a 7z archive, not a split) with `items`, in order, to the
+ * callbacks' output; items of `a` not listed are left out. `a` stays open
+ * and unchanged. `password` encrypts new items and decrypts encrypted
+ * solid blocks that must be repacked; `opt` applies to new items. Returns
+ * as arc7_create_7z does. */
+int32_t arc7_update_7z(arc7_archive *a, const arc7_update_item *items, uint32_t count, const char *password,
+                       const arc7_create_options *opt, const arc7_create_callbacks *cb, arc7_status *st);
+
 #ifdef __cplusplus
 }
 #endif
