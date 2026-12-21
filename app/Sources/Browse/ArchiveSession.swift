@@ -1698,7 +1698,8 @@ final class ArchiveSession: ObservableObject {
 
     /// Adds files and folders from disk to `folder`. They are read from
     /// where they are when the archive is saved, not copied now.
-    func add(_ urls: [URL], into folder: String, onClash clash: Clash) {
+    /// `clash`: what to do with the item of a name taken there.
+    func add(_ urls: [URL], into folder: String, onClash clash: (String) -> Clash) {
         guard canEdit else { return }
         var items = editItems
         // Replaced items: a thumbnail of what was there is not theirs.
@@ -1708,7 +1709,7 @@ final class ArchiveSession: ObservableObject {
                 var name = Self.windowsSafe(url.lastPathComponent)
                 guard !Self.isJunk(name) else { continue }
                 if takenNames(in: folder, items: items).contains(name.lowercased()) {
-                    switch clash {
+                    switch clash(name) {
                     case .merge:
                         var incoming: [TreeItem] = []
                         try Self.read(url, as: Self.joined(folder, name), into: &incoming)
@@ -1871,7 +1872,8 @@ final class ArchiveSession: ObservableObject {
     /// Moves the items at `paths` into `folder`, or with `copy` puts copies
     /// there: Option-drag and 复制 (⌘D). A copy in its own folder is named
     /// as Finder names one.
-    func move(_ paths: [String], into folder: String, copy: Bool, onClash clash: Clash) {
+    /// `clash`: what to do with the item of a name taken there.
+    func move(_ paths: [String], into folder: String, copy: Bool, onClash clash: (String) -> Clash) {
         guard canEdit else { return }
         let moving = movable(paths, into: folder, copy: copy)
         guard !moving.isEmpty else { return }
@@ -1888,7 +1890,7 @@ final class ArchiveSession: ObservableObject {
                 name = copyName(name, isDir: isDir, in: folder, items: items)
             } else if let existing = names(in: folder, items: items).first(where: { $0.lowercased() == name.lowercased() }),
                       Self.joined(folder, existing) != p {
-                switch clash {
+                switch clash(name) {
                 case .merge where isDir && isFolder(existing, in: folder, items: items) == true:
                     merging = true
                 case .replace, .merge:

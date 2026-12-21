@@ -336,22 +336,6 @@
         }
       }
     },
-    "%lld items already exist": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 个项目已存在"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "%lld 個項目已存在"
-          }
-        }
-      }
-    },
     "%lld others extracted": {
       "localizations": {
         "en": {
@@ -546,6 +530,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "全部檔案"
+          }
+        }
+      }
+    },
+    "Apply to All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用到全部"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "套用到全部"
           }
         }
       }

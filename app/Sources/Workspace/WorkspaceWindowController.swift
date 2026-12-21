@@ -515,31 +515,47 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         }
     }
 
-    /// Runs `then` at once when nothing is `taken`; else asks 保留两者 / 替换
-    /// / 取消, with 合并 first when every clash is a folder meeting a folder.
-    private func settle(_ taken: [ArchiveSession.Clashing], then: @escaping (ArchiveSession.Clash) -> Void) {
-        guard let window else { return }
-        guard !taken.isEmpty else {
-            then(.keepBoth)
-            return
+    /// Runs `then` at once when nothing is `taken`; else asks about each
+    /// name in turn, as Finder does: 保留两者 / 替换 / 取消, with 合并 first
+    /// for a folder meeting a folder, and 应用到全部 for the rest. 取消
+    /// does nothing at all.
+    private func settle(_ taken: [ArchiveSession.Clashing], then: @escaping ((String) -> ArchiveSession.Clash) -> Void) {
+        var chosen: [String: ArchiveSession.Clash] = [:]
+        // Names taken only among what arrives together (two of them alike,
+        // neither there before) were never asked about: both are kept.
+        let finish = { then { chosen[$0.lowercased()] ?? .keepBoth } }
+        var rest = taken[...]
+        func ask() {
+            guard let window, let clash = rest.first else { return finish() }
+            let alert = NSAlert()
+            alert.messageText = String(localized: "\(Format.quoted(clash.name)) already exists")
+            var choices: [ArchiveSession.Clash] = []
+            if clash.folders {
+                alert.addButton(withTitle: String(localized: "Merge"))
+                choices.append(.merge)
+            }
+            alert.addButton(withTitle: String(localized: "Keep Both"))
+            alert.addButton(withTitle: String(localized: "Replace"))
+            choices += [.keepBoth, .replace]
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            if rest.count > 1 {
+                alert.showsSuppressionButton = true
+                alert.suppressionButton?.title = String(localized: "Apply to All")
+            }
+            alert.beginSheetModal(for: window) { response in
+                let i = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+                guard i >= 0 && i < choices.count else { return }
+                let choice = choices[i]
+                let all = alert.suppressionButton?.state == .on
+                for c in all ? Array(rest) : [clash] {
+                    // 合并 is for folders; a file meeting a file gives way, as 合并 has it.
+                    chosen[c.name.lowercased()] = choice == .merge && !c.folders ? .replace : choice
+                }
+                rest = all ? [] : rest.dropFirst()
+                ask()
+            }
         }
-        let alert = NSAlert()
-        alert.messageText = taken.count == 1
-            ? String(localized: "\(Format.quoted(taken[0].name)) already exists")
-            : String(localized: "\(taken.count) items already exist")
-        var choices: [ArchiveSession.Clash] = []
-        if taken.allSatisfy(\.folders) {
-            alert.addButton(withTitle: String(localized: "Merge"))
-            choices.append(.merge)
-        }
-        alert.addButton(withTitle: String(localized: "Keep Both"))
-        alert.addButton(withTitle: String(localized: "Replace"))
-        choices += [.keepBoth, .replace]
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.beginSheetModal(for: window) { response in
-            let i = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-            if i >= 0 && i < choices.count { then(choices[i]) }
-        }
+        ask()
     }
 
     /// A file opened from the archive was saved in its app. False when a

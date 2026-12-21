@@ -10,7 +10,7 @@ import Combine
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
 ///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · mode:<list|icons|columns|gallery> · trail:<a|a/b> · pick:<path> ·
-///        add:<file>[><folder>] (as a drop) · delete:<path> · rename:<path>=<name> · renameui:<path> · typename:<text> ·
+///        add:<file>[|<file>…][><folder>] (as a drop) · delete:<path> · rename:<path>=<name> · renameui:<path> · typename:<text> ·
 ///        newfolder · move:<a|b>><folder> · copyto:… · dup:<path> · cmdc · cmdv · clipfile:<file> (PZ_PASTEBOARD) · save · saveas:<file>[:zip|:7z] · saveasopen · saset:<key>=<value> · sasubmit · saresolve:<replace|keepboth> · cfolder:<folder> (压缩's 位置) · revert · undo · redo · sheetbtn:<title> (a button of the sheet shown) · wait · quit
 @MainActor
 enum Snapshot {
@@ -300,7 +300,8 @@ enum Snapshot {
             case "add":
                 // What a drop does: the window settles name clashes, then adds.
                 let spec = arg.split(separator: ">", maxSplits: 1).map(String.init)
-                session?.onAddRequest?([URL(fileURLWithPath: spec[0])], spec.count > 1 ? spec[1] : (session?.current?.folder ?? ""))
+                let urls = spec[0].split(separator: "|").map { URL(fileURLWithPath: String($0)) }
+                session?.onAddRequest?(urls, spec.count > 1 ? spec[1] : (session?.current?.folder ?? ""))
             case "delete":
                 if let s = session, let n = s.current?.tree.node(at: arg) { s.delete([n]) }
             case "rename":
