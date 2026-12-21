@@ -32,13 +32,14 @@ final class DragFiles: NSObject, NSPasteboardItemDataProvider, NSDraggingSource 
     /// entries only to add copies of them. Dropped on its own window, it
     /// moves them there (see `current`).
     static var draggingOut = false
-    /// What the drag under way carries: from which window, which items.
-    static var current: (session: ArchiveSession, paths: [String])?
+    /// What the drag under way carries: from which window and which of
+    /// its archives (a level's key), which items.
+    static var current: (session: ArchiveSession, level: String?, paths: [String])?
 
-    /// The drag under way carries items of `session`: a drop there moves
-    /// or copies them inside the archive.
+    /// The drag under way carries items of the archive `session` shows: a
+    /// drop there moves or copies them inside it.
     static func paths(from session: ArchiveSession) -> [String]? {
-        guard let c = current, c.session === session else { return nil }
+        guard let c = current, c.session === session, c.level == session.current?.key else { return nil }
         return c.paths
     }
 

@@ -337,7 +337,7 @@ struct ArchiveTable: NSViewRepresentable {
 
         func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forItems draggedItems: [Any]) {
             DragFiles.draggingOut = true
-            DragFiles.current = (self.session, draggedItems.compactMap { ($0 as? Item)?.node.path })
+            DragFiles.current = (self.session, self.session.current?.key, draggedItems.compactMap { ($0 as? Item)?.node.path })
         }
 
         func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {

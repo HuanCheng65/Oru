@@ -36,7 +36,7 @@ enum DragOut {
             return item
         }
         guard !items.isEmpty else { return }
-        DragFiles.current = (session, nodes(from: node, in: session).map(\.path))
+        DragFiles.current = (session, session.current?.key, nodes(from: node, in: session).map(\.path))
         view.beginDraggingSession(with: items, event: event, source: files)
     }
 }

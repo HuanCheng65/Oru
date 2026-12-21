@@ -442,10 +442,10 @@ enum Snapshot {
         let folder = session.map { ($0.location.nested + [$0.location.folder]).joined(separator: " > ") } ?? "-"
         let thumbs = session.map { "\($0.thumbnails.loaded)/\($0.thumbnails.failures)" } ?? "-"
         let rows = session.map { "\($0.listRows.count) trail=\($0.columnTrail.joined(separator: "|"))" } ?? "-"
-        // Editing: whether there are edits, every item shown (pending ones
+        // Editing: whether there are edits, every item of the archive shown (pending ones
         // marked *), and what a sheet over the window says.
         let edited = session.map { $0.isEdited ? "yes" : "no" } ?? "-"
-        let tree = session?.levels.first.map { l in
+        let tree = session?.current.map { l in
             l.tree.descendants(of: "").map { $0.path + ($0.pending ? "*" : "") }.sorted().joined(separator: "|")
         } ?? "-"
         let sheet = w.attachedSheet.map { s in

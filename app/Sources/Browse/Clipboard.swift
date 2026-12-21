@@ -10,11 +10,15 @@ import AppKit
 enum Clipboard {
     private final class Owner {
         weak var session: ArchiveSession?
+        /// The key of the archive the items are in: pasted in another one
+        /// of the window, they are extracted and added, as from elsewhere.
+        let level: String?
         let paths: [String]
         let changeCount: Int
 
-        init(session: ArchiveSession, paths: [String], changeCount: Int) {
+        init(session: ArchiveSession, level: String?, paths: [String], changeCount: Int) {
             self.session = session
+            self.level = level
             self.paths = paths
             self.changeCount = changeCount
         }
@@ -40,13 +44,14 @@ enum Clipboard {
         guard pb.writeObjects(items) else {
             preconditionFailure("the pasteboard refused the copied items")
         }
-        owner = Owner(session: session, paths: nodes.map(\.path), changeCount: pb.changeCount)
+        owner = Owner(session: session, level: session.current?.key, paths: nodes.map(\.path), changeCount: pb.changeCount)
     }
 
-    /// The items of `session` on the pasteboard, if it holds what 拷贝 put
-    /// there from that archive.
+    /// The items of the archive `session` shows on the pasteboard, if it
+    /// holds what 拷贝 put there from that archive.
     static func paths(of session: ArchiveSession) -> [String]? {
-        guard let o = owner, o.changeCount == board.changeCount, o.session === session else { return nil }
+        guard let o = owner, o.changeCount == board.changeCount, o.session === session,
+              o.level == session.current?.key else { return nil }
         return o.paths
     }
 

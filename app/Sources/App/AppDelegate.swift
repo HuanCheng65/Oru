@@ -23,6 +23,10 @@ final class AppState: ObservableObject {
     /// workspace showing an archive that can be edited.
     @Published private(set) var canEdit = false
     @Published private(set) var isEdited = false
+    /// 存储, 存储为… and 复原 apply, from any archive the window shows.
+    @Published private(set) var canSave = false
+    /// 设置密码… applies: the opened file is shown and can be edited.
+    @Published private(set) var canSetPassword = false
     @Published private(set) var selectionCount = 0
 
     func refresh() {
@@ -39,6 +43,10 @@ final class AppState: ObservableObject {
         if edit != canEdit { canEdit = edit }
         let edited = workspace && keySession?.isEdited == true
         if edited != isEdited { isEdited = edited }
+        let save = workspace && keySession?.canSave == true
+        if save != canSave { canSave = save }
+        let password = workspace && keySession?.canSetPassword == true
+        if password != canSetPassword { canSetPassword = password }
         let count = keySession?.selection.count ?? 0
         if count != selectionCount { selectionCount = count }
     }

@@ -16,7 +16,12 @@ final class ArchiveSession: ObservableObject {
         /// The entry of the level above it was read from; nil for the
         /// opened file and for a file added there and not yet saved.
         var origin: UInt32?
-        let title: String
+        /// What it was read from, whatever it is called now: the entry
+        /// numbers down to it, each prefixed by "/"; "" for the opened file,
+        /// nil for one read from a file added and not yet saved.
+        var identity: String?
+        /// Its file name; a nested archive's follows a rename in the level above.
+        var title: String
         let handle: ArchiveHandle
         var info: ArchiveInfo
         var tree: Tree
@@ -82,7 +87,51 @@ final class ArchiveSession: ObservableObject {
     /// Changed only by `relocate`, the title menu's 重新命名 and 移到.
     @Published private(set) var archiveURL: URL
     @Published private(set) var levels: [Level] = [] {
-        didSet { AppState.shared.refresh() }
+        didSet {
+            AppState.shared.refresh()
+            for l in levels { if let id = l.identity, !id.isEmpty { opened[id] = l } }
+            // A copy saved while its archive was not shown is offered there.
+            if oldValue.last?.key != levels.last?.key, !openedCopies.isEmpty {
+                DispatchQueue.main.async { [weak self] in self?.openedCopiesChanged() }
+            }
+        }
+    }
+    /// Every nested archive entered since the archive was last read, by
+    /// `identity`, as last shown: saving writes the edited ones whether
+    /// shown or not, and entering one again reads it from here. Not by
+    /// path: a path may name another entry after a rename.
+    private var opened: [String: Level] = [:]
+
+    /// The key of the archive at `path` in the one whose key is `parent`.
+    private static func key(_ path: String, in parent: String) -> String {
+        parent.isEmpty ? path : parent + "\u{1}" + path
+    }
+
+    /// The key of the archive that holds the one at `key`; nil for the opened file.
+    private static func parentKey(of key: String) -> String? {
+        guard !key.isEmpty else { return nil }
+        guard let r = key.range(of: "\u{1}", options: .backwards) else { return "" }
+        return String(key[..<r.lowerBound])
+    }
+
+    /// The level of the archive at `key` as the drafts now place it:
+    /// shown, or entered before (found through the entry each path names
+    /// now); nil if never entered.
+    private func level(at key: String) -> Level? {
+        if let l = levels.first(where: { $0.key == key }) { return l }
+        guard var l = levels.first else { return nil }
+        var k = ""
+        for path in key.components(separatedBy: "\u{1}") {
+            guard let item = items(of: l).first(where: { $0.path == path && !$0.isDir }), item.source == nil,
+                  let i = item.entryIndex, let id = l.identity else { return nil }
+            k = Self.key(path, in: k)
+            guard var next = levels.first(where: { $0.key == k }) ?? opened[id + "/\(i)"] else { return nil }
+            next.key = k
+            next.pathInParent = path
+            next.title = (path as NSString).lastPathComponent
+            l = next
+        }
+        return l
     }
     @Published private(set) var phase: Phase = .loading {
         didSet {
@@ -98,8 +147,10 @@ final class ArchiveSession: ObservableObject {
     /// is shown. During an extraction the engine holds this archive, so a
     /// re-read would wait for it to finish, blocking the window.
     var canChangeEncoding: Bool {
-        guard encoding != nil, case .browsing = phase else { return false }
-        return true
+        guard encoding != nil, case .browsing = phase, let key = current?.key else { return false }
+        // Edits name items as read in the encoding now: re-read, they
+        // would name nothing, and so would one redone.
+        return !undoManager.canRedo && !drafts.keys.contains { $0 == key || key.isEmpty || $0.hasPrefix(key + "\u{1}") }
     }
     @Published var selection: Set<String> = [] {
         didSet {
@@ -440,7 +491,8 @@ final class ArchiveSession: ObservableObject {
     private func didOpen(_ result: Result<(ArchiveHandle, ArchiveInfo), Error>, title: String, url: URL, password: String?) {
         switch result {
         case .success(let (handle, info)):
-            let level = Level(url: url, title: title, handle: handle, info: info, tree: Tree(entries: info.entries), password: password)
+            let level = Level(url: url, identity: "", title: title, handle: handle, info: info, tree: Tree(entries: info.entries),
+                              password: password)
             levels.append(level)
             selection = []
             // A typed password reaches opening only when the names needed
@@ -561,6 +613,12 @@ final class ArchiveSession: ObservableObject {
     }
     /// Where 前进 or 返回 is headed while a nested archive on the way reopens.
     private var heading: Location?
+    /// Saving needs the password of the archive being entered: asked when
+    /// it is shown.
+    private var passwordOnArrival = false
+    /// Where the window was when 存储 was chosen, shown again once the
+    /// archive is read anew: asking for a password may have gone elsewhere.
+    private var saveReturn: Location?
 
     var location: Location {
         Location(nested: levels.dropFirst().map(\.pathInParent), folder: current?.folder ?? "")
@@ -611,6 +669,10 @@ final class ArchiveSession: ObservableObject {
             enterNested(node, from: nil)
         } else if var l = levels.popLast() {
             l.folder = target.folder
+            // An undo goes to a folder its step may have taken away.
+            while !l.folder.isEmpty && l.tree.node(at: l.folder) == nil {
+                l.folder = (l.folder as NSString).deletingLastPathComponent
+            }
             levels.append(l)
         }
     }
@@ -618,6 +680,27 @@ final class ArchiveSession: ObservableObject {
     /// `from`: where the user was, for 返回; nil while travelling.
     private func enterNested(_ node: Node, from: Location?) {
         guard let l = current else { return }
+        // Entered before and still the same entry: read as it was left,
+        // with its edits.
+        if let id = l.identity, let i = node.entryIndex, node.source == nil, var known = opened[id + "/\(i)"] {
+            known.key = Self.key(node.path, in: l.key)
+            known.tree = Tree(items: items(of: known))
+            known.folder = ""
+            known.pathInParent = node.path
+            known.title = node.name
+            arrive(known, from: from)
+            return
+        }
+        // Encrypted in the archive around it: asked first, as opening a
+        // file is; once it is given the window returns to the list.
+        if needsPassword(recipe(for: [node], strip: node.parent, in: l).indices) {
+            heading = nil
+            passwordOnArrival = false
+            saveReturn = nil
+            pending = nil
+            phase = .password(wrong: false)
+            return
+        }
         phase = .loading
         materialize([node], from: l) { [weak self] result in
             guard let self else { return }
@@ -637,19 +720,40 @@ final class ArchiveSession: ObservableObject {
     private func didOpenNested(_ r: Result<(ArchiveHandle, ArchiveInfo), Error>, node: Node, url: URL, from: Location?) {
         switch r {
         case .success(let (h, info)):
-            if let from { remember(from) }
-            levels.append(Level(url: url, pathInParent: node.path, title: node.name, handle: h, info: info,
-                                tree: Tree(entries: info.entries)))
-            searchText = ""
-            selection = []
-            phase = .browsing
-            if let target = heading {
-                heading = nil
-                travel(to: target)
-            }
+            guard let parent = current else { return }
+            // A file added and not yet saved has no entry: it is read, not edited.
+            let origin = node.source == nil ? node.entryIndex : nil
+            let identity = origin.flatMap { i in parent.identity.map { $0 + "/\(i)" } }
+            arrive(Level(url: url, pathInParent: node.path, key: Self.key(node.path, in: parent.key), origin: origin,
+                         identity: identity, title: node.name, handle: h, info: info, tree: Tree(entries: info.entries)),
+                   from: from)
         case .failure(let e):
             heading = nil
+            if passwordOnArrival {
+                passwordOnArrival = false
+                pending = nil
+                saveReturn = nil
+            }
             phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
+        }
+    }
+
+    /// Shows `level`, entered from the one shown, and goes on to where
+    /// 前进, 返回 or an undo is headed.
+    private func arrive(_ level: Level, from: Location?) {
+        if let from { remember(from) }
+        levels.append(level)
+        searchText = ""
+        selection = []
+        phase = .browsing
+        if let target = heading {
+            heading = nil
+            travel(to: target)
+        }
+        // Saving needs this archive's password: asked once it is shown.
+        if heading == nil, passwordOnArrival {
+            passwordOnArrival = false
+            phase = .password(wrong: false)
         }
     }
 
@@ -926,7 +1030,10 @@ final class ArchiveSession: ObservableObject {
             phase = .extracting(p)
             sink?.cancel()
         case .password:
-            if case .save = pending { afterSave = nil }
+            if case .save = pending {
+                afterSave = nil
+                saveReturn = nil
+            }
             pending = nil
             if levels.isEmpty { close() } else { phase = .browsing }
         case .conflict:
@@ -1109,10 +1216,13 @@ final class ArchiveSession: ObservableObject {
     /// Sets the password the archive will have once saved, undoably;
     /// nil keeps the one it has.
     func setProtection(_ p: UpdateRequest.Protection?) {
-        precondition(canEdit, "a password set while the archive cannot be edited")
+        precondition(isBrowsingNow && levels.count == 1, "a password set away from the opened file")
         let old = protection
         undoManager.beginUndoGrouping()
-        undoManager.registerUndo(withTarget: self) { s in s.setProtection(old) }
+        undoManager.registerUndo(withTarget: self) { s in
+            s.stepOut(to: "")
+            s.setProtection(old)
+        }
         undoManager.setActionName(String(localized: "Set Password"))
         undoManager.endUndoGrouping()
         protection = p
@@ -1212,16 +1322,32 @@ final class ArchiveSession: ObservableObject {
 
     // MARK: - Editing
 
-    /// Edits go to the opened archive, never to one inside it, and only
-    /// when the engine can write its format (ZIP, 7z not split in parts).
+    /// The archive shown can be edited: the engine can write its format
+    /// (ZIP, 7z not split in parts) and that of every archive it is inside,
+    /// each read from an entry of the one above, since saving writes them
+    /// all, innermost first.
     var canEdit: Bool {
-        guard levels.count == 1, let l = levels.first, l.info.editable else { return false }
-        // Saving writes the names as read now: a reading not yet confirmed
-        // would become the names for good.
-        if l.info.encoding?.unsure == true { return false }
-        if case .browsing = phase { return true }
-        return false
+        guard isBrowsingNow, !levels.isEmpty else { return false }
+        for (i, l) in levels.enumerated() {
+            guard l.info.editable else { return false }
+            // Saving writes the names as read now: a reading not yet confirmed
+            // would become the names for good.
+            if l.info.encoding?.unsure == true { return false }
+            if i > 0 && l.origin == nil { return false }
+        }
+        return true
     }
+
+    /// 存储, 存储为… and 复原 apply: edits not yet saved, from wherever
+    /// the window is, a nested archive that cannot be edited included.
+    var canSave: Bool { isEdited && isBrowsingNow }
+
+    /// 撤销 and 重做 apply. A step may belong to another archive than the
+    /// one shown: undoing it goes there.
+    var canUndo: Bool { isBrowsingNow }
+
+    /// 设置密码… applies: to the opened file only.
+    var canSetPassword: Bool { canEdit && levels.count == 1 }
 
     private var editItems: [TreeItem] {
         guard let l = current else { preconditionFailure("editing with no archive read") }
@@ -1234,22 +1360,96 @@ final class ArchiveSession: ObservableObject {
     }
 
     /// Makes `items` what the archive shown holds, undoably under `name`.
-    private func change(to items: [TreeItem]?, name: String) {
+    /// `moves`: items it moved or renamed, whose nested archives' edits go
+    /// with them.
+    private func change(to items: [TreeItem]?, name: String, moves: [(String, String)] = []) {
         guard let l = current else { preconditionFailure("editing with no archive read") }
         var state = drafts
         state[l.key] = items
-        apply(state, at: l.key, name: name)
+        reconcile(&state, below: l.key, before: self.items(of: l), after: items ?? l.info.entries.map(TreeItem.init),
+                  moves: moves)
+        apply(state, at: l.key, folder: l.folder, name: name)
+    }
+
+    /// The edits of archives inside the one at `key`, now holding `items`,
+    /// follow those archives where they moved, and go with any deleted or
+    /// replaced (an undo brings them back). Copies (复制) are as saved.
+    private func reconcile(_ state: inout [String: [TreeItem]], below key: String, before: [TreeItem], after: [TreeItem],
+                           moves: [(String, String)]) {
+        let prefix = key.isEmpty ? "" : key + "\u{1}"
+        let moved = { (p: String) -> String in
+            for (old, new) in moves {
+                if p == old { return new }
+                if p.hasPrefix(old + "/") { return new + p.dropFirst(old.count) }
+            }
+            return p
+        }
+        // The nested archive a key below `key` is in, at this level; nil for others.
+        let child = { (k: String) -> String? in
+            guard k != key, k.hasPrefix(prefix) else { return nil }
+            return String(k.dropFirst(prefix.count).split(separator: "\u{1}", maxSplits: 1, omittingEmptySubsequences: false)[0])
+        }
+        var renamed: [String: String] = [:]
+        for k in state.keys {
+            guard let path = child(k), renamed[path] == nil else { continue }
+            let to = moved(path)
+            let entry = { (items: [TreeItem], p: String) in
+                items.first { $0.path == p && !$0.isDir && $0.source == nil }?.entryIndex
+            }
+            guard let origin = entry(before, path), entry(after, to) == origin else {
+                renamed[path] = ""
+                continue
+            }
+            renamed[path] = to
+        }
+        let rekey = { (k: String, path: String, to: String) -> String in
+            prefix + to + k.dropFirst(prefix.count + path.count)
+        }
+        var out: [String: [TreeItem]] = [:]
+        for (k, v) in state {
+            guard let path = child(k), let to = renamed[path] else {
+                out[k] = v
+                continue
+            }
+            if !to.isEmpty { out[rekey(k, path, to)] = v }
+        }
+        state = out
+        for (path, to) in renamed where !to.isEmpty && to != path {
+            for copy in openedCopies where child(copy.level) == path {
+                copy.level = rekey(copy.level, path, to)
+            }
+        }
+    }
+
+    /// Undo and redo: out of nested archives to the one the step changed,
+    /// before anything changes under them; into it after.
+    private func step(_ state: [String: [TreeItem]], at key: String, folder: String, name: String) {
+        stepOut(to: key)
+        apply(state, at: key, folder: folder, name: name)
+        guard current?.key != key else { return }
+        remember()
+        let nested = key.isEmpty ? [] : key.components(separatedBy: "\u{1}")
+        travel(to: Location(nested: nested, folder: folder))
+    }
+
+    /// Leaves the nested archives inside the one at `key`, if it is shown.
+    private func stepOut(to key: String) {
+        guard let i = levels.firstIndex(where: { $0.key == key }), i < levels.count - 1 else { return }
+        remember()
+        levels.removeLast(levels.count - 1 - i)
+        searchText = ""
+        selection = []
     }
 
     /// Puts `state` in place of every draft, as one step undone under
-    /// `name`; `key` is the archive the step changed.
-    private func apply(_ state: [String: [TreeItem]], at key: String, name: String) {
+    /// `name`; `key` is the archive the step changed, `folder` where.
+    private func apply(_ state: [String: [TreeItem]], at key: String, folder: String, name: String) {
         let old = drafts
         undoManager.beginUndoGrouping()
         undoManager.registerUndo(withTarget: self) { s in
-            // The window offers this undo manager only while edits can be made.
-            precondition(s.canEdit, "an edit was undone while the archive cannot be edited")
-            s.apply(old, at: key, name: name)
+            // The window offers this undo manager only while the list is shown.
+            precondition(s.canUndo, "an edit was undone while the window is busy")
+            s.step(old, at: key, folder: folder, name: name)
         }
         undoManager.setActionName(name)
         undoManager.endUndoGrouping()
@@ -1280,13 +1480,36 @@ final class ArchiveSession: ObservableObject {
     /// Places in 返回 and 前进 an edit took away are dropped: a folder gone,
     /// or an archive inside gone or replaced (what it held may differ).
     private func pruneHistory() {
-        guard let tree = levels.first?.tree else { return }
-        let valid = { (loc: Location) -> Bool in
-            guard let first = loc.nested.first else {
-                return loc.folder.isEmpty || tree.node(at: loc.folder)?.isDir == true
+        guard !levels.isEmpty else { return }
+        enum Found { case nothing, unknown, item(isDir: Bool, pending: Bool) }
+        // What the archive at `key` holds at `path`; unknown for one never entered.
+        let find = { (path: String, key: String) -> Found in
+            if let l = self.levels.first(where: { $0.key == key }) {
+                guard let n = l.tree.node(at: path) else { return .nothing }
+                return .item(isDir: n.isDir, pending: n.pending)
             }
-            guard let n = tree.node(at: first) else { return false }
-            return !n.pending
+            guard let l = self.level(at: key) else { return .unknown }
+            let items = self.items(of: l)
+            if let i = items.first(where: { $0.path == path }) { return .item(isDir: i.isDir, pending: i.pending) }
+            // A folder with no item of its own.
+            return items.contains { $0.path.hasPrefix(path + "/") } ? .item(isDir: true, pending: false) : .nothing
+        }
+        let valid = { (loc: Location) -> Bool in
+            var key = ""
+            for path in loc.nested {
+                switch find(path, key) {
+                case .nothing: return false
+                case .unknown: return true
+                case .item(let isDir, let pending): if isDir || pending { return false }
+                }
+                key = Self.key(path, in: key)
+            }
+            guard !loc.folder.isEmpty else { return true }
+            switch find(loc.folder, key) {
+            case .nothing: return false
+            case .unknown: return true
+            case .item(let isDir, _): return isDir
+            }
         }
         let back = backStack.filter(valid)
         if back.count != backStack.count { backStack = back }
@@ -1548,7 +1771,7 @@ final class ArchiveSession: ObservableObject {
         let new = Self.joined(node.parent, name)
         Self.relocate(&items, from: node.path, to: new)
         follow([(node.path, new)])
-        change(to: items, name: String(localized: "Rename"))
+        change(to: items, name: String(localized: "Rename"), moves: [(node.path, new)])
     }
 
     /// Moves the item at `old`, and what it holds, to `new`, marked as not
@@ -1586,7 +1809,8 @@ final class ArchiveSession: ObservableObject {
             })
         }
         levels[levels.count - 1].folder = moved(levels[levels.count - 1].folder)
-        for copy in openedCopies { copy.path = moved(copy.path) }
+        let key = levels[levels.count - 1].key
+        for copy in openedCopies where copy.level == key { copy.path = moved(copy.path) }
     }
 
     /// The items at `paths` that can go into `folder`: none inside another
@@ -1689,7 +1913,7 @@ final class ArchiveSession: ObservableObject {
             made.append(target)
         }
         if !moves.isEmpty { follow(moves) }
-        change(to: items, name: copy ? String(localized: "Copy") : String(localized: "Move"))
+        change(to: items, name: copy ? String(localized: "Copy") : String(localized: "Move"), moves: moves)
         thumbnails.forget(replaced)
         selection = Set(made)
         cursor = made.last
@@ -1757,6 +1981,8 @@ final class ArchiveSession: ObservableObject {
     /// A copy opened in another app, and how it was when last offered.
     private final class OpenedCopy {
         var path: String
+        /// The key of the archive it came from: put back there only.
+        var level: String
         let url: URL
         var stamp: FileStamp
         /// The folder: an editor saving by putting a new file in place.
@@ -1764,8 +1990,9 @@ final class ArchiveSession: ObservableObject {
         /// The file: an editor writing into it. Made again for each new file.
         var fileWatcher: DispatchSourceFileSystemObject?
 
-        init(path: String, url: URL, stamp: FileStamp, folderWatcher: DispatchSourceFileSystemObject) {
+        init(path: String, level: String, url: URL, stamp: FileStamp, folderWatcher: DispatchSourceFileSystemObject) {
             self.path = path
+            self.level = level
             self.url = url
             self.stamp = stamp
             self.folderWatcher = folderWatcher
@@ -1781,7 +2008,7 @@ final class ArchiveSession: ObservableObject {
 
     /// Follows `url`, the copy of the item at `path`, for saves.
     private func watch(_ url: URL, as path: String) {
-        guard watchesOpenedFiles, canEdit else { return }
+        guard watchesOpenedFiles, canEdit, let level = current?.key else { return }
         let stamp: FileStamp
         do {
             stamp = try FileStamp(url)
@@ -1791,7 +2018,7 @@ final class ArchiveSession: ObservableObject {
             return
         }
         guard let folderWatcher = watcher(for: url.deletingLastPathComponent(), events: .write) else { return }
-        let copy = OpenedCopy(path: path, url: url, stamp: stamp, folderWatcher: folderWatcher)
+        let copy = OpenedCopy(path: path, level: level, url: url, stamp: stamp, folderWatcher: folderWatcher)
         openedCopies.append(copy)
         watchFile(of: copy)
     }
@@ -1828,7 +2055,8 @@ final class ArchiveSession: ObservableObject {
             guard let now = try? FileStamp(copy.url) else { continue }
             if now.inode != copy.stamp.inode { watchFile(of: copy) }
             guard now != copy.stamp else { continue }
-            guard canEdit, let node = current?.tree.node(at: copy.path), !node.isDir else { continue }
+            // Offered while its archive is shown, and again on its next change.
+            guard canEdit, current?.key == copy.level, let node = current?.tree.node(at: copy.path), !node.isDir else { continue }
             // Already put back: saving reads it as it is then.
             if node.source == copy.url {
                 copy.stamp = now
@@ -1842,7 +2070,7 @@ final class ArchiveSession: ObservableObject {
 
     /// The copy edited in another app takes its item's place, as an edit.
     private func putBack(_ url: URL) {
-        guard canEdit, let copy = openedCopies.first(where: { $0.url == url }),
+        guard canEdit, let copy = openedCopies.first(where: { $0.url == url }), current?.key == copy.level,
               let i = editItems.firstIndex(where: { $0.path == copy.path && !$0.isDir }) else { return }
         let v: URLResourceValues
         do {
@@ -1874,20 +2102,22 @@ final class ArchiveSession: ObservableObject {
 
     /// Writes the edits: over the archive (`to` nil), which is replaced
     /// only once the edited copy is complete, or to `to` (存储为…), leaving
-    /// the archive as it is.
+    /// the archive as it is. Edited archives inside it are written first,
+    /// innermost first, each into the one around it.
     func save(to: URL? = nil) {
-        guard isEdited, let l = levels.first, levels.count == 1, case .browsing = phase else {
+        guard canSave else {
             afterSave = nil
             return
         }
-        let draft = editItems
+        if saveReturn == nil { saveReturn = location }
         let failed = { (message: String?, detail: String?) in
             self.afterSave = nil
+            self.saveReturn = nil
             self.phase = .problem(Problem(title: String(localized: "Can’t save \(Format.quoted(self.displayName))"),
                                           message: message, detail: detail))
         }
         // Added files are read where they were when added.
-        for item in draft where item.entryIndex == nil {
+        for item in drafts.values.joined() where item.entryIndex == nil {
             guard let source = item.source else { continue }
             var st = stat()
             if lstat(source.path, &st) != 0 {
@@ -1906,21 +2136,72 @@ final class ArchiveSession: ObservableObject {
                 return
             }
         }
-        // A ZIP's entries are copied without being decrypted: its password
-        // is needed only to encrypt added files alike, or to read every
-        // entry for a new password. A 7z may repack encrypted blocks, so it
-        // needs the password for any edit.
-        let addsData = draft.contains { $0.source != nil && !$0.isDir }
-        let needsPassword = l.info.needsPassword && (l.info.format != "zip" || addsData || protection != nil)
-        if needsPassword, l.password == nil {
-            pending = .save(to: to)
-            phase = .password(wrong: false)
-            return
+        let plan = savePlan()
+        for key in plan {
+            guard let l = level(at: key) else { preconditionFailure("an edited archive at \(key) was never read") }
+            if needsPassword(l, plan: plan), l.password == nil {
+                askPasswordToSave(at: key, to: to)
+                return
+            }
         }
-        var request = UpdateRequest(items: [], password: needsPassword ? l.password : nil, protection: protection)
+        write(plan, to: to)
+    }
+
+    /// The archives a save writes, innermost first: each edited one and
+    /// every one it is inside, the opened file last.
+    private func savePlan() -> [String] {
+        var keys: Set<String> = [""]
+        for var k in drafts.keys {
+            while let parent = Self.parentKey(of: k) {
+                keys.insert(k)
+                k = parent
+            }
+        }
+        let depth = { (k: String) in k.isEmpty ? 0 : k.components(separatedBy: "\u{1}").count }
+        return keys.sorted { depth($0) > depth($1) }
+    }
+
+    /// Writing `level` needs its password. A ZIP's entries are copied
+    /// without being decrypted: its password is needed only to encrypt
+    /// added files alike (an archive inside it written anew is one), or
+    /// to read every entry for a new password. A 7z may repack encrypted
+    /// blocks, so it needs the password for any edit.
+    private func needsPassword(_ level: Level, plan: [String]) -> Bool {
+        guard level.info.needsPassword else { return false }
+        guard level.info.format == "zip" else { return true }
+        let addsData = items(of: level).contains { $0.source != nil && !$0.isDir }
+            || plan.contains { Self.parentKey(of: $0) == level.key }
+        return addsData || level.key.isEmpty && protection != nil
+    }
+
+    /// Asks for the password of the archive at `key`, shown for it, and
+    /// saves once it is given.
+    private func askPasswordToSave(at key: String, to: URL?) {
+        pending = .save(to: to)
+        if current?.key == key {
+            phase = .password(wrong: false)
+        } else if levels.contains(where: { $0.key == key }) {
+            stepOut(to: key)
+            phase = .password(wrong: false)
+        } else {
+            passwordOnArrival = true
+            remember()
+            travel(to: Location(nested: key.components(separatedBy: "\u{1}"), folder: ""))
+        }
+    }
+
+    /// What writing `level` asks of the engine: its items as edited, an
+    /// archive inside it written anew (`written`, by key) in place of its entry.
+    private func request(for level: Level, plan: [String], written: [String: URL]) -> UpdateRequest {
+        var request = UpdateRequest(items: [], password: needsPassword(level, plan: plan) ? level.password : nil,
+                                    protection: level.key.isEmpty ? protection : nil)
         var kept = Set<UInt32>()
-        for item in draft {
-            if let i = item.entryIndex {
+        for item in items(of: level) {
+            if let i = item.entryIndex, item.source == nil, let new = written[Self.key(item.path, in: level.key)] {
+                precondition(self.level(at: Self.key(item.path, in: level.key))?.origin == i,
+                             "\(item.path) was written from another entry than the one it holds")
+                request.items.append(.add(source: new.path, path: item.path))
+            } else if let i = item.entryIndex {
                 // An entry shown twice (a copy made in the archive): kept once, copied once more.
                 request.items.append(kept.insert(i).inserted ? .keep(index: i, path: item.path) : .copy(index: i, path: item.path))
             } else if let source = item.source, !item.isDir {
@@ -1929,21 +2210,62 @@ final class ArchiveSession: ObservableObject {
                 request.items.append(.folder(path: item.path))
             }
         }
-        let sink = ProgressSink(onProgress: { [weak self] p in
-            Task { @MainActor in
-                guard let self, case .saving = self.phase else { return }
-                self.phase = .saving(p)
-            }
-        })
-        self.sink = sink
+        return request
+    }
+
+    /// Writes the archives of `plan` in turn: each nested one beside the
+    /// copy it was read from, then the opened file (see `didWrite`).
+    private func write(_ plan: [String], to: URL?) {
         phase = .saving(0)
         preview.stop()
         thumbnails.hold()
-        let handle = l.handle
-        Task.detached(priority: .userInitiated) {
-            let r = Result { try Engine.update(handle, request, sink: sink) }
-            sink.markFinished()
-            await MainActor.run { self.didWrite(r, to: to) }
+        Task { @MainActor [self] in
+            var written: [String: URL] = [:]
+            // The copies of nested archives, once the archive around them has read them or failed.
+            let discard = {
+                for url in written.values {
+                    do {
+                        try FileManager.default.removeItem(at: url)
+                    } catch {
+                        NSLog("Oru: could not remove %@: %@", url.path, error.localizedDescription)
+                    }
+                }
+            }
+            for (n, key) in plan.enumerated() {
+                guard let l = self.level(at: key) else { preconditionFailure("an edited archive at \(key) was never read") }
+                let request = self.request(for: l, plan: plan, written: written)
+                let share = Double(plan.count)
+                let sink = ProgressSink(onProgress: { [weak self] p in
+                    Task { @MainActor in
+                        guard let self, case .saving = self.phase else { return }
+                        self.phase = .saving((Double(n) + p) / share)
+                    }
+                })
+                self.sink = sink
+                let handle = l.handle
+                let r = await Task.detached(priority: .userInitiated) {
+                    Result { try Engine.update(handle, request, sink: sink) }
+                }.value
+                sink.markFinished()
+                // 取消 between two archives: the next is not begun.
+                if case .success(let result) = r, !key.isEmpty, !sink.isCancelled {
+                    written[key] = URL(fileURLWithPath: result.output)
+                    continue
+                }
+                if case .success(let result) = r, !key.isEmpty {
+                    written[key] = URL(fileURLWithPath: result.output)
+                    discard()
+                    self.thumbnails.release()
+                    self.sink = nil
+                    self.afterSave = nil
+                    self.saveReturn = nil
+                    self.phase = .browsing
+                    return
+                }
+                discard()
+                self.didWrite(r, to: to, at: key)
+                return
+            }
         }
     }
 
@@ -1953,11 +2275,18 @@ final class ArchiveSession: ObservableObject {
         return try opened.get() == FileStamp(archiveURL)
     }
 
-    private func didWrite(_ r: Result<UpdateResult, Error>, to: URL?) {
+    /// `key`: the archive the engine was writing, the opened file once
+    /// those inside it are written.
+    private func didWrite(_ r: Result<UpdateResult, Error>, to: URL?, at key: String) {
         thumbnails.release()
         sink = nil
         // Anything but success leaves the edits for the user to see.
-        if case .failure = r { afterSave = nil }
+        if case .failure(let e) = r {
+            afterSave = nil
+            // Asking for a password goes on with the save.
+            let kind = (e as? EngineError)?.kind
+            if kind != .needPassword && kind != .wrongPassword { saveReturn = nil }
+        }
         let title = String(localized: "Can’t save \(Format.quoted(displayName))")
         let written: URL
         switch r {
@@ -1967,9 +2296,10 @@ final class ArchiveSession: ObservableObject {
             phase = .browsing
             return
         case .failure(let e as EngineError) where e.kind == .needPassword || e.kind == .wrongPassword:
-            levels[0].password = nil
-            pending = .save(to: to)
-            phase = .password(wrong: e.kind == .wrongPassword)
+            if let i = levels.firstIndex(where: { $0.key == key }) { levels[i].password = nil }
+            if let id = level(at: key)?.identity { opened[id]?.password = nil }
+            askPasswordToSave(at: key, to: to)
+            if case .password = phase { phase = .password(wrong: e.kind == .wrongPassword) }
             return
         case .failure(let e as EngineError):
             let detail = [e.kind.rawValue, e.detail].compactMap { $0 }.joined(separator: ": ")
@@ -1982,7 +2312,8 @@ final class ArchiveSession: ObservableObject {
                 // The archive's handle died with the service: nothing in this window works now.
                 // What it was writing stays beside the archive, decrypted files
                 // included while a password changes: removed here.
-                let leftovers = Self.removeLeftovers(beside: archiveURL)
+                // A nested archive's is in the window's temporary folder, removed with it.
+                let leftovers = key.isEmpty ? Self.removeLeftovers(beside: archiveURL) : []
                 phase = .problem(Problem(title: title, message: String(localized: "Open this archive again."),
                                          detail: ([detail] + leftovers).joined(separator: "\n"), closesWindow: true))
             default:
@@ -2007,11 +2338,13 @@ final class ArchiveSession: ObservableObject {
                 NSLog("Oru: could not remove %@: %@", written.path, error.localizedDescription)
             }
             afterSave = nil
+            saveReturn = nil
             phase = .problem(Problem(title: title, message: nil, detail: String(describing: error)))
             return
         }
         if let to {
             // The archive is as it was; the copy opens in its own window.
+            saveReturn = nil
             phase = .browsing
             onSavedAs?(to)
             return
@@ -2124,6 +2457,9 @@ final class ArchiveSession: ObservableObject {
         // A new password saved is the one that reads the archive now.
         let changed = protection
         let password = changed == nil ? old.password : changed?.password
+        // Back where 存储 was chosen, inside nested archives too.
+        let back = saveReturn ?? location
+        saveReturn = nil
         Task.detached(priority: .userInitiated) {
             let stamp = Result { try FileStamp(url) }
             let r = Result { try Engine.open(url, password: password) }
@@ -2132,15 +2468,17 @@ final class ArchiveSession: ObservableObject {
                 switch r {
                 case .success(let (handle, info)):
                     self.openedStamp = stamp
-                    var l = Level(url: url, title: old.title, handle: handle, info: info,
+                    var l = Level(url: url, identity: "", title: old.title, handle: handle, info: info,
                                   tree: Tree(entries: info.entries), password: password)
-                    l.folder = old.folder
+                    l.folder = back.nested.isEmpty ? back.folder : old.folder
                     while !l.folder.isEmpty && l.tree.node(at: l.folder) == nil {
                         l.folder = (l.folder as NSString).deletingLastPathComponent
                     }
                     self.drafts = [:]
                     self.protection = nil
                     self.undoManager.removeAllActions()
+                    // Nested archives read from the old file: entries numbered anew.
+                    self.opened = [:]
                     self.levels = [l]
                     let gone = self.selection.filter { l.tree.node(at: $0) == nil }
                     if !gone.isEmpty { self.selection.subtract(gone) }
@@ -2160,7 +2498,11 @@ final class ArchiveSession: ObservableObject {
                     }
                     let then = self.afterSave
                     self.afterSave = nil
-                    then?()
+                    if let then {
+                        then()
+                    } else if !back.nested.isEmpty, case .browsing = self.phase {
+                        self.travel(to: back)
+                    }
                 case .failure(let e):
                     self.phase = .problem(Self.problem(for: e, name: self.displayName, archive: url))
                 }
@@ -2211,7 +2553,7 @@ final class ArchiveSession: ObservableObject {
                                                   detail: "\(url.path) lists differently after the move", closesWindow: true))
                 case .success(let (handle, info)):
                     self.openedStamp = stamp
-                    var l = Level(url: url, title: url.lastPathComponent, handle: handle, info: info,
+                    var l = Level(url: url, identity: "", title: url.lastPathComponent, handle: handle, info: info,
                                   tree: old.tree, password: password)
                     l.folder = self.levels[0].folder
                     self.levels[0] = l

@@ -173,7 +173,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             menu.addItem(.separator())
             let revert = menu.addItem(withTitle: String(localized: "Revert to Saved"), action: #selector(revert), keyEquivalent: "")
             revert.target = self
-            revert.isEnabled = session.canEdit
+            revert.isEnabled = session.canSave
         }
         return menu
     }
@@ -421,7 +421,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     /// chosen meanwhile (inside an archive in this one, a card up) would
     /// have nothing to act on.
     func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
-        session.canEdit ? session.undoManager : nil
+        session.canUndo ? session.undoManager : nil
     }
 
     func newFolder() {
@@ -594,7 +594,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     /// 设置密码…: recorded as an edit, written by 存储.
     func askPassword() {
-        guard let window, session.canEdit, let encryption = session.encryption, let l = session.current else { return }
+        guard let window, session.canSetPassword, let encryption = session.encryption, let l = session.current else { return }
         let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
         let close = { [weak window, weak sheet] in
             if let sheet { window?.endSheet(sheet) }
@@ -630,7 +630,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     // MARK: Saving
 
     func saveAs() {
-        guard let window, session.canEdit, session.isEdited else { return }
+        guard let window, session.canSave else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = session.displayName
         panel.directoryURL = session.archiveURL.deletingLastPathComponent()

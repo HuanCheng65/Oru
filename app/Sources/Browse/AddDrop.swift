@@ -15,6 +15,9 @@ struct AddDrop: DropDelegate {
     let deliver: ([URL]) -> Void
     /// Set while a drop it would take hovers over it, to highlight it.
     var targeted: Binding<Bool>? = nil
+    /// The level `folder` is in, for a path bar item: a folder of an
+    /// archive around the one shown takes no drop, edits going to the one shown.
+    var level: Int? = nil
 
     func dropEntered(info: DropInfo) {
         if validateDrop(info: info) { targeted?.wrappedValue = true }
@@ -32,6 +35,7 @@ struct AddDrop: DropDelegate {
 
     func validateDrop(info: DropInfo) -> Bool {
         guard session.canEdit else { return false }
+        if let level, level != session.levels.count - 1 { return false }
         if DragFiles.draggingOut { return inside != nil }
         return info.hasItemsConforming(to: [.fileURL])
     }
@@ -92,9 +96,9 @@ struct AddDrop: DropDelegate {
 extension View {
     /// Takes drops for `folder` of the workspace: files from elsewhere are
     /// added there, the archive's own items moved (copied with Option) there.
-    func dropsIn(_ session: ArchiveSession, folder: String, targeted: Binding<Bool>? = nil) -> some View {
+    func dropsIn(_ session: ArchiveSession, folder: String, level: Int? = nil, targeted: Binding<Bool>? = nil) -> some View {
         onDrop(of: [.fileURL], delegate: AddDrop(session: session, folder: folder, deliver: { [session] urls in
             session.onAddRequest?(urls, folder)
-        }, targeted: targeted))
+        }, targeted: targeted, level: level))
     }
 }

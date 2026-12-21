@@ -52,15 +52,15 @@ struct EditCommands: Commands {
         CommandGroup(replacing: .saveItem) {
             Button("Save") { state.keyWorkspace?.session.save() }
                 .keyboardShortcut("s")
-                .disabled(!state.isEdited || !state.canEdit)
+                .disabled(!state.canSave)
             Button("Save As…") { state.keyWorkspace?.saveAs() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
-                .disabled(!state.isEdited || !state.canEdit)
+                .disabled(!state.canSave)
             Button("Revert to Saved") { state.keyWorkspace?.session.revert() }
-                .disabled(!state.isEdited || !state.canEdit)
+                .disabled(!state.canSave)
             Divider()
             Button("Set Password…") { state.keyWorkspace?.askPassword() }
-                .disabled(!state.canEdit)
+                .disabled(!state.canSetPassword)
         }
     }
 }

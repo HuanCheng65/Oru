@@ -591,10 +591,12 @@ private struct PasswordView: View {
     /// said outright, since the new one was typed just before.
     private var title: String {
         if wrong { return String(localized: "Incorrect password") }
-        if session.isPasswordForSave, session.protection != nil {
-            return String(localized: "Enter the current password for \(Format.quoted(session.displayName))")
+        // The archive asking may be one inside the opened file.
+        let name = session.current?.title ?? session.displayName
+        if session.isPasswordForSave, session.protection != nil, session.levels.count == 1 {
+            return String(localized: "Enter the current password for \(Format.quoted(name))")
         }
-        return String(localized: "Enter the password for \(Format.quoted(session.displayName))")
+        return String(localized: "Enter the password for \(Format.quoted(name))")
     }
 
     private func submit() {

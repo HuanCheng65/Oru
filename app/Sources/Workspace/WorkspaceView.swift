@@ -243,7 +243,7 @@ private struct PathBarItem: View {
         .contentShape(Rectangle())
         .onTapGesture { if !last { session.go(to: crumb) } }
         // Inside an archive in this one nothing is edited, so nothing is taken.
-        .dropsIn(session, folder: crumb.folder, targeted: $targeted)
+        .dropsIn(session, folder: crumb.folder, level: crumb.level, targeted: $targeted)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(last ? [] : .isButton)
     }
