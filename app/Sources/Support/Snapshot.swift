@@ -499,7 +499,8 @@ enum Snapshot {
             views(in: s.contentView).compactMap { ($0 as? NSTextField).flatMap { $0.isEditable ? nil : $0.stringValue } }
                 .filter { !$0.isEmpty }.joined(separator: " / ")
         } ?? "-"
-        let toolbar = w.toolbar?.items.map(\.itemIdentifier.rawValue).joined(separator: "|") ?? "-"
+        // Hidden items (存储 with nothing to save) marked -.
+        let toolbar = w.toolbar?.items.map { ($0.isHidden ? "-" : "") + $0.itemIdentifier.rawValue }.joined(separator: "|") ?? "-"
         let line = "\(label)\tedited=\(edited)\ttoolbar=\(toolbar)\ttitle=\(w.title)|\(w.subtitle)\ttree=\(tree)\tsheet=\(sheet)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\trows=\(rows)\tfocus=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "-")\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\tenc=\(session.flatMap { $0.encryption.map { "\($0)" } } ?? "-")\n"
         let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
         let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""

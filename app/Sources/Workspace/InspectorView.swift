@@ -129,7 +129,7 @@ struct InspectorView: View {
                     if nodes.count == 1 {
                         Button { session.open(nodes[0]) } label: { Text("Open").frame(maxWidth: .infinity) }
                     }
-                    Button { chooseDestination() } label: { Text("Extract To…").frame(maxWidth: .infinity) }
+                    Button { extractSelected(of: session) } label: { Text("Extract To…").frame(maxWidth: .infinity) }
                 }
                 .controlSize(.regular)
                 .buttonBorderShape(.capsule)
@@ -352,14 +352,18 @@ struct InspectorView: View {
     }
 
     /// 解压到…: the selection, into a folder the user picks.
-    private func chooseDestination() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = String(localized: "Extract")
-        panel.directoryURL = session.archiveURL.deletingLastPathComponent()
-        guard panel.runModal() == .OK, let dest = panel.url else { return }
-        session.extractSelected(to: dest)
-    }
+}
+
+/// 解压到…: the selection, into a folder chosen in the system's panel
+/// (the inspector's button and the toolbar's).
+@MainActor
+func extractSelected(of session: ArchiveSession) {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.canCreateDirectories = true
+    panel.prompt = String(localized: "Extract")
+    panel.directoryURL = session.archiveURL.deletingLastPathComponent()
+    guard panel.runModal() == .OK, let dest = panel.url else { return }
+    session.extractSelected(to: dest)
 }

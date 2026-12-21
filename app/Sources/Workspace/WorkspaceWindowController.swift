@@ -35,6 +35,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     /// With edits not yet saved, 存储 joins 全部解压 and takes its emphasis;
     /// 复原 is in the title's menu and the File menu.
     private static let saveItem = NSToolbarItem.Identifier("save")
+    // Offered in 自定义工具栏… only.
+    private static let extractToItem = NSToolbarItem.Identifier("extractTo")
+    private static let newFolderItem = NSToolbarItem.Identifier("newFolder")
+    private static let deleteItem = NSToolbarItem.Identifier("delete")
+    private static let quickLookItem = NSToolbarItem.Identifier("quickLook")
+    private static let passwordItem = NSToolbarItem.Identifier("password")
     private weak var navigation: NSToolbarItemGroup?
     private static let searchItem = NSToolbarItem.Identifier("search")
     private weak var searchField: NSSearchField?
@@ -68,6 +74,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         let toolbar = NSToolbar(identifier: "workspace")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = true
+        toolbar.autosavesConfiguration = true
         window.toolbar = toolbar
         session.onClose = { [weak self] in self?.close() }
         session.onAddRequest = { [weak self] urls, folder in self?.add(urls, into: folder) }
@@ -242,12 +250,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         guard let toolbar = window?.toolbar else { return }
         let edited = session.isEdited
         extractAllButton?.style = edited ? .plain : .prominent
-        let saving = toolbar.items.firstIndex { $0.itemIdentifier == Self.saveItem }
-        if edited, saving == nil {
-            toolbar.insertItem(withItemIdentifier: Self.saveItem, at: toolbar.items.count)
-        } else if !edited, let i = saving {
-            toolbar.removeItem(at: i)
-        }
+        // Kept in the toolbar, where the user may have moved it, and shown
+        // while there is something to save.
+        toolbar.items.first { $0.itemIdentifier == Self.saveItem }?.isHidden = !edited
     }
 
     // MARK: Card
@@ -302,11 +307,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.navigationItem, Self.titleItem, .flexibleSpace, Self.viewModeItem, Self.searchItem, Self.extractAllItem]
+        [Self.navigationItem, Self.titleItem, .flexibleSpace, Self.viewModeItem, Self.searchItem, Self.extractAllItem, Self.saveItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar) + [Self.saveItem]
+        toolbarDefaultItemIdentifiers(toolbar)
+            + [Self.extractToItem, Self.newFolderItem, Self.deleteItem, Self.quickLookItem, Self.passwordItem,
+               .toggleInspector, .space, .flexibleSpace]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -371,11 +378,43 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             item.style = .prominent
             item.target = self
             item.action = #selector(save)
+            item.isHidden = !session.isEdited
             return item
+        case Self.extractToItem:
+            return button(id, symbol: "square.and.arrow.down", label: String(localized: "Extract To…"), action: #selector(extractTo))
+        case Self.newFolderItem:
+            return button(id, symbol: "folder.badge.plus", label: String(localized: "New Folder"), action: #selector(newFolderFromToolbar))
+        case Self.deleteItem:
+            return button(id, symbol: "trash", label: String(localized: "Delete"), action: #selector(deleteFromToolbar))
+        case Self.quickLookItem:
+            return button(id, symbol: "eye", label: String(localized: "Quick Look"), action: #selector(quickLookFromToolbar))
+        case Self.passwordItem:
+            return button(id, symbol: "lock", label: String(localized: "Set Password…"), action: #selector(passwordFromToolbar))
         default:
             return nil
         }
     }
+
+    /// A toolbar button for a command also in a menu.
+    private func button(_ id: NSToolbarItem.Identifier, symbol: String, label: String, action: Selector) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: id)
+        guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label) else {
+            preconditionFailure("no symbol \(symbol)")
+        }
+        item.image = image
+        item.label = label
+        item.toolTip = label
+        item.isBordered = true
+        item.target = self
+        item.action = action
+        return item
+    }
+
+    @objc private func extractTo() { extractSelected(of: session) }
+    @objc private func newFolderFromToolbar() { newFolder() }
+    @objc private func deleteFromToolbar() { deleteSelected() }
+    @objc private func quickLookFromToolbar() { toggleQuickLook() }
+    @objc private func passwordFromToolbar() { askPassword() }
 
     @objc private func extractAll() { session.extractAll() }
     @objc private func revert() { session.revert() }
@@ -401,8 +440,15 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
         if item.itemIdentifier == Self.searchItem { return session.current != nil }
-        if case .browsing = session.phase { return session.current != nil }
-        return false
+        guard case .browsing = session.phase, session.current != nil else { return false }
+        switch item.itemIdentifier {
+        // Where edits are refused for the format alone, they say how to edit it.
+        case Self.newFolderItem: return session.canEdit || session.explainsReadOnly
+        case Self.deleteItem: return (session.canEdit || session.explainsReadOnly) && !session.selection.isEmpty
+        case Self.extractToItem, Self.quickLookItem: return !session.selection.isEmpty
+        case Self.passwordItem: return session.canSetPassword
+        default: return true
+        }
     }
 
     // MARK: Quick Look

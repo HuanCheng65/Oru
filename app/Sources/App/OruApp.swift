@@ -21,6 +21,8 @@ struct OruApp: App {
             EditCommands(state: AppState.shared)
             EncodingCommand(state: AppState.shared)
             GoCommands(state: AppState.shared)
+            // 显示 › 自定义工具栏… for the workspace's toolbar.
+            ToolbarCommands()
             // No sidebar and no help book: drop the default items that would do nothing.
             CommandGroup(replacing: .sidebar) {}
             CommandGroup(replacing: .help) {}
