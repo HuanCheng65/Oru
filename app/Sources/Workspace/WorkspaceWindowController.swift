@@ -67,6 +67,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         session.onAddRequest = { [weak self] urls, folder in self?.add(urls, into: folder) }
         session.onRenameRequest = { [weak self] path in self?.beginRename(path) }
         session.onSavedAs = { [weak self] url in self?.openSavedCopy(url) }
+        session.watchesOpenedFiles = true
+        session.onOpenedFileChanged = { [weak self] name, update in self?.askToPutBack(name, update) ?? false }
+        // A copy saved while another sheet was up is offered once it ends.
+        NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification, object: window)
+            .sink { [weak session] _ in DispatchQueue.main.async { session?.openedCopiesChanged() } }
+            .store(in: &observers)
         session.$draft.sink { [weak self] _ in DispatchQueue.main.async { self?.editsChanged() } }.store(in: &observers)
         // Changes land after the publisher fires: read the new state on the next turn.
         session.$phase.sink { [weak self] _ in DispatchQueue.main.async { self?.phaseChanged() } }.store(in: &observers)
@@ -409,6 +415,20 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             default: break
             }
         }
+    }
+
+    /// A file opened from the archive was saved in its app. False when a
+    /// sheet is already up: asked again once it ends.
+    private func askToPutBack(_ name: String, _ update: @escaping () -> Void) -> Bool {
+        guard let window, window.attachedSheet == nil else { return false }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Update \(Format.quoted(name)) in the archive?")
+        alert.addButton(withTitle: String(localized: "Update"))
+        alert.addButton(withTitle: String(localized: "Don’t Update"))
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn { update() }
+        }
+        return true
     }
 
     // MARK: Saving

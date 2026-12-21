@@ -312,6 +312,9 @@ enum Snapshot {
                     field.stringValue = arg
                 }
             case "newfolder": workspace((replacement ?? window)())?.newFolder()
+            case "openfile":
+                // Opens an item in its default app, as a double click does.
+                if let s = session, let n = s.current?.tree.node(at: arg) { s.open(n) }
             case "save": session?.save()
             case "saveas": session?.save(to: URL(fileURLWithPath: arg))
             case "revert": session?.revert()

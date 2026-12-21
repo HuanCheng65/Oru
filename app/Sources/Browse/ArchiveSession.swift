@@ -78,7 +78,13 @@ final class ArchiveSession: ObservableObject {
         didSet { AppState.shared.refresh() }
     }
     @Published private(set) var phase: Phase = .loading {
-        didSet { AppState.shared.refresh() }
+        didSet {
+            AppState.shared.refresh()
+            // A copy saved while a card was up is offered now.
+            if case .browsing = phase, !openedCopies.isEmpty, oldValue != phase {
+                DispatchQueue.main.async { [weak self] in self?.openedCopiesChanged() }
+            }
+        }
     }
 
     /// The names can be re-read in another encoding: only while the list
@@ -942,6 +948,8 @@ final class ArchiveSession: ObservableObject {
         }
         sink?.cancel()
         thumbnails.stop()
+        for copy in openedCopies { copy.cancel() }
+        openedCopies = []
         onClose?()
     }
 
@@ -1036,7 +1044,16 @@ final class ArchiveSession: ObservableObject {
         }
         materialize([node], outlivesWindow: true) { [weak self] r in
             switch r {
-            case .success(let urls): NSWorkspace.shared.open(urls[0])
+            case .success(let urls):
+                self?.watch(urls[0], as: node.path)
+                #if DEBUG
+                // The snapshot harness edits the copy itself, no app on screen.
+                if ProcessInfo.processInfo.environment["PZ_NO_LAUNCH"] != nil {
+                    NSLog("Snapshot: opened copy %@", urls[0].path)
+                    return
+                }
+                #endif
+                NSWorkspace.shared.open(urls[0])
             case .failure(let e):
                 guard let self else { return }
                 self.phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
@@ -1402,6 +1419,7 @@ final class ArchiveSession: ObservableObject {
             })
         }
         levels[0].folder = moved(levels[0].folder)
+        for copy in openedCopies { copy.path = moved(copy.path) }
         change(to: items, name: String(localized: "Rename"))
     }
 
@@ -1418,6 +1436,122 @@ final class ArchiveSession: ObservableObject {
         selection = [path]
         cursor = path
         return path
+    }
+
+    // MARK: - Files opened in other apps
+
+    /// Set by the workspace, where edits are made: a file opened from the
+    /// archive and saved in its app can then be put back in.
+    var watchesOpenedFiles = false
+    /// Asks whether to put a changed copy back (更新压缩包中的“…”？): the
+    /// item's name, and what 更新 runs. False when it cannot ask now (a
+    /// sheet is up): the change is offered again later.
+    var onOpenedFileChanged: ((String, @escaping () -> Void) -> Bool)?
+
+    /// A copy opened in another app, and how it was when last offered.
+    private final class OpenedCopy {
+        var path: String
+        let url: URL
+        var stamp: FileStamp
+        /// The folder: an editor saving by putting a new file in place.
+        let folderWatcher: DispatchSourceFileSystemObject
+        /// The file: an editor writing into it. Made again for each new file.
+        var fileWatcher: DispatchSourceFileSystemObject?
+
+        init(path: String, url: URL, stamp: FileStamp, folderWatcher: DispatchSourceFileSystemObject) {
+            self.path = path
+            self.url = url
+            self.stamp = stamp
+            self.folderWatcher = folderWatcher
+        }
+
+        func cancel() {
+            folderWatcher.cancel()
+            fileWatcher?.cancel()
+        }
+    }
+
+    private var openedCopies: [OpenedCopy] = []
+
+    /// Follows `url`, the copy of the item at `path`, for saves.
+    private func watch(_ url: URL, as path: String) {
+        guard watchesOpenedFiles, canEdit else { return }
+        let stamp: FileStamp
+        do {
+            stamp = try FileStamp(url)
+        } catch {
+            // The copy opens all the same; only putting it back is lost.
+            NSLog("Oru: cannot follow %@ for saves: %@", url.path, String(describing: error))
+            return
+        }
+        guard let folderWatcher = watcher(for: url.deletingLastPathComponent(), events: .write) else { return }
+        let copy = OpenedCopy(path: path, url: url, stamp: stamp, folderWatcher: folderWatcher)
+        openedCopies.append(copy)
+        watchFile(of: copy)
+    }
+
+    /// A watcher calling `openedCopiesChanged` on `events` at `url`; nil
+    /// (logged) when it cannot be opened.
+    private func watcher(for url: URL, events: DispatchSource.FileSystemEvent) -> DispatchSourceFileSystemObject? {
+        let fd = Darwin.open(url.path, O_EVTONLY)
+        guard fd >= 0 else {
+            NSLog("Oru: cannot watch %@: %s", url.path, strerror(errno))
+            return nil
+        }
+        let w = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: events, queue: .main)
+        w.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.openedCopiesChanged() }
+        }
+        w.setCancelHandler { Darwin.close(fd) }
+        w.resume()
+        return w
+    }
+
+    /// Watches the file now at the copy's place, which a save by
+    /// replacement has made a new one.
+    private func watchFile(of copy: OpenedCopy) {
+        copy.fileWatcher?.cancel()
+        copy.fileWatcher = watcher(for: copy.url, events: [.write, .extend, .delete, .rename])
+    }
+
+    /// Offers each copy saved since it was last offered. Runs on every
+    /// change seen, and again once the window can ask.
+    func openedCopiesChanged() {
+        for copy in openedCopies {
+            // Mid-save the file may be briefly gone; the next event has it.
+            guard let now = try? FileStamp(copy.url) else { continue }
+            if now.inode != copy.stamp.inode { watchFile(of: copy) }
+            guard now != copy.stamp else { continue }
+            guard canEdit, let node = current?.tree.node(at: copy.path), !node.isDir else { continue }
+            // Already put back: saving reads it as it is then.
+            if node.source == copy.url {
+                copy.stamp = now
+                continue
+            }
+            let url = copy.url
+            guard let asked = onOpenedFileChanged?(node.name, { [weak self] in self?.putBack(url) }) else { return }
+            if asked { copy.stamp = now }
+        }
+    }
+
+    /// The copy edited in another app takes its item's place, as an edit.
+    private func putBack(_ url: URL) {
+        guard canEdit, let copy = openedCopies.first(where: { $0.url == url }),
+              let i = editItems.firstIndex(where: { $0.path == copy.path && !$0.isDir }) else { return }
+        let v: URLResourceValues
+        do {
+            v = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        } catch {
+            phase = .problem(Problem(title: String(localized: "Can’t add to \(Format.quoted(displayName))"),
+                                     message: nil, detail: String(describing: error)))
+            return
+        }
+        var items = editItems
+        items[i] = TreeItem(path: copy.path, isDir: false, size: v.fileSize.map(UInt64.init),
+                            mtime: v.contentModificationDate.map { Int64($0.timeIntervalSince1970) },
+                            entryIndex: nil, storedPath: nil, source: url, pending: true)
+        change(to: items, name: String(localized: "Update"))
+        thumbnails.forget([copy.path])
     }
 
     /// 复原: back to the archive as saved, edits dropped.

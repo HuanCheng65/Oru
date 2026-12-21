@@ -1129,6 +1129,22 @@
         }
       }
     },
+    "Don’t Update": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "不更新"
+          }
+        }
+      }
+    },
     "Drop archives to extract, or files and folders to compress": {
       "localizations": {
         "zh-Hans": {
@@ -3256,6 +3272,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Unicode（UTF-8）"
+          }
+        }
+      }
+    },
+    "Update": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更新"
+          }
+        }
+      }
+    },
+    "Update %@ in the archive?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新压缩包中的%@？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "要更新壓縮檔中的%@嗎？"
           }
         }
       }
