@@ -2168,7 +2168,57 @@ final class ArchiveSession: ObservableObject {
                 return
             }
         }
+        // Each archive is written whole beside the file it was read from
+        // (the opened one beside its destination), the inner ones kept until
+        // the opened one is written: about as large as now, plus what is added.
+        do {
+            let needs = try plan.map { key -> Need in
+                guard let l = level(at: key) else { preconditionFailure("an edited archive at \(key) was never read") }
+                let added = items(of: l).filter { $0.source != nil && !$0.isDir }.compactMap(\.size).reduce(0, +)
+                let folder = key.isEmpty ? (to ?? archiveURL).deletingLastPathComponent() : l.url.deletingLastPathComponent()
+                return Need(folder: folder, bytes: try Self.fileSize(l.url) + added)
+            }
+            if let short = try Self.shortfall(needs) {
+                failed(Self.lowSpace(short), nil)
+                return
+            }
+        } catch {
+            failed(nil, String(describing: error))
+            return
+        }
         write(plan, to: to)
+    }
+
+    /// Bytes about to be written into a folder.
+    private struct Need {
+        let folder: URL
+        let bytes: UInt64
+    }
+
+    /// The first disk among `needs` without room for what they write
+    /// there and `Engine.spaceFloor` more: what is needed, and what is free.
+    nonisolated private static func shortfall(_ needs: [Need]) throws -> (needed: UInt64, free: UInt64)? {
+        var disks: [URL: (needed: UInt64, free: UInt64)] = [:]
+        for n in needs {
+            let v = try n.folder.resourceValues(forKeys: [.volumeURLKey, .volumeAvailableCapacityForImportantUsageKey])
+            guard let disk = v.volume, let free = v.volumeAvailableCapacityForImportantUsage else {
+                throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: n.folder.path,
+                                                               NSLocalizedDescriptionKey: "the free space of its disk is not known"])
+            }
+            disks[disk, default: (Engine.spaceFloor, UInt64(max(free, 0)))].needed += n.bytes
+        }
+        return disks.values.first { $0.free < $0.needed }
+    }
+
+    nonisolated private static func lowSpace(_ s: (needed: UInt64, free: UInt64)) -> String {
+        String(localized: "This needs about \(Format.size(s.needed)) of free space, and only \(Format.size(s.free)) is left.")
+    }
+
+    nonisolated private static func fileSize(_ url: URL) throws -> UInt64 {
+        guard let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: url.path])
+        }
+        return size.uint64Value
     }
 
     /// The archives a save writes, innermost first: each edited one and
@@ -2356,13 +2406,22 @@ final class ArchiveSession: ObservableObject {
             phase = .password(wrong: false)
             return
         }
-        convert(root.handle, info: root.info, password: root.password, plan: plan, scratch: nil)
+        convert(root.handle, info: root.info, password: root.password, plan: plan, source: archiveURL, scratch: nil)
     }
 
     /// 存储为… unedited, kept as stored: the file itself, copied.
     private func copy(to url: URL) {
         let source = archiveURL
         let title = String(localized: "Can’t save \(Format.quoted(displayName))")
+        do {
+            if let short = try Self.shortfall([Need(folder: url.deletingLastPathComponent(), bytes: try Self.fileSize(source))]) {
+                phase = .problem(Problem(title: title, message: Self.lowSpace(short), detail: nil))
+                return
+            }
+        } catch {
+            phase = .problem(Problem(title: title, message: nil, detail: String(describing: error)))
+            return
+        }
         phase = .saving(0)
         Task.detached(priority: .userInitiated) {
             // Beside the target, so that replacing it is one rename.
@@ -2402,7 +2461,8 @@ final class ArchiveSession: ObservableObject {
             await MainActor.run {
                 switch r {
                 case .success(let (handle, info)):
-                    self.convert(handle, info: info, password: password, plan: plan, scratch: written.deletingLastPathComponent())
+                    self.convert(handle, info: info, password: password, plan: plan, source: written,
+                                 scratch: written.deletingLastPathComponent())
                 case .failure(let e):
                     Self.remove(written.deletingLastPathComponent())
                     self.phase = .problem(Problem(title: String(localized: "Can’t save \(Format.quoted(self.displayName))"),
@@ -2415,8 +2475,9 @@ final class ArchiveSession: ObservableObject {
     /// Makes the archive `handle` reads, with `password`, anew as `plan`
     /// says: every file extracted to a temporary folder, then compressed
     /// as 压缩 does, into a folder beside the target and moved there.
-    /// `scratch`: a folder of the window's to remove after.
-    private func convert(_ handle: ArchiveHandle, info: ArchiveInfo, password: String?, plan: SaveAsPlan, scratch: URL?) {
+    /// `source`: the file read (a split one's first part); `scratch`: a
+    /// folder of the window's to remove after.
+    private func convert(_ handle: ArchiveHandle, info: ArchiveInfo, password: String?, plan: SaveAsPlan, source: URL, scratch: URL?) {
         let newPassword: String?
         switch plan.password {
         case .none: newPassword = nil
@@ -2427,6 +2488,25 @@ final class ArchiveSession: ObservableObject {
         }
         let title = String(localized: "Can’t save \(Format.quoted(displayName))")
         let extracted = windowTemps.newFolder()
+        // Everything extracted, then the new archive, about as large as the
+        // one read (a split one's parts taken as its first). Sizes not
+        // recorded count as nothing: the extraction itself stops short of
+        // a full disk.
+        do {
+            if let short = try Self.shortfall([Need(folder: extracted, bytes: info.totalSize ?? 0),
+                                               Need(folder: plan.target.deletingLastPathComponent(),
+                                                    bytes: try Self.fileSize(source) * UInt64(info.volumes))]) {
+                if let scratch { Self.remove(scratch) }
+                Self.remove(extracted)
+                phase = .problem(Problem(title: title, message: Self.lowSpace(short), detail: nil))
+                return
+            }
+        } catch {
+            if let scratch { Self.remove(scratch) }
+            Self.remove(extracted)
+            phase = .problem(Problem(title: title, message: nil, detail: String(describing: error)))
+            return
+        }
         let staging: URL
         do {
             staging = try Placement.makeCompressStaging(for: plan.target)
