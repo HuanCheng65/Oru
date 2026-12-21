@@ -1266,13 +1266,90 @@ final class ArchiveSession: ObservableObject {
             || name == ".Spotlight-V100" || name == ".Trashes" || name == ".fseventsd"
     }
 
-    enum Clash { case replace, keepBoth }
+    /// What to do with an item whose name is taken where it goes. 合并 is
+    /// offered only when both are folders.
+    enum Clash { case replace, keepBoth, merge }
+
+    /// A name taken where an item goes; `folders` when both are folders,
+    /// which can be merged.
+    struct Clashing {
+        let name: String
+        let folders: Bool
+    }
+
+    /// Whether the item named `name` in `folder` is a folder (one with no
+    /// entry of its own included); nil when there is none.
+    private func isFolder(_ name: String, in folder: String, items: [TreeItem]) -> Bool? {
+        let path = Self.joined(folder, name).lowercased()
+        var found: Bool?
+        for i in items {
+            let p = i.path.lowercased()
+            if p == path { return i.isDir }
+            if p.hasPrefix(path + "/") { found = true }
+        }
+        return found
+    }
 
     /// The names among `urls` already used in `folder` (ignoring case).
-    func clashes(_ urls: [URL], in folder: String) -> [String] {
-        let taken = takenNames(in: folder, items: editItems)
-        return urls.map { Self.windowsSafe($0.lastPathComponent) }
-            .filter { !Self.isJunk($0) && taken.contains($0.lowercased()) }
+    func clashes(_ urls: [URL], in folder: String) -> [Clashing] {
+        let items = editItems
+        let taken = takenNames(in: folder, items: items)
+        return urls.compactMap { url in
+            let name = Self.windowsSafe(url.lastPathComponent)
+            guard !Self.isJunk(name), taken.contains(name.lowercased()) else { return nil }
+            let dir = (try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])).map { $0.isDirectory == true && $0.isSymbolicLink != true }
+            return Clashing(name: name, folders: dir == true && isFolder(name, in: folder, items: items) == true)
+        }
+    }
+
+    /// Puts `incoming` (final paths) into `items`, as Finder's 合并 does: a
+    /// folder meeting a folder of the same name becomes one with it (its
+    /// contents go on under the folder already there, whose name they take);
+    /// anything else of the same name gives way to what comes in.
+    private static func merge(_ incoming: [TreeItem], into items: inout [TreeItem], replaced: inout [String]) {
+        // Every path there now, folders implied by their contents included.
+        var present: [String: (path: String, isDir: Bool)] = [:]
+        for i in items {
+            present[i.path.lowercased()] = (i.path, i.isDir)
+            var up = (i.path as NSString).deletingLastPathComponent
+            while !up.isEmpty, present[up.lowercased()] == nil {
+                present[up.lowercased()] = (up, true)
+                up = (up as NSString).deletingLastPathComponent
+            }
+        }
+        var gone = Set<String>()
+        var renames: [(String, String)] = []
+        var added: [TreeItem] = []
+        // Folders before what they hold.
+        for var item in incoming.sorted(by: { $0.path.split(separator: "/").count < $1.path.split(separator: "/").count }) {
+            for (from, to) in renames where item.path.lowercased().hasPrefix(from.lowercased() + "/") {
+                item.path = to + item.path.dropFirst(from.count)
+                break
+            }
+            let key = item.path.lowercased()
+            if let there = present[key] {
+                if there.isDir && item.isDir {
+                    if there.path != item.path { renames.insert((item.path, there.path), at: 0) }
+                    continue
+                }
+                gone.insert(key)
+                replaced.append(there.path)
+                for k in present.keys where k.hasPrefix(key + "/") { present[k] = nil }
+            }
+            present[key] = (item.path, item.isDir)
+            added.append(item)
+        }
+        if !gone.isEmpty {
+            items.removeAll { i in
+                var p = i.path.lowercased()
+                while !p.isEmpty {
+                    if gone.contains(p) { return true }
+                    p = (p as NSString).deletingLastPathComponent
+                }
+                return false
+            }
+        }
+        items += added
     }
 
     /// The name an added file is stored under, as compressing stores it
@@ -1316,6 +1393,11 @@ final class ArchiveSession: ObservableObject {
                 guard !Self.isJunk(name) else { continue }
                 if takenNames(in: folder, items: items).contains(name.lowercased()) {
                     switch clash {
+                    case .merge:
+                        var incoming: [TreeItem] = []
+                        try Self.read(url, as: Self.joined(folder, name), into: &incoming)
+                        Self.merge(incoming, into: &items, replaced: &replaced)
+                        continue
                     case .replace:
                         let lower = name.lowercased()
                         guard let existing = names(in: folder, items: items).first(where: { $0.lowercased() == lower }) else {
@@ -1454,15 +1536,19 @@ final class ArchiveSession: ObservableObject {
     }
 
     /// The names of `paths` already used in `folder` by other items.
-    func clashes(moving paths: [String], into folder: String, copy: Bool) -> [String] {
+    func clashes(moving paths: [String], into folder: String, copy: Bool) -> [Clashing] {
+        let items = editItems
         let moving = movable(paths, into: folder, copy: copy)
         let own = Set(moving.map { $0.lowercased() })
-        let taken = Set(names(in: folder, items: editItems).filter { !own.contains(Self.joined(folder, $0).lowercased()) }
+        let taken = Set(names(in: folder, items: items).filter { !own.contains(Self.joined(folder, $0).lowercased()) }
             .map { $0.lowercased() })
         return moving.filter { p in
             // A copy into its own folder is named anew (“名称 副本”).
             !(copy && (p as NSString).deletingLastPathComponent == folder) && taken.contains((p as NSString).lastPathComponent.lowercased())
-        }.map { ($0 as NSString).lastPathComponent }
+        }.map { p in
+            let name = (p as NSString).lastPathComponent
+            return Clashing(name: name, folders: current?.tree.node(at: p)?.isDir == true && isFolder(name, in: folder, items: items) == true)
+        }
     }
 
     /// Moves the items at `paths` into `folder`, or with `copy` puts copies
@@ -1480,12 +1566,15 @@ final class ArchiveSession: ObservableObject {
             let isDir = current?.tree.node(at: p)?.isDir ?? false
             var name = (p as NSString).lastPathComponent
             let from = (p as NSString).deletingLastPathComponent
+            var merging = false
             if copy && from == folder {
                 name = copyName(name, isDir: isDir, in: folder, items: items)
             } else if let existing = names(in: folder, items: items).first(where: { $0.lowercased() == name.lowercased() }),
                       Self.joined(folder, existing) != p {
                 switch clash {
-                case .replace:
+                case .merge where isDir && isFolder(existing, in: folder, items: items) == true:
+                    merging = true
+                case .replace, .merge:
                     let old = Self.joined(folder, existing)
                     replaced.append(old)
                     items.removeAll { $0.path == old || $0.path.hasPrefix(old + "/") }
@@ -1494,25 +1583,38 @@ final class ArchiveSession: ObservableObject {
                 }
             }
             let target = Self.joined(folder, name)
-            if copy {
-                let inside = items.filter { $0.path == p || $0.path.hasPrefix(p + "/") }
-                for var item in inside {
-                    item.path = target + item.path.dropFirst(p.count)
+            // What goes there: the item and what it holds, at their new paths.
+            var going = items.filter { $0.path == p || $0.path.hasPrefix(p + "/") }.map { item -> TreeItem in
+                var item = item
+                item.path = target + item.path.dropFirst(p.count)
+                if copy {
                     item.pending = true
                     // A folder's copy is a new folder; its files are copies of theirs.
                     if item.isDir { item.entryIndex = nil; item.storedPath = nil }
-                    items.append(item)
+                } else if item.path == target {
+                    item.pending = true
                 }
-                if !inside.contains(where: { $0.path == p }) {
-                    items.append(TreeItem(path: target, isDir: true, size: nil, mtime: nil, entryIndex: nil, storedPath: nil, pending: true))
-                }
-            } else {
-                Self.relocate(&items, from: p, to: target)
+                return item
+            }
+            // A folder with no entry of its own gets one, to show it moved.
+            if !going.contains(where: { $0.path == target }) {
+                going.append(TreeItem(path: target, isDir: true, size: nil, mtime: nil, entryIndex: nil, storedPath: nil, pending: true))
+            }
+            if !copy {
+                items.removeAll { $0.path == p || $0.path.hasPrefix(p + "/") }
                 moves.append((p, target))
                 // A folder left empty stays, as in Finder.
                 if !from.isEmpty && !items.contains(where: { $0.path == from || $0.path.hasPrefix(from + "/") }) {
                     items.append(TreeItem(path: from, isDir: true, size: nil, mtime: nil, entryIndex: nil, storedPath: nil))
                 }
+            }
+            if merging {
+                // The folder they came in goes into the one there: they are
+                // what shows the move.
+                for i in going.indices { going[i].pending = true }
+                Self.merge(going, into: &items, replaced: &replaced)
+            } else {
+                items += going
             }
             made.append(target)
         }

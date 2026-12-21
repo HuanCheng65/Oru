@@ -2051,6 +2051,22 @@
         }
       }
     },
+    "Merge": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合并"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "合併"
+          }
+        }
+      }
+    },
     "Missing part %@": {
       "localizations": {
         "zh-Hans": {

@@ -401,25 +401,36 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     /// Adds dropped files to `folder`, asking first when names are taken.
     private func add(_ urls: [URL], into folder: String) {
-        guard let window, session.canEdit else { return }
-        let taken = session.clashes(urls, in: folder)
+        guard session.canEdit else { return }
+        settle(session.clashes(urls, in: folder)) { [weak self] clash in
+            self?.session.add(urls, into: folder, onClash: clash)
+        }
+    }
+
+    /// Runs `then` at once when nothing is `taken`; else asks 保留两者 / 替换
+    /// / 取消, with 合并 first when every clash is a folder meeting a folder.
+    private func settle(_ taken: [ArchiveSession.Clashing], then: @escaping (ArchiveSession.Clash) -> Void) {
+        guard let window else { return }
         guard !taken.isEmpty else {
-            session.add(urls, into: folder, onClash: .keepBoth)
+            then(.keepBoth)
             return
         }
         let alert = NSAlert()
         alert.messageText = taken.count == 1
-            ? String(localized: "\(Format.quoted(taken[0])) already exists")
+            ? String(localized: "\(Format.quoted(taken[0].name)) already exists")
             : String(localized: "\(taken.count) items already exist")
+        var choices: [ArchiveSession.Clash] = []
+        if taken.allSatisfy(\.folders) {
+            alert.addButton(withTitle: String(localized: "Merge"))
+            choices.append(.merge)
+        }
         alert.addButton(withTitle: String(localized: "Keep Both"))
         alert.addButton(withTitle: String(localized: "Replace"))
+        choices += [.keepBoth, .replace]
         alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.beginSheetModal(for: window) { [weak self] response in
-            switch response {
-            case .alertFirstButtonReturn: self?.session.add(urls, into: folder, onClash: .keepBoth)
-            case .alertSecondButtonReturn: self?.session.add(urls, into: folder, onClash: .replace)
-            default: break
-            }
+        alert.beginSheetModal(for: window) { response in
+            let i = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            if i >= 0 && i < choices.count { then(choices[i]) }
         }
     }
 
@@ -440,25 +451,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     /// Moves (copies) items of the archive into `folder`, asking first when
     /// names there are taken.
     private func move(_ paths: [String], into folder: String, copy: Bool) {
-        guard let window, session.canEdit else { return }
-        let taken = session.clashes(moving: paths, into: folder, copy: copy)
-        guard !taken.isEmpty else {
-            session.move(paths, into: folder, copy: copy, onClash: .keepBoth)
-            return
-        }
-        let alert = NSAlert()
-        alert.messageText = taken.count == 1
-            ? String(localized: "\(Format.quoted(taken[0])) already exists")
-            : String(localized: "\(taken.count) items already exist")
-        alert.addButton(withTitle: String(localized: "Keep Both"))
-        alert.addButton(withTitle: String(localized: "Replace"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        alert.beginSheetModal(for: window) { [weak self] response in
-            switch response {
-            case .alertFirstButtonReturn: self?.session.move(paths, into: folder, copy: copy, onClash: .keepBoth)
-            case .alertSecondButtonReturn: self?.session.move(paths, into: folder, copy: copy, onClash: .replace)
-            default: break
-            }
+        guard session.canEdit else { return }
+        settle(session.clashes(moving: paths, into: folder, copy: copy)) { [weak self] clash in
+            self?.session.move(paths, into: folder, copy: copy, onClash: clash)
         }
     }
 
