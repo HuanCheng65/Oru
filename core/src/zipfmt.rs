@@ -154,6 +154,7 @@ impl ZipBackend {
             entries,
             encoding: self.encoding.clone(),
             editable: true,
+            volumes: 1,
         }
     }
 

@@ -46,6 +46,8 @@ pub struct ArchiveInfo {
     pub total_size: Option<u64>,
     /// `update` can write an edited copy: a ZIP, or a 7z that is not split.
     pub editable: bool,
+    /// Files the archive spans: 1, or its parts (a split, a multi-part RAR).
+    pub volumes: u32,
 }
 
 #[derive(Debug, Deserialize)]

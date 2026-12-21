@@ -160,8 +160,9 @@ public:
   bool PasswordAsked;
   std::string Missing;  // first volume that was looked for and not found
   std::string Failure;  // a volume that exists but could not be opened
+  unsigned Opened;      // other volumes opened by the last Open
 
-  COpenCallback(): HasPassword(false), PasswordAsked(false) {}
+  COpenCallback(): HasPassword(false), PasswordAsked(false), Opened(0) {}
 };
 
 Z7_COM7F_IMF(COpenCallback::SetTotal(const UInt64 *, const UInt64 *)) { return S_OK; }
@@ -198,6 +199,7 @@ Z7_COM7F_IMF(COpenCallback::GetStream(const wchar_t *name, IInStream **inStream)
       Missing = n;
     return S_FALSE;
   }
+  Opened++;
   *inStream = s.Detach();
   return S_OK;
 }
@@ -295,6 +297,7 @@ static HRESULT Detect(const std::vector<CFormat> &formats, IInStream *stream, co
     }
     RINOK(stream->Seek(0, STREAM_SEEK_SET, NULL))
     cb->PasswordAsked = false;
+    cb->Opened = 0;
     const UInt64 maxCheckStart = 0;
     const HRESULT r = a->Open(stream, &maxCheckStart, cb);
     CopyOut(formatOut, sizeof(st->format), f.Name);
@@ -426,6 +429,8 @@ static int32_t OpenImpl(const char *path, const char *password, arc7_archive **o
   arc7_archive *a = new arc7_archive;
   a->File = file;
   HRESULT r;
+  // Parts the Split handler joined, before the archive inside is detected.
+  unsigned splitParts = 0;
   if (ExtOf(name) == "001")
   {
     // A byte split: join the parts with the Split handler, then detect the
@@ -449,6 +454,7 @@ static int32_t OpenImpl(const char *path, const char *password, arc7_archive **o
         seq.QueryInterface(IID_IInStream, (void **)&joined);
       if (r == S_OK && !joined)
         r = E_NOINTERFACE;
+      splitParts = cbSpec->Opened;
       if (r == S_OK)
         r = Detect(formats, joined, ExtOf(name.substr(0, name.size() - 4)), cbSpec, a->Arc, st, st->inner_format);
     }
@@ -457,6 +463,7 @@ static int32_t OpenImpl(const char *path, const char *password, arc7_archive **o
     r = Detect(formats, file, ExtOf(name), cbSpec, a->Arc, st, st->format);
 
   st->hresult = (int32_t)r;
+  st->volumes = 1 + splitParts + cbSpec->Opened;
   CopyOut(st->missing_volume, sizeof(st->missing_volume), cbSpec->Missing);
   CopyOut(st->message, sizeof(st->message), cbSpec->Failure);
   if (r != S_OK || !cbSpec->Failure.empty())

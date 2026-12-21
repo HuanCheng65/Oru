@@ -183,6 +183,7 @@ impl TarBackend {
             entries,
             encoding: self.encoding.clone(),
             editable: false,
+            volumes: 1,
         }
     }
 

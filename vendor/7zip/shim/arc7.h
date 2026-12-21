@@ -36,6 +36,9 @@ typedef struct {
   char format[32];
   /* Inner handler when a .001 split was opened through "Split", or empty. */
   char inner_format[32];
+  /* Files the opened archive spans: 1, or its parts (a split, a multi-part
+   * RAR) counted as 7-Zip opened them. */
+  uint32_t volumes;
   /* Set only for failures inside the shim itself (exception, bad input). */
   char message[256];
 } arc7_status;

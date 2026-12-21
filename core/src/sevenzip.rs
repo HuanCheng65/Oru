@@ -34,6 +34,7 @@ struct Status {
     missing_volume: [c_char; 512],
     format: [c_char; 32],
     inner_format: [c_char; 32],
+    volumes: u32,
     message: [c_char; 256],
 }
 
@@ -306,6 +307,8 @@ pub struct SevenBackend {
     format: String,
     /// Opened through 7-Zip's Split handler (a .001 file).
     split: bool,
+    /// Files the archive spans: 1, or its parts.
+    volumes: u32,
     /// The item list itself was encrypted: opening asked for the password.
     names_encrypted: bool,
     entries: Vec<Entry>,
@@ -353,6 +356,7 @@ impl SevenBackend {
             handle,
             path: path.to_owned(),
             split: !inner.is_empty(),
+            volumes: st.volumes,
             names_encrypted: st.password_asked != 0,
             format: if inner.is_empty() { cstr(&st.format) } else { inner }.to_lowercase(),
             entries: Vec::new(),
@@ -430,6 +434,7 @@ impl SevenBackend {
             entries: self.entries.clone(),
             encoding: None,
             editable: self.editable(),
+            volumes: self.volumes,
         }
     }
 
