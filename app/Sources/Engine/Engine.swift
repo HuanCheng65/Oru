@@ -166,8 +166,20 @@ struct UpdateRequest: Encodable {
     }
     /// Everything the edited archive holds, in order.
     var items: [Item]
-    /// Exactly when the archive has encrypted entries.
+    /// The current password: exactly when the archive has encrypted
+    /// entries and the edit needs them read.
     var password: String?
+    /// A new password for the whole archive, or none.
+    var protection: Protection?
+
+    struct Protection: Encodable, Equatable {
+        /// nil writes every file unencrypted.
+        var password: String?
+        /// ZIP only, with a password.
+        var encryption: CompressRequest.Encryption?
+        /// 7z only, with a password.
+        var encryptNames: Bool
+    }
 }
 
 private let encoder: JSONEncoder = {

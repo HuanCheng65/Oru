@@ -38,6 +38,12 @@ struct ArchiveInfo: Decodable {
     let editable: Bool
     /// Files the archive spans: 1, or its parts (a split, a multi-part RAR).
     let volumes: UInt32
+    /// A ZIP's encryption, from its first encrypted file.
+    let zipEncryption: ZipEncryption?
+    /// A 7z's file list is encrypted.
+    let namesEncrypted: Bool
+
+    enum ZipEncryption: String, Decodable { case standard, aes256 }
 }
 
 struct UpdateResult: Decodable {

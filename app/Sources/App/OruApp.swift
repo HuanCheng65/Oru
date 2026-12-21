@@ -58,6 +58,9 @@ struct EditCommands: Commands {
                 .disabled(!state.isEdited || !state.canEdit)
             Button("Revert to Saved") { state.keyWorkspace?.session.revert() }
                 .disabled(!state.isEdited || !state.canEdit)
+            Divider()
+            Button("Set Password…") { state.keyWorkspace?.askPassword() }
+                .disabled(!state.canEdit)
         }
     }
 }

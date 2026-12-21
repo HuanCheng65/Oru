@@ -73,6 +73,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         session.onAddRequest = { [weak self] urls, folder in self?.add(urls, into: folder) }
         session.onMoveRequest = { [weak self] paths, folder, copy in self?.move(paths, into: folder, copy: copy) }
         session.onRenameRequest = { [weak self] path in self?.beginRename(path) }
+        session.onPasswordRequest = { [weak self] in self?.askPassword() }
         session.onSavedAs = { [weak self] url in self?.openSavedCopy(url) }
         session.watchesOpenedFiles = true
         session.onOpenedFileChanged = { [weak self] name, update in self?.askToPutBack(name, update) ?? false }
@@ -81,6 +82,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             .sink { [weak session] _ in DispatchQueue.main.async { session?.openedCopiesChanged() } }
             .store(in: &observers)
         session.$draft.sink { [weak self] _ in DispatchQueue.main.async { self?.editsChanged() } }.store(in: &observers)
+        session.$protection.sink { [weak self] _ in DispatchQueue.main.async { self?.editsChanged() } }.store(in: &observers)
         // Changes land after the publisher fires: read the new state on the next turn.
         session.$phase.sink { [weak self] _ in DispatchQueue.main.async { self?.phaseChanged() } }.store(in: &observers)
         session.$levels.sink { [weak self] _ in DispatchQueue.main.async { self?.updateTitle() } }.store(in: &observers)
@@ -142,7 +144,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         guard let window else { return }
         let crumbs = session.crumbs
         // 已编辑 beside the archive's name, as a document's title says it.
-        let edited = session.draft != nil
+        let edited = session.isEdited
         let mark = String(localized: "Edited", comment: "Window subtitle while an archive has edits not yet saved")
         window.isDocumentEdited = edited
         if crumbs.count > 1, let here = crumbs.last {
@@ -167,7 +169,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         }
         let show = menu.addItem(withTitle: String(localized: "Show in Finder"), action: #selector(showInFinder), keyEquivalent: "")
         show.target = self
-        if session.draft != nil {
+        if session.isEdited {
             menu.addItem(.separator())
             let revert = menu.addItem(withTitle: String(localized: "Revert to Saved"), action: #selector(revert), keyEquivalent: "")
             revert.target = self
@@ -238,7 +240,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     private func editsChanged() {
         updateTitle()
         guard let toolbar = window?.toolbar else { return }
-        let edited = session.draft != nil
+        let edited = session.isEdited
         extractAllButton?.style = edited ? .plain : .prominent
         let saving = toolbar.items.firstIndex { $0.itemIdentifier == Self.saveItem }
         if edited, saving == nil {
@@ -356,7 +358,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             item.title = String(localized: "Extract All")
             item.label = String(localized: "Extract All")
             item.isBordered = true
-            item.style = session.draft == nil ? .prominent : .plain
+            item.style = session.isEdited ? .plain : .prominent
             item.target = self
             item.action = #selector(extractAll)
             extractAllButton = item
@@ -590,10 +592,45 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         }
     }
 
+    /// 设置密码…: recorded as an edit, written by 存储.
+    func askPassword() {
+        guard let window, session.canEdit, let encryption = session.encryption, let l = session.current else { return }
+        let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        let close = { [weak window, weak sheet] in
+            if let sheet { window?.endSheet(sheet) }
+        }
+        // What a new password keeps: the one last chosen, else the archive's
+        // own; the encryption anyone can open when it has none, as the
+        // compress panel starts.
+        let pending = session.protection.flatMap { $0.password == nil ? nil : $0 }
+        let method = pending?.encryption
+            ?? l.info.zipEncryption.map { $0 == .aes256 ? CompressRequest.Encryption.aes256 : .standard }
+            ?? .standard
+        let view = PasswordSheet(
+            name: session.displayName,
+            changing: encryption != .unencrypted,
+            isZip: l.info.format == "zip",
+            encryption: method,
+            encryptNames: pending?.encryptNames ?? l.info.namesEncrypted,
+            onSet: { [weak self] p in
+                close()
+                self?.session.setProtection(p)
+            },
+            onRemove: encryption == .unencrypted ? nil : { [weak self] in
+                close()
+                self?.session.removePassword()
+            },
+            onCancel: close)
+        let host = NSHostingController(rootView: view)
+        host.sizingOptions = [.preferredContentSize]
+        sheet.contentViewController = host
+        window.beginSheet(sheet)
+    }
+
     // MARK: Saving
 
     func saveAs() {
-        guard let window, session.canEdit, session.draft != nil else { return }
+        guard let window, session.canEdit, session.isEdited else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = session.displayName
         panel.directoryURL = session.archiveURL.deletingLastPathComponent()
@@ -647,7 +684,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     // MARK: Closing
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if session.draft != nil {
+        if session.isEdited {
             confirmEdits { [weak self] in self?.session.close() }
             return false
         }

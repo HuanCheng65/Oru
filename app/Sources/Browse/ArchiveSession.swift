@@ -1090,6 +1090,51 @@ final class ArchiveSession: ObservableObject {
     /// The opened archive is shown with edits not yet saved.
     var isEditedHere: Bool { draft != nil && levels.count == 1 }
 
+    /// Something not yet saved: the items, or the password.
+    var isEdited: Bool { draft != nil || protection != nil }
+
+    /// A new password for the whole archive (or none), set with 设置密码
+    /// and written by 存储. Kept apart from the level's password, which
+    /// reads the archive as it is on disk until the save succeeds.
+    @Published private(set) var protection: UpdateRequest.Protection? {
+        didSet { AppState.shared.refresh() }
+    }
+
+    /// Sets the password the archive will have once saved, undoably;
+    /// nil keeps the one it has.
+    func setProtection(_ p: UpdateRequest.Protection?) {
+        precondition(canEdit, "a password set while the archive cannot be edited")
+        let old = protection
+        undoManager.beginUndoGrouping()
+        undoManager.registerUndo(withTarget: self) { s in s.setProtection(old) }
+        undoManager.setActionName(String(localized: "Set Password"))
+        undoManager.endUndoGrouping()
+        protection = p
+    }
+
+    /// 去掉密码: every file written unencrypted, or, when nothing on disk is
+    /// encrypted (a new password set and not yet saved), no change.
+    func removePassword() {
+        guard let l = levels.first else { return }
+        setProtection(l.info.needsPassword ? UpdateRequest.Protection(password: nil, encryption: nil, encryptNames: false) : nil)
+    }
+
+    /// Asks the window for 设置密码 (the inspector's 设置… / 更改…).
+    var onPasswordRequest: (() -> Void)?
+
+    enum Encryption { case unencrypted, all, partial }
+
+    /// How much of the archive shown is encrypted: as it will be saved,
+    /// with a new password set, else as it is. Files without data carry no
+    /// encryption in either format and are not counted.
+    var encryption: Encryption? {
+        guard let l = current else { return nil }
+        if levels.count == 1, let p = protection { return p.password == nil ? .unencrypted : .all }
+        let files = l.info.entries.filter { !$0.isDir && $0.size != 0 }
+        let encrypted = files.filter(\.encrypted).count
+        return encrypted == 0 ? .unencrypted : encrypted == files.count ? .all : .partial
+    }
+
     func recipe(for nodes: [Node], strip: String, in level: Level) -> Recipe {
         // Nested archives are never edited; only the opened one has a draft.
         guard draft != nil, level.pathInParent.isEmpty else {
@@ -1793,8 +1838,9 @@ final class ArchiveSession: ObservableObject {
 
     /// 复原: back to the archive as saved, edits dropped.
     func revert() {
-        guard draft != nil, case .browsing = phase else { return }
+        guard isEdited, case .browsing = phase else { return }
         draft = nil
+        protection = nil
         undoManager.removeAllActions()
         showDraft()
     }
@@ -1805,10 +1851,11 @@ final class ArchiveSession: ObservableObject {
     /// only once the edited copy is complete, or to `to` (存储为…), leaving
     /// the archive as it is.
     func save(to: URL? = nil) {
-        guard let draft, let l = levels.first, levels.count == 1, case .browsing = phase else {
+        guard isEdited, let l = levels.first, levels.count == 1, case .browsing = phase else {
             afterSave = nil
             return
         }
+        let draft = editItems
         let failed = { (message: String?, detail: String?) in
             self.afterSave = nil
             self.phase = .problem(Problem(title: String(localized: "Can’t save \(Format.quoted(self.displayName))"),
@@ -1835,16 +1882,17 @@ final class ArchiveSession: ObservableObject {
             }
         }
         // A ZIP's entries are copied without being decrypted: its password
-        // is needed only to encrypt added files alike. A 7z may repack
-        // encrypted blocks, so it needs the password for any edit.
+        // is needed only to encrypt added files alike, or to read every
+        // entry for a new password. A 7z may repack encrypted blocks, so it
+        // needs the password for any edit.
         let addsData = draft.contains { $0.source != nil && !$0.isDir }
-        let needsPassword = l.info.needsPassword && (l.info.format != "zip" || addsData)
+        let needsPassword = l.info.needsPassword && (l.info.format != "zip" || addsData || protection != nil)
         if needsPassword, l.password == nil {
             pending = .save(to: to)
             phase = .password(wrong: false)
             return
         }
-        var request = UpdateRequest(items: [], password: needsPassword ? l.password : nil)
+        var request = UpdateRequest(items: [], password: needsPassword ? l.password : nil, protection: protection)
         var kept = Set<UInt32>()
         for item in draft {
             if let i = item.entryIndex {
@@ -2003,7 +2051,9 @@ final class ArchiveSession: ObservableObject {
         guard let old = levels.first else { return }
         phase = .loading
         let url = archiveURL
-        let password = old.password
+        // A new password saved is the one that reads the archive now.
+        let changed = protection
+        let password = changed == nil ? old.password : changed?.password
         Task.detached(priority: .userInitiated) {
             let stamp = Result { try FileStamp(url) }
             let r = Result { try Engine.open(url, password: password) }
@@ -2019,6 +2069,7 @@ final class ArchiveSession: ObservableObject {
                         l.folder = (l.folder as NSString).deletingLastPathComponent
                     }
                     self.draft = nil
+                    self.protection = nil
                     self.undoManager.removeAllActions()
                     self.levels = [l]
                     let gone = self.selection.filter { l.tree.node(at: $0) == nil }
@@ -2026,9 +2077,13 @@ final class ArchiveSession: ObservableObject {
                     self.thumbnails.reset()
                     self.revision += 1
                     self.phase = .browsing
-                    self.movePassword(to: try? fp.get())
-                    // Saving proved a password typed with 记住密码 on.
-                    self.rememberIfAsked(password)
+                    if let changed {
+                        self.replacePassword(with: changed.password, fingerprint: try? fp.get())
+                    } else {
+                        self.movePassword(to: try? fp.get())
+                        // Saving proved a password typed with 记住密码 on.
+                        self.rememberIfAsked(password)
+                    }
                     if let p = self.pendingProblem {
                         self.pendingProblem = nil
                         self.phase = .problem(p)
@@ -2098,6 +2153,30 @@ final class ArchiveSession: ObservableObject {
                                                   detail: String(describing: e), closesWindow: true))
                 }
             }
+        }
+    }
+
+    /// A new password was saved: a remembered one gives way to it, under
+    /// the new contents, or is forgotten with the password gone. One typed
+    /// with 记住密码 on is the old password now, so it is not saved.
+    private func replacePassword(with new: String?, fingerprint newFingerprint: String?) {
+        let old = fingerprint
+        fingerprint = newFingerprint
+        unsavedPassword = nil
+        guard storedPassword != nil, let old else { return }
+        let title = String(localized: "Can’t remember the password for \(Format.quoted(displayName))")
+        do {
+            try PasswordStore.forget(old)
+            storedPassword = nil
+            guard let new else { return }
+            guard let fp = newFingerprint else {
+                phase = .problem(Problem(title: title, message: nil, detail: "the saved archive could not be read"))
+                return
+            }
+            try PasswordStore.save(new, for: fp, archiveName: displayName)
+            storedPassword = new
+        } catch {
+            phase = .problem(Problem(title: title, message: nil, detail: String(describing: error)))
         }
     }
 

@@ -567,7 +567,7 @@ private struct PasswordView: View {
                 .fill(Color.primary.opacity(0.06))
                 .frame(width: 44, height: 44)
                 .overlay(Image(systemName: "lock").font(.system(size: 18, weight: .medium)))
-            Text(wrong ? String(localized: "Incorrect password") : String(localized: "Enter the password for \(Format.quoted(session.displayName))"))
+            Text(title)
                 .font(.system(size: 15, weight: .semibold))
                 .multilineTextAlignment(.center)
             SecureField("Password", text: $text)
@@ -585,6 +585,16 @@ private struct PasswordView: View {
         .onReceive(NotificationCenter.default.publisher(for: .submitPassword)) { n in
             if n.object as AnyObject === session { submit() }
         }
+    }
+
+    /// Saving a new password first needs the one the archive has now:
+    /// said outright, since the new one was typed just before.
+    private var title: String {
+        if wrong { return String(localized: "Incorrect password") }
+        if session.isPasswordForSave, session.protection != nil {
+            return String(localized: "Enter the current password for \(Format.quoted(session.displayName))")
+        }
+        return String(localized: "Enter the password for \(Format.quoted(session.displayName))")
     }
 
     private func submit() {

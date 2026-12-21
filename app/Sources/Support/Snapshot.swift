@@ -345,6 +345,17 @@ enum Snapshot {
             case "openfile":
                 // Opens an item in its default app, as a double click does.
                 if let s = session, let n = s.current?.tree.node(at: arg) { s.open(n) }
+            case "setpw":
+                // setpw:<password>[:aes|:names]
+                let parts = arg.split(separator: ":").map(String.init)
+                let zip = session?.current?.info.format == "zip"
+                session?.setProtection(UpdateRequest.Protection(
+                    password: parts[0], encryption: zip ? (parts.contains("aes") ? .aes256 : .standard) : nil,
+                    encryptNames: parts.contains("names")))
+            case "removepw": session?.removePassword()
+            case "pwsheet": workspace((replacement ?? window)())?.askPassword()
+            case "snapsheet":
+                if let s = (replacement ?? window)()?.attachedSheet { write(s, name: arg) }
             case "relocate": session?.relocate(to: URL(fileURLWithPath: arg))
             case "titlemenu":
                 // The title's menu as it would open: each item, - when disabled.
@@ -433,7 +444,7 @@ enum Snapshot {
         let rows = session.map { "\($0.listRows.count) trail=\($0.columnTrail.joined(separator: "|"))" } ?? "-"
         // Editing: whether there are edits, every item shown (pending ones
         // marked *), and what a sheet over the window says.
-        let edited = session.map { $0.draft != nil ? "yes" : "no" } ?? "-"
+        let edited = session.map { $0.isEdited ? "yes" : "no" } ?? "-"
         let tree = session?.levels.first.map { l in
             l.tree.descendants(of: "").map { $0.path + ($0.pending ? "*" : "") }.sorted().joined(separator: "|")
         } ?? "-"
@@ -442,7 +453,7 @@ enum Snapshot {
                 .filter { !$0.isEmpty }.joined(separator: " / ")
         } ?? "-"
         let toolbar = w.toolbar?.items.map(\.itemIdentifier.rawValue).joined(separator: "|") ?? "-"
-        let line = "\(label)\tedited=\(edited)\ttoolbar=\(toolbar)\ttitle=\(w.title)|\(w.subtitle)\ttree=\(tree)\tsheet=\(sheet)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\trows=\(rows)\tfocus=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "-")\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\n"
+        let line = "\(label)\tedited=\(edited)\ttoolbar=\(toolbar)\ttitle=\(w.title)|\(w.subtitle)\ttree=\(tree)\tsheet=\(sheet)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\trows=\(rows)\tfocus=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "-")\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\tenc=\(session.flatMap { $0.encryption.map { "\($0)" } } ?? "-")\n"
         let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
         let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
         try? (old + line).write(to: f, atomically: true, encoding: .utf8)

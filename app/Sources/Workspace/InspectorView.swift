@@ -257,6 +257,23 @@ struct InspectorView: View {
             if let total = session.totalSize {
                 fact("Extracted Size") { Text(Format.size(total)) }
             }
+            if let encryption = session.encryption {
+                fact("Password") {
+                    HStack(spacing: 8) {
+                        switch encryption {
+                        case .unencrypted: Text("None", comment: "An archive's password: it has none")
+                        case .all: Text("All Files", comment: "An archive's password: every file is encrypted")
+                        case .partial: Text("Some Files", comment: "An archive's password: only some files are encrypted")
+                        }
+                        // Only the opened archive is edited, and only a format the engine writes.
+                        if session.levels.count == 1, session.current?.info.editable == true {
+                            Button(encryption == .unencrypted ? "Set…" : "Change…") { session.onPasswordRequest?() }
+                                .buttonStyle(.link)
+                                .disabled(!session.canEdit)
+                        }
+                    }
+                }
+            }
             if let enc = session.encoding {
                 fact("File Name Encoding") {
                     HStack(spacing: 8) {

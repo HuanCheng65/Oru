@@ -517,6 +517,23 @@
         }
       }
     },
+    "All Files": {
+      "comment": "An archive's password: every file is encrypted",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "全部檔案"
+          }
+        }
+      }
+    },
     "Archive": {
       "comment": "Heading of the inspector's facts about the archive shown",
       "localizations": {
@@ -594,6 +611,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "取消"
+          }
+        }
+      }
+    },
+    "Change": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更改"
           }
         }
       }
@@ -808,6 +841,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "更改編碼⋯"
+          }
+        }
+      }
+    },
+    "Change the Password for %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改%@的密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更改%@的密碼"
           }
         }
       }
@@ -1353,6 +1402,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "輸入密碼⋯"
+          }
+        }
+      }
+    },
+    "Enter the current password for %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入%@的当前密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "輸入%@的目前密碼"
           }
         }
       }
@@ -2277,6 +2342,22 @@
         }
       }
     },
+    "New Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新密碼"
+          }
+        }
+      }
+    },
     "Next to the archive": {
       "localizations": {
         "zh-Hans": {
@@ -2342,6 +2423,7 @@
       }
     },
     "None": {
+      "comment": "An archive's password: it has none",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -2790,6 +2872,22 @@
         }
       }
     },
+    "Remove Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去掉密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "移除密碼"
+          }
+        }
+      }
+    },
     "Rename": {
       "localizations": {
         "zh-Hans": {
@@ -2950,6 +3048,86 @@
         }
       }
     },
+    "Set": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "設定"
+          }
+        }
+      }
+    },
+    "Set a Password for %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置%@的密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "設定%@的密碼"
+          }
+        }
+      }
+    },
+    "Set Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "設定密碼"
+          }
+        }
+      }
+    },
+    "Set Password…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置密码…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "設定密碼⋯"
+          }
+        }
+      }
+    },
+    "Set…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "設定⋯"
+          }
+        }
+      }
+    },
     "Settings": {
       "localizations": {
         "zh-Hans": {
@@ -3026,6 +3204,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "較小"
+          }
+        }
+      }
+    },
+    "Some Files": {
+      "comment": "An archive's password: only some files are encrypted",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "部分檔案"
           }
         }
       }
@@ -3279,6 +3474,22 @@
         }
       }
     },
+    "The passwords don’t match": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两次输入的密码不同"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "兩次輸入的密碼不同"
+          }
+        }
+      }
+    },
     "There isn’t enough disk space.": {
       "localizations": {
         "zh-Hans": {
@@ -3471,6 +3682,22 @@
         }
       }
     },
+    "Verify": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再输入一次"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "再輸入一次"
+          }
+        }
+      }
+    },
     "Version": {
       "localizations": {
         "zh-Hans": {
@@ -3585,6 +3812,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "按兩下壓縮檔時"
+          }
+        }
+      }
+    },
+    "When you save, every file in the archive is encrypted with the new password.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储后，包里的全部文件都用新密码加密。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "儲存後，壓縮檔裡的全部檔案都以新密碼加密。"
           }
         }
       }

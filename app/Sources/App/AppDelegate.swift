@@ -37,7 +37,7 @@ final class AppState: ObservableObject {
         let workspace = keyWorkspace != nil && keyWorkspace?.session === keySession
         let edit = workspace && keySession?.canEdit == true
         if edit != canEdit { canEdit = edit }
-        let edited = workspace && keySession?.draft != nil
+        let edited = workspace && keySession?.isEdited == true
         if edited != isEdited { isEdited = edited }
         let count = keySession?.selection.count ?? 0
         if count != selectionCount { selectionCount = count }
@@ -133,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // quit is called off, and asked for again once that window's are
         // saved or dropped. (While a quit waits, the main queue that saving
         // reports back on is not drained.)
-        let edited = archiveWindows.compactMap { $0 as? WorkspaceWindowController }.first { $0.session.draft != nil }
+        let edited = archiveWindows.compactMap { $0 as? WorkspaceWindowController }.first { $0.session.isEdited }
         if let edited {
             edited.window?.makeKeyAndOrderFront(nil)
             edited.confirmEdits { NSApp.terminate(nil) }
