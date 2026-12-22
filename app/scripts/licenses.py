@@ -69,9 +69,9 @@ def texts(directory, licenses):
 
 
 meta = json.loads(subprocess.run(
-    [cargo, "metadata", "--format-version", "1", "--locked", "--offline",
+    [cargo, "metadata", "--format-version", "1", "--locked",
      "--filter-platform", "aarch64-apple-darwin", "--manifest-path", str(root / "core/Cargo.toml")],
-    capture_output=True, text=True, check=True).stdout)
+    stdout=subprocess.PIPE, text=True, check=True).stdout)
 packages = {p["id"]: p for p in meta["packages"]}
 nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
 engine = next(p["id"] for p in meta["packages"] if p["id"] in meta["workspace_members"])
