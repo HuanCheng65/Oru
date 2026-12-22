@@ -207,6 +207,7 @@ private struct BatchView: View {
         case .held(.taken(let name)): String(localized: "\(Format.quoted(name)) already exists")
         case .held(.caseCollision): String(localized: "Duplicate file names")
         case .held(.encoding): String(localized: "File names may be garbled")
+        case .held(.license): String(localized: "Has a license agreement")
         case .failed(let message): message
         default: nil
         }
@@ -252,7 +253,7 @@ private struct BatchView: View {
         switch why {
         case .password: String(localized: "Enter Password…")
         case .taken, .caseCollision: String(localized: "Extract…")
-        case .encoding: String(localized: "Open…")
+        case .encoding, .license: String(localized: "Open…")
         }
     }
 

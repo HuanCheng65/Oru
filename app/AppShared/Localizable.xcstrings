@@ -100,6 +100,22 @@
         }
       }
     },
+    "%@ has been ejected.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@已推出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@已退出。"
+          }
+        }
+      }
+    },
     "%@ is already taken": {
       "localizations": {
         "zh-Hans": {
@@ -112,6 +128,54 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "%@已被使用"
+          }
+        }
+      }
+    },
+    "%@ is installed. %@ is using a file on the disk image; quit it, then eject again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已经装好；%2$@正在使用里面的文件，关掉它后再推出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%1$@ 已經裝好；%2$@正在使用裡面的檔案，關閉它後再退出。"
+          }
+        }
+      }
+    },
+    "%@ is installed. Something is still using a file on the disk image.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 已经装好；还有程序在使用里面的文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ 已經裝好；還有程式在使用裡面的檔案。"
+          }
+        }
+      }
+    },
+    "%@ is running": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ 正在執行"
           }
         }
       }
@@ -517,6 +581,22 @@
         }
       }
     },
+    "Agree": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同意"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "同意"
+          }
+        }
+      }
+    },
     "Alias": {
       "comment": "A symbolic link in an archive, in place of its size",
       "localizations": {
@@ -547,6 +627,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "全部檔案"
+          }
+        }
+      }
+    },
+    "App": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "App"
           }
         }
       }
@@ -660,6 +756,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "取消"
+          }
+        }
+      }
+    },
+    "Can’t eject %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法推出%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法退出%@"
+          }
+        }
+      }
+    },
+    "Can’t install %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法安装%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法安裝%@"
           }
         }
       }
@@ -1291,6 +1419,87 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "全部取消"
+          }
+        }
+      }
+    },
+    "Developer ID": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开发者 ID"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "開發者 ID"
+          }
+        }
+      }
+    },
+    "Developer ID, notarized": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开发者 ID，已公证"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "開發者 ID，已公證"
+          }
+        }
+      }
+    },
+    "Disagree": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不同意"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "不同意"
+          }
+        }
+      }
+    },
+    "Disk Image": {
+      "comment": "Heading of the inspector's facts about the disk image shown",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "磁盘映像"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "磁碟映像檔"
+          }
+        }
+      }
+    },
+    "DMG Disk Image": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DMG 磁盘映像"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "DMG 磁碟映像檔"
           }
         }
       }
@@ -2055,6 +2264,22 @@
         }
       }
     },
+    "Has a license agreement": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有许可协议"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "有許可協議"
+          }
+        }
+      }
+    },
     "Icons": {
       "localizations": {
         "zh-Hans": {
@@ -2088,6 +2313,22 @@
         }
       }
     },
+    "In Finder, drag it to Applications, and macOS will ask you to allow it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达中把它拖到“应用程序”，系统会请你允许。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在 Finder 中把它拖到「應用程式」，系統會請你允許。"
+          }
+        }
+      }
+    },
     "Incorrect password": {
       "localizations": {
         "zh-Hans": {
@@ -2100,6 +2341,102 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "密碼不正確"
+          }
+        }
+      }
+    },
+    "Install": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "安裝"
+          }
+        }
+      }
+    },
+    "Install Anyway": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍要安装"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "仍要安裝"
+          }
+        }
+      }
+    },
+    "Installed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已安裝"
+          }
+        }
+      }
+    },
+    "Installed %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装 %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已安裝 %@"
+          }
+        }
+      }
+    },
+    "Installing…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在安装…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "正在安裝…"
+          }
+        }
+      }
+    },
+    "It has to quit before the new version is installed. Unsaved changes may be lost.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装前需要先退出它，没有存储的内容可能会丢失。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "安裝前需要先結束它，未儲存的內容可能會遺失。"
           }
         }
       }
@@ -2216,6 +2553,22 @@
         }
       }
     },
+    "Layout": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "布局"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "佈局"
+          }
+        }
+      }
+    },
     "License": {
       "localizations": {
         "zh-Hans": {
@@ -2228,6 +2581,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "授權"
+          }
+        }
+      }
+    },
+    "License agreement for %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@的许可协议"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@的許可協議"
           }
         }
       }
@@ -2260,6 +2629,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "位置"
+          }
+        }
+      }
+    },
+    "macOS can’t open this disk image.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统无法打开这个磁盘映像。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "系統無法打開這個磁碟映像檔。"
+          }
+        }
+      }
+    },
+    "macOS will ask you to confirm the first time you open it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 第一次打开它时会请你确认。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "macOS 第一次打開它時會請你確認。"
           }
         }
       }
@@ -2440,6 +2841,22 @@
         }
       }
     },
+    "Needs the system’s Installer.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要用系统的“安装器”安装。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "需要用系統的「安裝程式」安裝。"
+          }
+        }
+      }
+    },
     "New Folder": {
       "localizations": {
         "zh-Hans": {
@@ -2581,6 +2998,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "未設定"
+          }
+        }
+      }
+    },
+    "Not valid": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無效"
           }
         }
       }
@@ -2741,6 +3174,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "需要重新打開這個壓縮檔。"
+          }
+        }
+      }
+    },
+    "Open with Installer": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用安装器打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "用安裝程式打開"
           }
         }
       }
@@ -2954,6 +3403,22 @@
         }
       }
     },
+    "Quit and Install": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出并安装"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "結束並安裝"
+          }
+        }
+      }
+    },
     "Remember password": {
       "localizations": {
         "zh-Hans": {
@@ -3078,6 +3543,54 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "取代"
+          }
+        }
+      }
+    },
+    "Replaces %@ in Applications": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将替换“应用程序”中的%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將取代「應用程式」中的%@"
+          }
+        }
+      }
+    },
+    "Replaces version %@ in Applications": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将替换“应用程序”中的 %@ 版"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將取代「應用程式」中的 %@ 版"
+          }
+        }
+      }
+    },
+    "Replacing %@ needs permission": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换%@需要授权"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "取代%@需要授權"
           }
         }
       }
@@ -3366,6 +3879,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "收合"
+          }
+        }
+      }
+    },
+    "Signature": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "簽名"
           }
         }
       }
@@ -3684,6 +4213,22 @@
         }
       }
     },
+    "The signature of %@ isn’t valid. It may have been altered.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@的签名无效，可能被改动过。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@的簽名無效，可能被改動過。"
+          }
+        }
+      }
+    },
     "There isn’t enough disk space.": {
       "localizations": {
         "zh-Hans": {
@@ -3776,6 +4321,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "需要約 %1$@ 的可用空間，現在只剩 %2$@。"
+          }
+        }
+      }
+    },
+    "To update it, quit it and drag the new version to Applications in Finder.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要更新它，请先退出，再在访达中把新版本拖到“应用程序”。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "要更新它，請先結束，再在 Finder 中把新版本拖到「應用程式」。"
           }
         }
       }
@@ -3892,6 +4453,22 @@
         }
       }
     },
+    "Valid": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "有效"
+          }
+        }
+      }
+    },
     "Verify": {
       "localizations": {
         "zh-Hans": {
@@ -3920,6 +4497,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "版本"
+          }
+        }
+      }
+    },
+    "Version %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 版"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ 版"
           }
         }
       }
@@ -4038,6 +4631,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "儲存後，壓縮檔裡的全部檔案都以新密碼加密。"
+          }
+        }
+      }
+    },
+    "Yes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "是"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "是"
+          }
+        }
+      }
+    },
+    "You need to agree to it to open the disk image.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同意后才能打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "同意後才能打開。"
           }
         }
       }

@@ -26,7 +26,8 @@ enum EngineService {
     func cancel(operation: Int64)
     /// The answer to lowSpace: go on writing.
     func proceedDespiteLowSpace(operation: Int64)
-    func close(handle: Int64)
+    /// Replies once the archive's files are closed.
+    func close(handle: Int64, reply: @escaping () -> Void)
 }
 
 /// Exported by the app on the same connection.

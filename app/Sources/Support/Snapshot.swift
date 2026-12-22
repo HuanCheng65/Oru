@@ -97,6 +97,10 @@ enum Snapshot {
             case "snapcard":
                 if let w = (replacement ?? window)()?.childWindows?.first { write(w, name: arg) }
             case "expand": session?.onExpand?()
+            case "agree": session?.agreeToLicense()
+            case "install": session?.install()
+            case "quitinstall": session?.quitAndInstall()
+            case "ejectagain": session?.retryEject()
             case "icons": session?.setViewMode(.icons)
             case "mode":
                 if let m = ArchiveSession.ViewMode(rawValue: arg) { session?.setViewMode(m) }

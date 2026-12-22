@@ -35,6 +35,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     /// With edits not yet saved, 存储 joins 全部解压 and takes its emphasis;
     /// 复原 is in the title's menu and the File menu.
     private static let saveItem = NSToolbarItem.Identifier("save")
+    /// 安装, shown only for a disk image it installs from.
+    private static let installItem = NSToolbarItem.Identifier("install")
     // Offered in 自定义工具栏… only.
     private static let extractToItem = NSToolbarItem.Identifier("extractTo")
     private static let newFolderItem = NSToolbarItem.Identifier("newFolder")
@@ -100,14 +102,14 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             .sink { [weak self] _ in DispatchQueue.main.async { self?.updateNavigation() } }
             .store(in: &observers)
         // The mini window may have changed it before handing over.
-        session.$viewMode.sink { [weak self] mode in
-            self?.viewModes?.selectedIndex = ArchiveSession.ViewMode.allCases.firstIndex(of: mode)!
-        }
-            .store(in: &observers)
+        session.$viewMode.sink { [weak self] _ in DispatchQueue.main.async { self?.updateViewModes() } }.store(in: &observers)
         // Moving to another folder clears the search: the field follows.
         session.$searchText.sink { [weak self] text in
             if let field = self?.searchField, field.stringValue != text { field.stringValue = text }
         }.store(in: &observers)
+        Publishers.CombineLatest3(session.$levels, session.$selection, session.$signatures)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.installChanged() } }
+            .store(in: &observers)
         updateTitle()
     }
 
@@ -249,17 +251,41 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         updateTitle()
         guard let toolbar = window?.toolbar else { return }
         let edited = session.isEdited
-        extractAllButton?.style = edited ? .plain : .prominent
+        extractAllButton?.style = edited || session.offersInstall ? .plain : .prominent
         // Kept in the toolbar, where the user may have moved it, and shown
         // while there is something to save.
         toolbar.items.first { $0.itemIdentifier == Self.saveItem }?.isHidden = !edited
+    }
+
+    // MARK: Disk images
+
+    /// What is chosen, and what its signature says, change what 安装 does.
+    private func installChanged() {
+        extractAllButton?.style = session.isEdited || session.offersInstall ? .plain : .prominent
+        if let item = window?.toolbar?.items.first(where: { $0.itemIdentifier == Self.installItem }) { describeInstall(item) }
+        if let app = session.installable { session.readSignature(of: app) }
+        updateViewModes()
+    }
+
+    private func describeInstall(_ item: NSToolbarItem) {
+        let title = session.installerPackage != nil ? String(localized: "Open with Installer")
+            : session.installSignature == .invalid ? String(localized: "Install Anyway") : String(localized: "Install")
+        item.title = title
+        item.label = title
+        item.style = session.installSignature == .invalid ? .plain : .prominent
+        item.isHidden = !session.offersInstall
+    }
+
+    @objc private func install() {
+        if session.installerPackage != nil { session.openInstallerPackage() } else { session.install() }
     }
 
     // MARK: Card
 
     private var needsCard: Bool {
         switch session.phase {
-        case .password, .extracting, .saving, .lowSpace, .conflict, .caseCollision, .problem: return true
+        case .password, .extracting, .saving, .lowSpace, .conflict, .caseCollision, .problem,
+             .license, .installing, .appRunning, .installDenied, .installed, .ejectBusy: return true
         case .loading, .browsing: return false
         }
     }
@@ -307,7 +333,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     // MARK: Toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.navigationItem, Self.titleItem, .flexibleSpace, Self.viewModeItem, Self.searchItem, Self.extractAllItem, Self.saveItem]
+        [Self.navigationItem, Self.titleItem, .flexibleSpace, Self.viewModeItem, Self.searchItem, Self.extractAllItem, Self.saveItem, Self.installItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -332,15 +358,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             return group
         case Self.viewModeItem:
             // In ViewMode.allCases order, as Finder orders them.
-            let modes: [(String, String)] = [("square.grid.2x2", String(localized: "Icons")),
-                                             ("list.bullet", String(localized: "List")),
-                                             ("rectangle.split.3x1", String(localized: "Columns")),
-                                             ("squares.below.rectangle", String(localized: "Gallery"))]
+            let modes = session.viewModes.map(Self.describe)
             let group = NSToolbarItemGroup(
                 itemIdentifier: id,
                 images: modes.map { NSImage(systemSymbolName: $0.0, accessibilityDescription: $0.1)! },
                 selectionMode: .selectOne, labels: modes.map(\.1), target: self, action: #selector(chooseViewMode(_:)))
-            group.selectedIndex = ArchiveSession.ViewMode.allCases.firstIndex(of: session.viewMode)!
+            group.selectedIndex = shownModeIndex
             viewModes = group
             return group
         case Self.titleItem:
@@ -365,7 +388,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             item.title = String(localized: "Extract All")
             item.label = String(localized: "Extract All")
             item.isBordered = true
-            item.style = session.isEdited ? .plain : .prominent
+            item.style = session.isEdited || session.offersInstall ? .plain : .prominent
             item.target = self
             item.action = #selector(extractAll)
             extractAllButton = item
@@ -379,6 +402,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             item.target = self
             item.action = #selector(save)
             item.isHidden = !session.isEdited
+            return item
+        case Self.installItem:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(install)
+            describeInstall(item)
             return item
         case Self.extractToItem:
             return button(id, symbol: "square.and.arrow.down", label: String(localized: "Extract To…"), action: #selector(extractTo))
@@ -421,7 +451,36 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     @objc private func save() { session.save() }
 
     @objc private func chooseViewMode(_ sender: NSToolbarItemGroup) {
-        session.setViewMode(ArchiveSession.ViewMode.allCases[sender.selectedIndex])
+        session.setViewMode(session.viewModes[sender.selectedIndex])
+    }
+
+    private static func describe(_ mode: ArchiveSession.ViewMode) -> (String, String) {
+        switch mode {
+        case .icons: ("square.grid.2x2", String(localized: "Icons"))
+        case .list: ("list.bullet", String(localized: "List"))
+        case .columns: ("rectangle.split.3x1", String(localized: "Columns"))
+        case .gallery: ("squares.below.rectangle", String(localized: "Gallery"))
+        case .layout: (ArchiveSession.ViewMode.layoutSymbol, String(localized: "Layout"))
+        }
+    }
+
+    private var shownModeIndex: Int {
+        guard let i = session.viewModes.firstIndex(of: session.shownMode) else {
+            preconditionFailure("\(session.shownMode) is shown but cannot be chosen")
+        }
+        return i
+    }
+
+    /// The views to choose from follow the archive shown: only a disk
+    /// image has a layout. A group's items are fixed, so it is made anew.
+    private func updateViewModes() {
+        guard let group = viewModes, let toolbar = window?.toolbar else { return }
+        if group.subitems.count != session.viewModes.count, let i = toolbar.items.firstIndex(of: group) {
+            toolbar.removeItem(at: i)
+            toolbar.insertItem(withItemIdentifier: Self.viewModeItem, at: i)
+        } else {
+            group.selectedIndex = shownModeIndex
+        }
     }
 
     @objc private func navigate(_ sender: NSToolbarItemGroup) {

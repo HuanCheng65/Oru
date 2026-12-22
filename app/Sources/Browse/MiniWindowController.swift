@@ -36,6 +36,10 @@ final class MiniPanel: NSPanel {
                 r.origin.y = screen.visibleFrame.minY
             }
         }
+        // Widened for a disk image's layout: still all on the screen.
+        if isVisible, r.size.width > frame.size.width, r.origin.x == frame.origin.x, let vf = (screen ?? NSScreen.main)?.visibleFrame {
+            r.origin.x = max(vf.minX + 8, min(r.origin.x, vf.maxX - r.size.width - 8))
+        }
         super.setFrame(r, display: flag)
     }
 }
@@ -152,7 +156,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         }
         // Arrow keys as in Finder: up/down move (shift extends), left/right
         // move between tiles in icon view, ⌘↓ opens. ⌘↑ is 前往 › 上层文件夹.
-        let columns = session.viewMode.inMiniWindow == .icons ? 4 : 1
+        let columns = session.shownMode.inMiniWindow == .icons ? 4 : 1
         // Arrow keys always carry .numericPad and .function; only the real
         // modifiers decide.
         let mods = flags.intersection([.command, .shift, .option, .control])
@@ -206,7 +210,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         guard pendingReveal != nil else { return }
         if !force {
             switch session.phase {
-            case .loading, .extracting, .saving: return
+            case .loading, .extracting, .saving, .installing: return
             default: break
             }
         }

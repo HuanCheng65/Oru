@@ -31,6 +31,7 @@ enum ArchiveFormats {
         ArchiveFormat(id: "bzip2", name: "BZIP2", extensions: ["bz2", "tbz2"]),
         ArchiveFormat(id: "xz", name: "XZ", extensions: ["xz", "txz"]),
         ArchiveFormat(id: "zstd", name: "Zstandard", extensions: ["zst", "tzst"]),
+        ArchiveFormat(id: "dmg", name: String(localized: "DMG Disk Image"), extensions: ["dmg"]),
         ArchiveFormat(id: "split", name: String(localized: "Split archive", comment: "A format in Settings › Formats: the first part (.001) of an archive split into parts"),
                       extensions: ["001"]),
     ]

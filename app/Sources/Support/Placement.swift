@@ -36,7 +36,7 @@ enum Placement {
     static func baseName(of archive: URL) -> String {
         var name = archive.lastPathComponent
         let suffixes = [".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".tgz", ".tbz2", ".txz",
-                        ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst", ".001"]
+                        ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst", ".001", ".dmg"]
         var changed = true
         while changed {
             changed = false

@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         Snapshot.delegate = self
         #endif
+        AttachedImage.ejectStale()
         TempFiles.removeStale()
         NSApp.servicesProvider = self
         // Set before launching ends, or a click that launched the app is lost.
@@ -180,6 +181,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         Clipboard.relinquish()
+        Engine.end()
+        AttachedImage.finish()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -519,7 +522,8 @@ extension TempFiles {
             return  // no folder yet: nothing to clean
         }
         let cutoff = Date().addingTimeInterval(-86_400)
-        for item in items {
+        // An image's mount is not a copy: see AttachedImage.
+        for item in items where !item.lastPathComponent.hasPrefix(AttachedImage.prefix) {
             // An item whose date cannot be read is left alone.
             guard let date = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { continue }
             if date < cutoff {

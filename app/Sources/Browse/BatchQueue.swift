@@ -27,6 +27,7 @@ final class BatchQueue: ObservableObject {
         case taken(String)
         case caseCollision
         case encoding
+        case license
     }
 
     struct Item: Identifiable {
@@ -122,8 +123,10 @@ final class BatchQueue: ObservableObject {
         case .problem(let p):
             set(id, .failed(p.message ?? p.title))
             end(id)
-        case .saving:
-            preconditionFailure("a batch extraction never edits an archive")
+        case .license:
+            hold(id, .license)
+        case .saving, .installing, .appRunning, .installDenied, .installed, .ejectBusy:
+            preconditionFailure("a batch only extracts: \(phase)")
         }
     }
 

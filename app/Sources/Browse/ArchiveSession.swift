@@ -26,22 +26,29 @@ final class ArchiveSession: ObservableObject {
         var info: ArchiveInfo
         var tree: Tree
         var password: String?
+        /// Set when it is a disk image.
+        var disk: OpenedDisk?
         var folder: String = ""
     }
 
     /// The workspace has Finder's four views; the mini window has list and
     /// icons, too narrow for columns, with Quick Look in place of a gallery.
+    /// Both have the layout of a disk image that comes with one.
     enum ViewMode: String, CaseIterable {
         // In Finder's order, which the workspace's toolbar follows.
-        case icons, list, columns, gallery
+        case icons, list, columns, gallery, layout
 
         /// How the mini window shows this mode; the mode saved is kept.
         var inMiniWindow: ViewMode {
             switch self {
             case .list, .columns: .list
             case .icons, .gallery: .icons
+            case .layout: .layout
             }
         }
+
+        /// A window with two icons in it.
+        static let layoutSymbol = "macwindow.on.rectangle"
     }
 
     /// A place in the archive for 返回 and 前进: the nested archives
@@ -75,6 +82,18 @@ final class ArchiveSession: ObservableObject {
         case conflict(String)
         /// Files whose names are the same or differ only in case; the detail names them.
         case caseCollision(String)
+        /// A disk image's license, to be agreed to before it opens.
+        case license(DiskLicense)
+        /// Copying an app from a disk image to 应用程序.
+        case installing(Double)
+        /// The copy to be replaced is running.
+        case appRunning(DiskApp)
+        /// Replacing the installed copy takes more than this app may do.
+        case installDenied(DiskApp)
+        /// Installed. `ejected`: and the disk image is ejected.
+        case installed(DiskApp, ejected: Bool)
+        /// Installed, but something (`by`, when known) keeps the image from being ejected.
+        case ejectBusy(DiskApp, by: String?)
         case problem(Problem)
     }
 
@@ -205,6 +224,8 @@ final class ArchiveSession: ObservableObject {
         case extract(Recipe, renameCaseCollisions: Bool, dest: URL?)
         /// The archive hides its file names until a password is given.
         case openThenExtractAll
+        /// An encrypted disk image, opened to be looked at.
+        case open
         /// Saving the edits needs the password; `to` as for `save(to:)`.
         case save(to: URL?)
         /// 存储为… made anew needs the password to read every file.
@@ -217,6 +238,12 @@ final class ArchiveSession: ObservableObject {
         case .save, .saveAs: return true
         default: return false
         }
+    }
+
+    /// The password asked for only opens the file.
+    var isPasswordToOpen: Bool {
+        if case .open = pending { return true }
+        return false
     }
 
     /// The password asked for is the one the opened file has now, wanted
@@ -342,7 +369,7 @@ final class ArchiveSession: ObservableObject {
     /// What the arrow keys and shift-clicks move through: the list's lines
     /// in list view, the folder's items in icon view.
     var visibleNodes: [Node] {
-        viewMode.inMiniWindow == .list ? listRows.map(\.node) : items
+        shownMode.inMiniWindow == .list ? listRows.map(\.node) : items
     }
 
     func isExpanded(_ node: Node) -> Bool {
@@ -466,14 +493,68 @@ final class ArchiveSession: ObservableObject {
             let (fp, pw) = (fingerprint, stored)
             // Read before the archive: a change after this one is caught at saving.
             let stamp = Result { try FileStamp(url) }
-            let result = Result { try Engine.open(url, password: pw) }
             await MainActor.run {
                 self.openedStamp = stamp
                 self.fingerprint = fp
                 self.storedPassword = pw
-                self.didOpen(result, title: url.lastPathComponent, url: url, password: pw)
+                self.read(password: pw)
             }
         }
+    }
+
+    /// Opens the file with `password`, if it needs one.
+    private func read(password: String?, agreed: Bool = false) {
+        phase = .loading
+        let url = archiveURL
+        let mount = !extractImmediately
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Self.openFile(url, password: password, agreed: agreed, mount: mount) }
+            await MainActor.run { self.didOpen(r, title: url.lastPathComponent, url: url, password: password) }
+        }
+    }
+
+    private struct Opened {
+        let handle: ArchiveHandle
+        let info: ArchiveInfo
+        let disk: OpenedDisk?
+    }
+
+    /// Opens an archive; a disk image also as one: `agreed` to its
+    /// license, and with `mount` ready to show its window and install from.
+    nonisolated private static func openFile(_ url: URL, password: String?, agreed: Bool, mount: Bool) throws -> Opened {
+        guard DiskImage.isDiskImage(url) else {
+            let (h, info) = try Engine.open(url, password: password)
+            return Opened(handle: h, info: info, disk: nil)
+        }
+        if try DiskImage.isEncrypted(url) {
+            guard let password else { throw EngineError(.needPassword) }
+            let image = try AttachedImage(url, password: password, agreed: agreed)
+            let (h, info) = try Engine.open(url, password: nil, image: image)
+            return Opened(handle: h, info: info, disk: try OpenedDisk(image))
+        }
+        if !agreed, let license = try DiskLicense.read(url) { throw LicenseNeeded(license: license) }
+        let (h, info) = try Engine.open(url, password: nil)
+        guard mount else { return Opened(handle: h, info: info, disk: OpenedDisk()) }
+        do {
+            return Opened(handle: h, info: info, disk: try OpenedDisk(AttachedImage(url, agreed: agreed)))
+        } catch let e as LicenseNeeded {
+            throw e
+        } catch {
+            // The engine reads what the system will not mount: it can be
+            // looked at and extracted, and installing says why it cannot be done.
+            NSLog("Oru: %@ could not be mounted: %@", url.path, String(describing: error))
+            return Opened(handle: h, info: info, disk: OpenedDisk(failure: String(describing: error)))
+        }
+    }
+
+    /// What opens once the license shown is agreed to.
+    private var afterLicense: (() -> Void)?
+
+    /// 同意.
+    func agreeToLicense() {
+        guard case .license = phase, let open = afterLicense else { return }
+        afterLicense = nil
+        open()
     }
 
     /// The remembered password failed: it is removed from the keychain, so
@@ -502,11 +583,13 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
-    private func didOpen(_ result: Result<(ArchiveHandle, ArchiveInfo), Error>, title: String, url: URL, password: String?) {
+    private func didOpen(_ result: Result<Opened, Error>, title: String, url: URL, password: String?) {
         switch result {
-        case .success(let (handle, info)):
-            let level = Level(url: url, identity: "", title: title, handle: handle, info: info, tree: Tree(entries: info.entries),
-                              password: password)
+        case .success(let opened):
+            let info = opened.info
+            // A disk image's password unlocks all of it, its files need none.
+            let level = Level(url: url, identity: "", title: title, handle: opened.handle, info: info, tree: Tree(entries: info.entries),
+                              password: opened.disk == nil ? password : nil, disk: opened.disk)
             levels.append(level)
             selection = []
             // A typed password reaches opening only when the names needed
@@ -516,21 +599,27 @@ final class ArchiveSession: ObservableObject {
                 if let saved = Preferences.viewMode(for: archiveURL), let m = ViewMode(rawValue: saved) {
                     viewMode = m
                 } else {
-                    viewMode = level.tree.isMostlyImages ? .icons : .list
+                    viewMode = level.disk?.layout != nil ? .layout : level.tree.isMostlyImages ? .icons : .list
                 }
             }
             phase = .browsing
             if case .openThenExtractAll = pending {
                 pending = nil
                 extractAll()
+            } else if case .open = pending {
+                pending = nil
             } else if levels.count == 1 && extractImmediately && info.encoding?.unsure != true {
                 extractAll()
             }
+        case .failure(let needed as LicenseNeeded):
+            afterLicense = { [weak self] in self?.read(password: password, agreed: true) }
+            licenseName = title
+            phase = .license(needed.license)
         case .failure(let error as EngineError) where error.kind == .needPassword && levels.isEmpty:
-            pending = .openThenExtractAll
+            pending = opensToLook ? .open : .openThenExtractAll
             phase = .password(wrong: false)
         case .failure(let error as EngineError) where error.kind == .wrongPassword && levels.isEmpty:
-            pending = .openThenExtractAll
+            pending = opensToLook ? .open : .openThenExtractAll
             // A remembered password that no longer fits is not the user's mistake.
             let remembered = password != nil && password == storedPassword
             if remembered { forgetStored() }
@@ -539,6 +628,10 @@ final class ArchiveSession: ObservableObject {
             phase = .problem(Self.problem(for: error, name: title, archive: self.archiveURL))
         }
     }
+
+    /// Its password shows a disk image, to install from or look into, where
+    /// any other archive is then extracted.
+    private var opensToLook: Bool { DiskImage.isDiskImage(archiveURL) && !extractImmediately }
 
     // MARK: - Navigation
 
@@ -724,27 +817,40 @@ final class ArchiveSession: ObservableObject {
             guard let self else { return }
             switch result {
             case .success(let urls):
-                let url = urls[0]
-                Task.detached(priority: .userInitiated) {
-                    let r = Result { try Engine.open(url, password: nil) }
-                    await MainActor.run { self.didOpenNested(r, node: node, url: url, from: from) }
-                }
+                self.openNested(urls[0], node: node, from: from)
             case .failure(let e):
                 self.phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
             }
         }
     }
 
-    private func didOpenNested(_ r: Result<(ArchiveHandle, ArchiveInfo), Error>, node: Node, url: URL, from: Location?) {
+    /// The disk image whose license is shown.
+    private(set) var licenseName = ""
+
+    private func openNested(_ url: URL, node: Node, from: Location?, agreed: Bool = false) {
+        phase = .loading
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Self.openFile(url, password: nil, agreed: agreed, mount: true) }
+            await MainActor.run { self.didOpenNested(r, node: node, url: url, from: from) }
+        }
+    }
+
+    private func didOpenNested(_ r: Result<Opened, Error>, node: Node, url: URL, from: Location?) {
         switch r {
-        case .success(let (h, info)):
+        case .success(let opened):
             guard let parent = current else { return }
+            let info = opened.info
             // A file added and not yet saved has no entry: it is read, not edited.
             let origin = node.source == nil ? node.entryIndex : nil
             let identity = origin.flatMap { i in parent.identity.map { $0 + "/\(i)" } }
             arrive(Level(url: url, pathInParent: node.path, key: Self.key(node.path, in: parent.key), origin: origin,
-                         identity: identity, title: node.name, handle: h, info: info, tree: Tree(entries: info.entries)),
+                         identity: identity, title: node.name, handle: opened.handle, info: info, tree: Tree(entries: info.entries),
+                         disk: opened.disk),
                    from: from)
+        case .failure(let needed as LicenseNeeded):
+            afterLicense = { [weak self] in self?.openNested(url, node: node, from: from, agreed: true) }
+            licenseName = node.name
+            phase = .license(needed.license)
         case .failure(let e):
             heading = nil
             if passwordOnArrival {
@@ -1006,14 +1112,11 @@ final class ArchiveSession: ObservableObject {
         guard case .password = phase else { return }
         // Saved once it proves right: on opening, or when extraction succeeds.
         unsavedPassword = rememberPassword && levels.count <= 1 ? pw : nil
-        if case .openThenExtractAll = pending {
-            phase = .loading
-            let url = archiveURL
-            Task.detached(priority: .userInitiated) {
-                let r = Result { try Engine.open(url, password: pw) }
-                await MainActor.run { self.didOpen(r, title: url.lastPathComponent, url: url, password: pw) }
-            }
+        switch pending {
+        case .openThenExtractAll, .open:
+            read(password: pw)
             return
+        default: break
         }
         guard var l = levels.popLast() else { return }
         l.password = pw
@@ -1029,7 +1132,7 @@ final class ArchiveSession: ObservableObject {
         case .saveAs(let plan):
             phase = .browsing
             saveAs(plan)
-        case .openThenExtractAll, nil:
+        case .openThenExtractAll, .open, nil:
             phase = .browsing
         }
     }
@@ -1069,7 +1172,25 @@ final class ArchiveSession: ObservableObject {
         case .caseCollision:
             pending = nil
             phase = .browsing
-        case .loading, .browsing:
+        case .license:
+            // Not agreed to: it stays closed, and so does the window that has
+            // nothing else to show.
+            afterLicense = nil
+            heading = nil
+            pending = nil
+            if levels.isEmpty { close() } else { phase = .browsing }
+        case .installing(let p):
+            // Copying stops by itself; before it, there is only the wait to
+            // give up. Once copied, what is left is ejecting, a moment.
+            if let appInstall {
+                appInstall.cancel()
+            } else if p < 1 {
+                installAttempt += 1
+                phase = .browsing
+            }
+        case .appRunning, .installDenied:
+            phase = .browsing
+        case .loading, .browsing, .installed, .ejectBusy:
             close()
         }
     }
@@ -1084,6 +1205,7 @@ final class ArchiveSession: ObservableObject {
             activeStaging = nil
         }
         sink?.cancel()
+        appInstall?.cancel()
         thumbnails.stop()
         for copy in openedCopies { copy.cancel() }
         openedCopies = []
@@ -1091,12 +1213,270 @@ final class ArchiveSession: ObservableObject {
     }
 
     /// True while the engine is still writing.
-    var isBusy: Bool { sink.map { !$0.isFinished } ?? false }
+    var isBusy: Bool { sink.map { !$0.isFinished } ?? appInstall.map { !$0.isFinished } ?? false }
 
     /// At quit: remove a staging folder whose result was never placed.
     func abandonStaging() {
         if let s = activeStaging { Placement.discard(s) }
         activeStaging = nil
+    }
+
+    // MARK: - Installing from a disk image
+
+    private var appInstall: AppInstall?
+    /// Raised by each wait before copying: one given up installs nothing.
+    private var installAttempt = 0
+
+    /// The views that can be chosen: the layout only where there is one.
+    var viewModes: [ViewMode] { ViewMode.allCases.filter { $0 != .layout || current?.disk?.layout != nil } }
+
+    /// The view shown: a layout is of the top of its image alone; a folder
+    /// in it, or a search, shows as icons.
+    var shownMode: ViewMode {
+        guard viewMode == .layout else { return viewMode }
+        guard let l = current, l.disk?.layout != nil, l.folder.isEmpty, !isSearching else { return .icons }
+        return .layout
+    }
+
+    /// The app 安装 installs: the one chosen, or the only one there is.
+    var installable: DiskApp? {
+        guard let apps = current?.disk?.apps else { return nil }
+        if selection.count == 1, let chosen = apps.first(where: { $0.url.lastPathComponent == selection.first }) { return chosen }
+        return apps.count == 1 ? apps[0] : nil
+    }
+
+    /// The installer package to open, on an image that has no app.
+    var installerPackage: URL? {
+        guard let disk = current?.disk, disk.apps.isEmpty else { return nil }
+        if selection.count == 1, let chosen = disk.packages.first(where: { $0.lastPathComponent == selection.first }) { return chosen }
+        return disk.packages.count == 1 ? disk.packages[0] : nil
+    }
+
+    /// An app that could be installed had the image been mounted: 安装 says why not.
+    var uninstallable: String? {
+        guard let l = current, l.disk?.failure != nil else { return nil }
+        let apps = l.tree.items(in: "").filter { $0.isDir && $0.ext == "app" }
+        return apps.count == 1 ? apps[0].name : nil
+    }
+
+    /// The signatures read so far, by the app's place on its mounted image.
+    @Published private(set) var signatures: [URL: CodeSignature] = [:]
+    private var signaturesBeingRead: Set<URL> = []
+
+    /// Reads `app`'s signature, once, to say what it says before installing.
+    func readSignature(of app: DiskApp, then: ((CodeSignature) -> Void)? = nil) {
+        if let known = signatures[app.url] {
+            then?(known)
+            return
+        }
+        guard signaturesBeingRead.insert(app.url).inserted || then != nil else { return }
+        // Mounted until it is read, even if the window closes.
+        let image = current?.disk?.image
+        Task.detached(priority: .userInitiated) {
+            let signature: CodeSignature
+            do {
+                signature = try CodeSignature.check(app.url)
+            } catch {
+                // Not even readable as an app: not one to install unasked.
+                NSLog("Oru: the signature of %@ could not be read: %@", app.url.path, String(describing: error))
+                signature = .invalid
+            }
+            await MainActor.run {
+                _ = image
+                self.signaturesBeingRead.remove(app.url)
+                self.signatures[app.url] = signature
+                then?(signature)
+            }
+        }
+    }
+
+    /// 安装, or 仍要安装 once the signature is known to be invalid.
+    func install() {
+        guard case .browsing = phase else { return }
+        guard let app = installable else {
+            guard let name = uninstallable, let failure = current?.disk?.failure else { return }
+            phase = .problem(Problem(title: String(localized: "Can’t install \(Format.quoted(name))"),
+                                     message: String(localized: "macOS can’t open this disk image."), detail: failure))
+            return
+        }
+        guard signatures[app.url] == nil else { return installChecked(app) }
+        phase = .installing(0)
+        installAttempt += 1
+        let attempt = installAttempt
+        readSignature(of: app) { [weak self] signature in
+            guard let self, self.installAttempt == attempt, case .installing = self.phase else { return }
+            self.phase = .browsing
+            // The warning is up now, with 仍要安装.
+            if signature != .invalid { self.installChecked(app) }
+        }
+    }
+
+    private func installChecked(_ app: DiskApp) {
+        if let running = app.running {
+            if running == .current {
+                phase = .problem(Problem(title: String(localized: "\(app.name) is running"),
+                                         message: String(localized: "To update it, quit it and drag the new version to Applications in Finder."), detail: nil))
+            } else {
+                phase = .appRunning(app)
+            }
+        } else if app.needsAdministrator {
+            phase = .installDenied(app)
+        } else {
+            copy(app)
+        }
+    }
+
+    /// 退出并安装: asks the running copy to quit, which may ask its user to
+    /// save first; still running after a while, the question comes back.
+    func quitAndInstall() {
+        guard case .appRunning(let app) = phase else { return }
+        app.running?.terminate()
+        phase = .installing(0)
+        installAttempt += 1
+        let attempt = installAttempt
+        Task {
+            for _ in 0..<120 where app.running != nil {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard installAttempt == attempt, case .installing = phase else { return }
+            phase = .browsing
+            installChecked(app)
+        }
+    }
+
+    private func copy(_ app: DiskApp) {
+        let failed = { [weak self] (error: Error) in
+            self?.phase = .problem(Problem(title: String(localized: "Can’t install \(Format.quoted(app.name))"),
+                                           message: nil, detail: String(describing: error)))
+        }
+        let job = AppInstall(app) { [weak self] p in
+            Task { @MainActor in
+                guard let self, case .installing = self.phase else { return }
+                self.phase = .installing(p)
+            }
+        }
+        appInstall = job
+        phase = .installing(0)
+        let image = current?.disk?.image
+        Task.detached(priority: .userInitiated) {
+            let r: Result<(needed: UInt64, free: UInt64)?, Error> = Result {
+                let short = try Self.shortfall([Need(folder: DiskApp.folder, bytes: try job.size())])
+                if short == nil { try job.run() }
+                return short
+            }
+            await MainActor.run {
+                _ = image
+                self.appInstall = nil
+                switch r {
+                case .success(let short?):
+                    self.phase = .problem(Problem(title: String(localized: "Can’t install \(Format.quoted(app.name))"),
+                                                  message: Self.lowSpace(short), detail: nil))
+                case .success(nil):
+                    self.ejectAfterInstalling(DiskApp(app.target))
+                case .failure(is CancellationError):
+                    self.phase = .browsing
+                case .failure(let e) where Self.isDenied(e):
+                    NSLog("Oru: %@ could not be replaced: %@", app.target.path, String(describing: e))
+                    self.phase = .installDenied(app)
+                case .failure(let e):
+                    failed(e)
+                }
+            }
+        }
+    }
+
+    nonisolated private static func isDenied(_ error: Error) -> Bool {
+        var e: NSError? = error as NSError
+        while let now = e {
+            if now.domain == NSPOSIXErrorDomain, now.code == EPERM || now.code == EACCES { return true }
+            if now.domain == NSCocoaErrorDomain, now.code == NSFileWriteNoPermissionError { return true }
+            e = now.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return false
+    }
+
+    /// Installed, the image has done its work: it is ejected, unless it
+    /// was open in Finder before.
+    private func ejectAfterInstalling(_ app: DiskApp) {
+        guard let l = current, let image = l.disk?.image, !image.borrowed else {
+            phase = .installed(app, ejected: false)
+            return
+        }
+        phase = .installing(1)
+        thumbnails.stop()
+        preview.stop()
+        Task.detached(priority: .userInitiated) {
+            let r = Result {
+                try Engine.release(l.handle)
+                try image.eject()
+            }
+            await MainActor.run {
+                switch r {
+                case .success:
+                    self.phase = .installed(app, ejected: true)
+                case .failure(let e):
+                    NSLog("Oru: could not eject %@: %@", image.volume.path, String(describing: e))
+                    self.phase = .ejectBusy(app, by: (e as? ImageBusy)?.holder)
+                }
+            }
+        }
+    }
+
+    /// 重试 on an image that was in use.
+    func retryEject() {
+        guard case .ejectBusy(let app, _) = phase else { return }
+        ejectAfterInstalling(app)
+    }
+
+    /// 打开 the app just installed; the window is done then.
+    func openInstalled() {
+        guard case .installed(let app, _) = phase else { return }
+        launch(app.url)
+        close()
+    }
+
+    func showInstalled() {
+        guard case .installed(let app, _) = phase else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PZ_NO_LAUNCH"] != nil { return close() }
+        #endif
+        NSWorkspace.shared.activateFileViewerSelecting([app.url])
+        close()
+    }
+
+    /// 用“安装器”打开. The image stays mounted while Installer reads it.
+    func openInstallerPackage() {
+        guard case .browsing = phase, let package = installerPackage else { return }
+        // By name: the user may have another app open packages.
+        guard let installer = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.installer") else {
+            preconditionFailure("macOS without its Installer")
+        }
+        launch(package, with: installer)
+    }
+
+    /// The app, in Finder on the mounted image, to be dragged to 应用程序 by hand.
+    func showAppOnImage() {
+        guard case .installDenied(let app) = phase else { return }
+        phase = .browsing
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["PZ_NO_LAUNCH"] != nil { return }
+        #endif
+        NSWorkspace.shared.activateFileViewerSelecting([app.url])
+    }
+
+    private func launch(_ url: URL, with app: URL? = nil) {
+        #if DEBUG
+        // The snapshot harness puts no other app on the screen.
+        if ProcessInfo.processInfo.environment["PZ_NO_LAUNCH"] != nil {
+            NSLog("Snapshot: opened %@", url.path)
+            return
+        }
+        #endif
+        if let app {
+            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     // MARK: - Temporary copies (open, Quick Look, drag out)
@@ -2907,7 +3287,8 @@ final class ArchiveSession: ObservableObject {
     /// under way.
     var canRelocate: Bool {
         guard case .browsing = phase, let root = levels.first else { return false }
-        return root.info.volumes == 1
+        // A disk image is mounted from where it is.
+        return root.info.volumes == 1 && root.disk == nil
     }
 
     /// Renames or moves the archive file to `url`, which must not exist,

@@ -87,10 +87,14 @@ final class ProgressSink: @unchecked Sendable {
 final class ArchiveHandle: @unchecked Sendable {
     fileprivate let id: Int64
     fileprivate let generation: Int
+    /// The encrypted disk image whose device it reads, which stays
+    /// attached until the service has closed that.
+    fileprivate let image: AttachedImage?
 
-    fileprivate init(id: Int64, generation: Int) {
+    fileprivate init(id: Int64, generation: Int, image: AttachedImage?) {
         self.id = id
         self.generation = generation
+        self.image = image
     }
 
     deinit { EngineClient.shared.close(self) }
@@ -231,6 +235,9 @@ private final class EngineClient: NSObject, EngineProgressProtocol, @unchecked S
         generation += 1
     }
 
+    /// The app is quitting: the service closes every archive.
+    func end() { serviceLost() }
+
     /// Runs one call and waits for its reply; also returns the service
     /// generation the call went to.
     func call<T>(_ handle: ArchiveHandle?, _ body: (EngineServiceProtocol, @escaping (T) -> Void) -> Void) throws -> (T, Int) {
@@ -279,7 +286,14 @@ private final class EngineClient: NSObject, EngineProgressProtocol, @unchecked S
         lock.lock()
         let live = handle.generation == generation ? connection : nil
         lock.unlock()
-        (live?.remoteObjectProxy as? EngineServiceProtocol)?.close(handle: handle.id)
+        let image = handle.image
+        // The reply, or a lost service dropping it, lets go of the image.
+        (live?.remoteObjectProxy as? EngineServiceProtocol)?.close(handle: handle.id) { _ = image }
+    }
+
+    /// Closes `handle` before returning; any later use of it fails.
+    func closeNow(_ handle: ArchiveHandle) throws {
+        let _: (Void, Int) = try call(handle) { proxy, reply in proxy.close(handle: handle.id) { reply(()) } }
     }
 
     func progress(operation: Int64, done: UInt64, total: UInt64) {
@@ -301,16 +315,27 @@ private final class EngineClient: NSObject, EngineProgressProtocol, @unchecked S
 }
 
 enum Engine {
-    static func open(_ url: URL, password: String?) throws -> (ArchiveHandle, ArchiveInfo) {
+    /// `image`: the file is an encrypted disk image, unlocked as this; the
+    /// engine reads its device.
+    static func open(_ url: URL, password: String?, image: AttachedImage? = nil) throws -> (ArchiveHandle, ArchiveInfo) {
         let ((id, envelope), gen): ((Int64, Data), Int) = try EngineClient.shared.call(nil) { proxy, reply in
-            proxy.open(path: url.path, password: password) { reply(($0, $1)) }
+            proxy.open(path: image?.device ?? url.path, password: password) { reply(($0, $1)) }
         }
         // Take ownership first, so an error after this still closes it.
-        let handle = id == 0 ? nil : ArchiveHandle(id: id, generation: gen)
+        let handle = id == 0 ? nil : ArchiveHandle(id: id, generation: gen, image: image)
         guard let info = try decode(envelope, as: ArchiveInfo.self), let handle else {
             throw EngineError(.other, "open returned no archive")
         }
         return (handle, info)
+    }
+
+    /// The app is quitting: every archive is closed.
+    static func end() { EngineClient.shared.end() }
+
+    /// Lets go of the disk image `h` reads, if it reads one, so it can be
+    /// ejected; `h` is of no more use then.
+    static func release(_ h: ArchiveHandle) throws {
+        if h.image != nil { try EngineClient.shared.closeNow(h) }
     }
 
     static func setEncoding(_ h: ArchiveHandle, id: String) throws -> ArchiveInfo {

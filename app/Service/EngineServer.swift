@@ -121,12 +121,14 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
         lock.unlock()
     }
 
-    func close(handle: Int64) {
+    func close(handle: Int64, reply: @escaping () -> Void) {
         lock.lock()
-        let removed = handles.removeValue(forKey: handle) != nil
+        var closed = handles.removeValue(forKey: handle)
         let nowEmpty = handles.isEmpty
         lock.unlock()
-        if removed && nowEmpty { KeepAlive.release() }
+        if closed != nil && nowEmpty { KeepAlive.release() }
+        closed = nil
+        reply()
     }
 
     /// The app went away: stop what it started and drop what it had open.

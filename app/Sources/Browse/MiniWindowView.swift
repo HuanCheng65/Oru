@@ -33,19 +33,27 @@ struct MiniWindowView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // An error's title already names the archive; no header above it.
-            if !isProblem { Header(session: session, inSheet: inSheet) }
+            // An error's title already names the archive, and so on: no header above those.
+            if !standsAlone { Header(session: session, inSheet: inSheet) }
             content
             Divider().opacity(0.6)
             Footer(session: session)
         }
-        .frame(width: Metrics.width)
+        .frame(width: width)
         .background(.background)
     }
 
-    private var isProblem: Bool {
-        if case .problem = session.phase { return true }
-        return false
+    /// Wide enough for a disk image's own window, shown at its size.
+    private var width: CGFloat {
+        guard !inSheet, session.shownMode == .layout, let layout = session.current?.disk?.layout else { return Metrics.width }
+        return max(Metrics.width, LayoutView.shownSize(layout).width)
+    }
+
+    private var standsAlone: Bool {
+        switch session.phase {
+        case .problem, .license, .installed: return true
+        default: return false
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -72,7 +80,26 @@ struct MiniWindowView: View {
                         title: String(localized: "Duplicate file names"),
                         message: String(localized: "These names are the same or differ only in case, so they can’t share a folder. Extracting adds a number to one of them."),
                         detail: names)
-        case .browsing, .extracting, .saving:
+        case .license(let license):
+            LicenseView(name: session.licenseName, license: license)
+        case .appRunning(let app):
+            MessageView(symbol: "macwindow", tint: .secondary,
+                        title: String(localized: "\(app.name) is running"),
+                        message: String(localized: "It has to quit before the new version is installed. Unsaved changes may be lost."), detail: nil)
+        case .installDenied(let app):
+            MessageView(symbol: "lock", tint: .secondary,
+                        title: String(localized: "Replacing \(Format.quoted(app.name)) needs permission"),
+                        message: String(localized: "In Finder, drag it to Applications, and macOS will ask you to allow it."), detail: nil)
+        case .installed(let app, let ejected):
+            InstalledView(app: app, ejected: ejected ? session.current?.title : nil)
+        case .ejectBusy(let app, let holder):
+            MessageView(symbol: "eject", tint: .secondary,
+                        title: String(localized: "Can’t eject \(Format.quoted(session.current?.title ?? session.displayName))"),
+                        message: holder.map {
+                            String(localized: "\(app.name) is installed. \(Format.quoted($0)) is using a file on the disk image; quit it, then eject again.")
+                        } ?? String(localized: "\(app.name) is installed. Something is still using a file on the disk image."),
+                        detail: nil)
+        case .browsing, .extracting, .saving, .installing:
             if !inSheet { Browser(session: session) }
         }
     }
@@ -147,7 +174,7 @@ private struct Header: View {
     private var showsBrowserControls: Bool {
         if inSheet { return false }
         switch session.phase {
-        case .browsing, .extracting, .saving: return session.current != nil
+        case .browsing, .extracting, .saving, .installing: return session.current != nil
         default: return false
         }
     }
@@ -160,13 +187,14 @@ private struct ViewModePicker: View {
         HStack(spacing: 0) {
             segment(.list, symbol: "list.bullet", label: "List")
             segment(.icons, symbol: "square.grid.2x2", label: "Icons")
+            if session.viewModes.contains(.layout) { segment(.layout, symbol: ArchiveSession.ViewMode.layoutSymbol, label: "Layout") }
         }
         .padding(2)
         .background(Capsule().fill(Color.primary.opacity(0.06)))
     }
 
     private func segment(_ mode: ArchiveSession.ViewMode, symbol: String, label: LocalizedStringKey) -> some View {
-        let on = session.viewMode.inMiniWindow == mode
+        let on = session.shownMode.inMiniWindow == mode
         return Button {
             session.setViewMode(mode)
         } label: {
@@ -347,12 +375,15 @@ private struct Browser: View {
 
     var body: some View {
         let items = session.items
-        let mode = session.viewMode.inMiniWindow
+        let mode = session.shownMode.inMiniWindow
         let lines = mode == .list ? session.listRows : []
         let rows = CGFloat(max(mode == .list ? lines.count : items.count, 1))
         ScrollViewReader { proxy in
         Group {
-            if mode == .list {
+            if mode == .layout, let layout = session.current?.disk?.layout {
+                LayoutView(session: session, layout: layout)
+                    .frame(maxWidth: .infinity)
+            } else if mode == .list {
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         ForEach(lines) { line in
@@ -396,7 +427,7 @@ private struct Browser: View {
 
     private var isExtracting: Bool {
         switch session.phase {
-        case .extracting, .saving, .lowSpace: return true
+        case .extracting, .saving, .lowSpace, .installing: return true
         default: return false
         }
     }
@@ -671,12 +702,36 @@ private struct Footer: View {
     @ObservedObject var session: ArchiveSession
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // Beside three buttons there is no room for the warning.
+            if case .browsing = session.phase, session.shownMode != .layout { InstallNote(session: session, warningsOnly: true) }
+            buttons
+        }
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+        .onChange(of: session.installable, initial: true) { _, app in
+            if let app { session.readSignature(of: app) }
+        }
+    }
+
+    private var buttons: some View {
         HStack(spacing: 8) {
             switch session.phase {
             case .loading:
                 Spacer()
                 Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
+            case .browsing where session.offersInstall:
+                if session.shownMode == .layout {
+                    InstallNote(session: session)
+                    Spacer()
+                } else {
+                    Spacer()
+                    Button("Extract All") { session.extractAll() }
+                    if !session.selection.isEmpty { Button("Extract Selected") { session.extractSelected() } }
+                }
+                InstallButton(session: session)
             case .browsing:
                 Spacer()
                 if session.selection.isEmpty {
@@ -689,7 +744,12 @@ private struct Footer: View {
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 }
-            case .extracting(let p), .saving(let p):
+            case .extracting(let p), .saving(let p), .installing(let p):
+                if case .installing = session.phase {
+                    Text("Installing…")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
                 ProgressView(value: p)
                     .progressViewStyle(.linear)
                     .controlSize(.small)
@@ -707,7 +767,7 @@ private struct Footer: View {
                 Spacer()
                 Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button(wrong ? String(localized: "Try Again") : session.isPasswordForSave ? String(localized: "Save") : String(localized: "Extract")) {
+                Button(wrong ? String(localized: "Try Again") : session.isPasswordToOpen ? String(localized: "Open") : session.isPasswordForSave ? String(localized: "Save") : String(localized: "Extract")) {
                     NotificationCenter.default.post(name: .submitPassword, object: session)
                 }
                 .buttonStyle(.borderedProminent)
@@ -731,6 +791,39 @@ private struct Footer: View {
                 Button("Extract with Numbers") { session.extractRenamingCaseCollisions() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
+            case .license:
+                Spacer()
+                Button("Disagree") { session.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Agree") { session.agreeToLicense() }
+                    .buttonStyle(.borderedProminent)
+            case .appRunning:
+                Spacer()
+                Button("Cancel") { session.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Quit and Install") { session.quitAndInstall() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .installDenied:
+                Spacer()
+                Button("Cancel") { session.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Show in Finder") { session.showAppOnImage() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .installed:
+                Spacer()
+                Button("Show in Finder") { session.showInstalled() }
+                Button("Open") { session.openInstalled() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .ejectBusy:
+                Spacer()
+                Button("Close") { session.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Try Again") { session.retryEject() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
             case .problem:
                 Spacer()
                 Button { session.cancel() } label: { Text("OK").frame(minWidth: 36) }
@@ -738,8 +831,5 @@ private struct Footer: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .controlSize(.large)
-        .buttonBorderShape(.capsule)
-        .padding(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
     }
 }

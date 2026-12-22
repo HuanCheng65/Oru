@@ -20,15 +20,24 @@ struct WorkspaceView: View {
             if session.readOnlyHint, let root = session.levels.first {
                 ReadOnlyBanner(session: session, info: root.info, saveAs: saveAs)
             }
+            // The layout has it below the window it draws.
+            if session.installSignature == .invalid, session.shownMode != .layout {
+                InstallNote(session: session, warningsOnly: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                Divider()
+            }
             if session.current == nil {
                 ProgressView()
                     .controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Group {
-                    switch session.viewMode {
+                    switch session.shownMode {
                     case .list: table
                     case .icons: grid
+                    case .layout: layout
                     // Search results come from many folders: listed flat.
                     case .columns where session.isSearching: table
                     case .columns:
@@ -56,6 +65,25 @@ struct WorkspaceView: View {
 
     /// The folder shown, where drops on no folder of its own go.
     private var here: String { session.current?.folder ?? "" }
+
+    /// In the middle of the list's place, with what installing would replace.
+    @ViewBuilder private var layout: some View {
+        if let layout = session.current?.disk?.layout {
+            ScrollView([.horizontal, .vertical]) {
+                VStack(spacing: 14) {
+                    LayoutView(session: session, layout: layout)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                        .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+                    InstallNote(session: session)
+                }
+                .padding(24)
+                .disabled(!isBrowsing)
+            }
+            .defaultScrollAnchor(.center)
+            .background(Color.primary.opacity(0.03))
+        }
+    }
 
     private var table: some View {
         ArchiveTable(session: session, toggleQuickLook: toggleQuickLook)
@@ -301,6 +329,6 @@ private struct ReadOnlyBanner: View {
     /// A split archive is read-only whatever its format.
     private var title: String {
         if info.volumes > 1 { return String(localized: "Archives in parts can’t be edited") }
-        return String(localized: "\(InspectorView.kind(of: info.format)) can’t be edited")
+        return String(localized: "\(InspectorView.kind(of: info, disk: session.levels.first?.disk != nil)) can’t be edited")
     }
 }

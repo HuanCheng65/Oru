@@ -205,7 +205,7 @@ struct InspectorView: View {
             // The folder the list shows, or the archive at its top.
             guard let l = session.current else { return session.displayName }
             if !l.folder.isEmpty { return (l.folder as NSString).lastPathComponent }
-            return Self.kind(of: l.info.format)
+            return Self.kind(of: l.info, disk: l.disk != nil)
         case 1: return nodes[0].name
         default: return Format.items(nodes.count)
         }
@@ -244,22 +244,32 @@ struct InspectorView: View {
     }
 
     /// "ZIP 压缩包", from the engine's name for the format.
-    static func kind(of format: String) -> String {
+    static func kind(of info: ArchiveInfo, disk: Bool) -> String {
+        // The engine names the file system in it.
+        if disk { return String(localized: "DMG Disk Image") }
         // 7-Zip names RAR 5 apart; to the user it is RAR.
-        let name = format == "rar5" ? "RAR" : format.uppercased()
+        let name = info.format == "rar5" ? "RAR" : info.format.uppercased()
         return String(localized: "\(name) Archive", comment: "Kind of the archive shown, e.g. ZIP Archive")
     }
 
     @ViewBuilder private var facts: some View {
         VStack(spacing: 10) {
-            Text("Archive", comment: "Heading of the inspector's facts about the archive shown")
+            Group {
+                if session.current?.disk != nil {
+                    Text("Disk Image", comment: "Heading of the inspector's facts about the disk image shown")
+                } else {
+                    Text("Archive", comment: "Heading of the inspector's facts about the archive shown")
+                }
+            }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let total = session.totalSize {
                 fact("Extracted Size") { Text(Format.size(total)) }
             }
-            if let encryption = session.encryption {
+            if let app = session.installable { appFacts(app) }
+            // A disk image is locked as a whole, not file by file.
+            if let encryption = session.encryption, session.current?.disk == nil {
                 fact("Password") {
                     HStack(spacing: 8) {
                         switch encryption {
@@ -301,6 +311,25 @@ struct InspectorView: View {
         // 显示 › 更改编码… opens the menu here.
         .onReceive(NotificationCenter.default.publisher(for: .showEncodingMenu)) { n in
             if n.object as AnyObject === session, session.canChangeEncoding { showingEncoding = true }
+        }
+    }
+
+    @ViewBuilder private func appFacts(_ app: DiskApp) -> some View {
+        fact("App") { Text(verbatim: [app.name, app.version].compactMap { $0 }.joined(separator: " ")) }
+        fact("Signature") {
+            switch session.installSignature {
+            case nil: ProgressView().controlSize(.mini)
+            case .notarized: Text("Developer ID, notarized")
+            case .developerID: Text("Developer ID")
+            case .valid: Text("Valid")
+            case .unsigned: Text("None", comment: "An app's code signature: it has none")
+            case .invalid: Text("Not valid").foregroundStyle(.red)
+            }
+        }
+        if let old = app.installed {
+            fact("Installed") {
+                Text(old.version.map { String(localized: "Version \($0)") } ?? String(localized: "Yes"))
+            }
         }
     }
 
