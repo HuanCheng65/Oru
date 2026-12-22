@@ -1,0 +1,7 @@
+// The website: `npx wrangler deploy` puts site/ on oru.rion.moe.
+{
+  "name": "getoru",
+  "compatibility_date": "2026-12-07",
+  "assets": { "directory": "site" },
+  "routes": [{ "pattern": "oru.rion.moe", "custom_domain": true }]
+}
