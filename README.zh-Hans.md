@@ -54,6 +54,8 @@ xcodebuild -project Oru.xcodeproj -scheme Oru -configuration Release -derivedDat
 
 引擎在单独的进程里运行，遇到会让它崩溃的压缩包，App 不会一起退出。
 
+实现方式、已知限制和发布步骤见 [docs/NOTES.md](docs/NOTES.md)（英文）。
+
 运行引擎的测试前，先构建一次 App，然后：
 
 ```sh

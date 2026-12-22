@@ -54,6 +54,8 @@ The first build downloads the 7-Zip source, checks it against a pinned checksum 
 
 The engine runs in a process of its own, so an archive that crashes it does not take the app down.
 
+[Notes for contributors](docs/NOTES.md) cover how it works, the known limits and how a version is released.
+
 To run the engine’s tests, build the app once, then:
 
 ```sh
