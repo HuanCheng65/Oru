@@ -47,7 +47,7 @@ targets:
       properties:
         CFBundleDisplayName: Oru
         CFBundleShortVersionString: "0.2"
-        CFBundleVersion: "19"
+        CFBundleVersion: "20"
         # English, the source language, is also the fallback for languages
         # the app does not have. Its strings live in the code rather than in
         # a table, so the languages are declared here.
@@ -285,7 +285,7 @@ targets:
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         CFBundleShortVersionString: "0.2"
-        CFBundleVersion: "19"
+        CFBundleVersion: "20"
         LSMinimumSystemVersion: "26.0"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.FinderSync
@@ -325,7 +325,7 @@ targets:
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         CFBundleShortVersionString: "0.2"
-        CFBundleVersion: "19"
+        CFBundleVersion: "20"
         LSMinimumSystemVersion: "26.0"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.quicklook.preview
@@ -415,7 +415,7 @@ targets:
       properties:
         CFBundleDevelopmentRegion: en
         CFBundleShortVersionString: "0.2"
-        CFBundleVersion: "19"
+        CFBundleVersion: "20"
         LSMinimumSystemVersion: "26.0"
         # Only formats that list their names without being decompressed:
         # Spotlight reads every archive on the Mac.
@@ -480,7 +480,7 @@ targets:
       properties:
         CFBundleDisplayName: ArcEngine
         CFBundleShortVersionString: "0.2"
-        CFBundleVersion: "19"
+        CFBundleVersion: "20"
         XPCService:
           ServiceType: Application
     settings:
