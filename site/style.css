@@ -1,0 +1,52 @@
+:root {
+  color-scheme: light dark;
+  --text: light-dark(#1d1d1f, #f5f5f7);
+  --secondary: light-dark(#6e6e73, #a1a1a6);
+  --ground: light-dark(#ffffff, #101012);
+  --panel: light-dark(#f5f5f7, #1c1c1f);
+  --link: light-dark(#0066cc, #4ea3ff);
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--ground);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+nav, main > section, footer { max-width: 1080px; margin: 0 auto; padding-inline: 24px; }
+nav { display: flex; align-items: center; gap: 24px; height: 60px; font-size: 15px; }
+nav .name { margin-right: auto; font-size: 17px; font-weight: 600; color: var(--text); }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; }
+h1 { font-size: clamp(36px, 6vw, 60px); }
+h2 { font-size: clamp(28px, 4vw, 40px); }
+h3 { font-size: 19px; letter-spacing: 0; }
+:lang(zh) :is(h1, h2, h3) { letter-spacing: 0; }
+section { padding-block: 56px; }
+section.center { text-align: center; }
+section > p { max-width: 660px; margin: 16px auto 0; color: var(--secondary); font-size: 19px; text-wrap: balance; }
+.icon { display: block; width: 112px; height: 112px; margin: 0 auto 20px; }
+.hero { padding-top: 40px; }
+.button {
+  display: inline-block; margin-top: 28px; padding: 12px 26px; border-radius: 999px;
+  background: #0071e3; color: #fff; font-weight: 600;
+}
+.button:hover { background: #0077ed; text-decoration: none; }
+small { display: block; margin-top: 12px; font-size: 14px; color: var(--secondary); }
+/* The pictures carry the windows' shadows: their edges are empty. */
+.shot { display: block; width: 100%; height: auto; margin-top: 24px; }
+.hero .shot { margin-bottom: -40px; }
+.two, .features { display: grid; gap: 20px; }
+.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
+.features { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); margin-top: 36px; }
+.two > div, .features > div { padding: 28px; border-radius: 22px; background: var(--panel); }
+.two h2 { font-size: 28px; }
+.two p, .features p { margin-top: 10px; color: var(--secondary); }
+footer { padding-block: 32px 48px; font-size: 14px; color: var(--secondary); }
+footer p + p { margin-top: 6px; }
+@media (max-width: 700px) {
+  section { padding-block: 40px; }
+  /* Room for the windows themselves rather than for their shadows. */
+  .shot { width: calc(100% + 48px); margin-inline: -24px; }
+}
