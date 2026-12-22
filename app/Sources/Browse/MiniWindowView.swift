@@ -792,7 +792,7 @@ private struct Footer: View {
 
     private var buttons: some View {
         HStack(spacing: 8) {
-            if session.canMount, session.shownMode != .layout {
+            if session.canMount {
                 Button("Mount") { session.mount() }
             }
             switch session.phase {
