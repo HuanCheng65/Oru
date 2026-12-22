@@ -106,7 +106,10 @@ struct ArchiveTable: NSViewRepresentable {
             // Files dropped from elsewhere are added to the archive.
             table.registerForDraggedTypes([.fileURL])
             table.onSpace = { [weak self] in self?.toggleQuickLook() }
-            table.onReturn = { [weak self] in self?.openSelected() }
+            table.onReturn = { [weak self] in self?.session.openSelected() }
+            table.allowsTypeSelect = false
+            table.onText = { [weak self] text in self?.find(text) }
+            table.isTyping = { [weak self] in self?.session.isTyping ?? false }
             let scroll = NSScrollView()
             scroll.documentView = table
             scroll.hasVerticalScroller = true
@@ -120,10 +123,13 @@ struct ArchiveTable: NSViewRepresentable {
             let now = Listing(level: session.levels.count, folder: session.current?.folder,
                               search: session.searchText, encoding: session.encoding?.current,
                               revision: session.revision)
+            let header = NSSortDescriptor(key: session.sort.key.rawValue, ascending: session.sort.ascending)
             if now != listing {
                 listing = now
                 reloadRows()
             }
+            // Another order chosen in a menu, or in another view.
+            if table.sortDescriptors.first != header { table.sortDescriptors = [header] }
             if session.expanded != applied { applyExpansion() }
             syncSelection()
             if let path = session.renaming {
@@ -138,34 +144,15 @@ struct ArchiveTable: NSViewRepresentable {
         }
 
         private func reloadRows() {
-            // The columns carry the only sort descriptors the table has.
-            guard let descriptor = table.sortDescriptors.first,
-                  let key = descriptor.key.flatMap(Column.init(rawValue:)) else {
-                preconditionFailure("unexpected sort descriptors \(table.sortDescriptors)")
-            }
-            sortKey = (key, descriptor.ascending)
             made = [:]
             roots = items(for: session.items)
             table.reloadData()
             applyExpansion()
         }
 
-        private var sortKey: (Column, Bool) = (.name, true)
-
-        /// Rows for `nodes` in the table's order, folders first as in Finder.
+        /// Rows for `nodes`, which come in the session's order.
         private func items(for nodes: [Node]) -> [Item] {
-            let (key, up) = sortKey
-            let sorted = nodes.sorted { a, b in
-                if a.isDir != b.isDir { return a.isDir }
-                let order: ComparisonResult = switch key {
-                case .name: a.name.localizedStandardCompare(b.name)
-                case .size: Self.compare(a.size ?? 0, b.size ?? 0)
-                case .date: Self.compare(a.mtime ?? 0, b.mtime ?? 0)
-                }
-                let byName = order == .orderedSame ? a.name.localizedStandardCompare(b.name) : order
-                return up ? byName == .orderedAscending : byName == .orderedDescending
-            }
-            return sorted.map { n in
+            return nodes.map { n in
                 let item = Item(n)
                 made[n.path] = item
                 return item
@@ -174,7 +161,7 @@ struct ArchiveTable: NSViewRepresentable {
 
         private func children(of item: Item) -> [Item] {
             if let c = item.children { return c }
-            let c = items(for: session.current?.tree.items(in: item.node.path) ?? [])
+            let c = items(for: session.items(in: item.node.path))
             item.children = c
             return c
         }
@@ -196,10 +183,6 @@ struct ArchiveTable: NSViewRepresentable {
             if !session.isSearching { walk(roots) }
             expanding = false
             applied = session.expanded
-        }
-
-        private static func compare<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult {
-            a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame
         }
 
         private func syncSelection() {
@@ -248,6 +231,14 @@ struct ArchiveTable: NSViewRepresentable {
         }
 
         func outlineView(_ outlineView: NSOutlineView, sortDescriptorsDidChange old: [NSSortDescriptor]) {
+            // The columns carry the only sort descriptors the table has.
+            guard let descriptor = table.sortDescriptors.first,
+                  let key = descriptor.key.flatMap(SortOrder.Key.init(rawValue:)) else {
+                preconditionFailure("unexpected sort descriptors \(table.sortDescriptors)")
+            }
+            let order = SortOrder(key: key, ascending: descriptor.ascending)
+            // Not when it was set from there (see `update`).
+            if order != session.sort { session.sort = order }
             reloadRows()
             syncSelection()
         }
@@ -278,9 +269,10 @@ struct ArchiveTable: NSViewRepresentable {
             session.open(item.node)
         }
 
-        private func openSelected() {
-            let nodes = session.selectedNodes
-            if nodes.count == 1 { session.open(nodes[0]) }
+        /// Letters typed go to the first row whose name starts with them.
+        private func find(_ text: String) {
+            let rows = (0..<table.numberOfRows).compactMap { (table.item(atRow: $0) as? Item)?.node }
+            if let node = session.typed(text, among: rows) { session.select(node) }
         }
 
         /// The right-clicked row's commands act on it, or on the selection
@@ -289,13 +281,7 @@ struct ArchiveTable: NSViewRepresentable {
             menu.removeAllItems()
             guard let clicked = (table.item(atRow: table.clickedRow) as? Item)?.node else {
                 // Below the rows: what applies to the folder shown.
-                if session.canEdit, !session.isSearching {
-                    menu.addItem(ClosureItem(String(localized: "New Folder")) { [weak self] in
-                        guard let self, let folder = self.session.current?.folder,
-                              let path = self.session.newFolder(in: folder) else { return }
-                        self.session.renaming = path
-                    })
-                }
+                if let folder = session.current?.folder { FolderMenu.fill(menu, for: folder, in: session) }
                 return
             }
             let paths = session.selection.contains(clicked.path) ? session.selection : [clicked.path]
@@ -461,17 +447,26 @@ struct ArchiveTable: NSViewRepresentable {
     }
 }
 
-/// Space previews and Return opens, as in Finder's list.
+/// Space previews, Return and ⌘↓ open, and letters find a name, as in
+/// Finder's list.
 final class KeyOutlineView: NSOutlineView {
     var onSpace: (() -> Void)?
     var onReturn: (() -> Void)?
+    var onText: ((String) -> Void)?
+    /// A space typed amid a name is part of it.
+    var isTyping: (() -> Bool)?
 
     override func keyDown(with event: NSEvent) {
         let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        switch (event.keyCode, mods.isEmpty) {
-        case (49, true): onSpace?()
-        case (36, true), (76, true): onReturn?()
-        default: super.keyDown(with: event)
+        switch (event.keyCode, mods) {
+        case (49, []) where isTyping?() != true: onSpace?()
+        case (36, []), (76, []), (125, .command): onReturn?()
+        default:
+            if mods.isEmpty || mods == .shift, let text = event.characters, ArchiveSession.isText(text) {
+                onText?(text)
+            } else {
+                super.keyDown(with: event)
+            }
         }
     }
 }
@@ -553,20 +548,4 @@ private final class TextCell: NSTableCellView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
-}
-
-/// A menu item that runs a closure.
-private final class ClosureItem: NSMenuItem {
-    private let run: () -> Void
-
-    init(_ title: String, run: @escaping () -> Void) {
-        self.run = run
-        super.init(title: title, action: #selector(fire), keyEquivalent: "")
-        target = self
-    }
-
-    @available(*, unavailable)
-    required init(coder: NSCoder) { fatalError("not used") }
-
-    @objc private func fire() { run() }
 }

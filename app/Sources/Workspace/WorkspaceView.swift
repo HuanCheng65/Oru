@@ -125,32 +125,61 @@ struct WorkspaceView: View {
     // MARK: Icons
 
     private static let tileWidth: CGFloat = 104
+    private static let tileHeight: CGFloat = 114
     private static let tileSpacing: CGFloat = 8
+    private static let gridPadding: CGFloat = 12
+    /// The box being drawn round items.
+    @State private var box: CGRect?
+
+    /// The items whose tiles `box` touches. Worked out from the grid's
+    /// measures: it makes only the tiles near those on screen.
+    private static func tiles(_ items: [Node], touching box: CGRect, columns: Int, width: CGFloat) -> [Node] {
+        let grid = CGFloat(columns) * (tileWidth + tileSpacing) - tileSpacing
+        let left = (width - grid) / 2
+        // Inside a tile's own margin nothing is touched yet.
+        let margin: CGFloat = 8
+        func span(_ from: CGFloat, _ to: CGFloat, start: CGFloat, size: CGFloat) -> ClosedRange<Int>? {
+            let step = size + tileSpacing
+            let first = Int(((from - start - size + margin) / step).rounded(.up))
+            let last = Int(((to - start - margin) / step).rounded(.down))
+            return max(first, 0) <= last ? max(first, 0)...last : nil
+        }
+        guard let across = span(box.minX, box.maxX, start: left, size: tileWidth),
+              let down = span(box.minY, box.maxY, start: gridPadding, size: tileHeight) else { return [] }
+        return down.flatMap { row in
+            across.filter { $0 < columns }.map { row * columns + $0 }.filter { $0 < items.count }.map { items[$0] }
+        }
+    }
 
     private var grid: some View {
         GeometryReader { geo in
             let columns = max(1, Int((geo.size.width - 24 + Self.tileSpacing) / (Self.tileWidth + Self.tileSpacing)))
+            ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.tileWidth), spacing: Self.tileSpacing), count: columns),
                           spacing: Self.tileSpacing) {
-                    // The session's order, which arrow keys follow; the
-                    // table's sort columns are the list's alone.
+                    // The session's order, which arrow keys follow.
                     ForEach(session.items) { node in
                         tile(node)
                     }
                 }
-                .padding(12)
+                .padding(Self.gridPadding)
+                .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                .background(EmptySpace(session: session, folder: here, onPress: { gridFocused = true }, box: $box) { box, width in
+                    Self.tiles(session.items, touching: box, columns: columns, width: width)
+                })
+                .overlay(alignment: .topLeading) { SelectionBox(box: box) }
             }
-            .background(Color.clear.contentShape(Rectangle()).onTapGesture { session.selection = [] })
+            .onChange(of: session.cursor) { _, cursor in
+                // Arrow keys keep the item they reach in view.
+                if let cursor { proxy.scrollTo(cursor) }
+            }
+            }
             .dropsIn(session, folder: here)
             .focusable()
             .focused($gridFocused)
             .onAppear { gridFocused = true }
             .focusEffectDisabled()
-            .onKeyPress(.space) {
-                toggleQuickLook()
-                return .handled
-            }
             .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
                 let mods = press.modifiers.intersection([.command, .shift, .option, .control])
                 guard mods.isEmpty || mods == .shift else { return .ignored }
@@ -160,9 +189,10 @@ struct WorkspaceView: View {
                 case .leftArrow: -1
                 default: 1
                 }
-                session.moveSelection(by: step, extend: mods == .shift)
+                session.moveSelection(by: step, extend: mods == .shift, in: session.items)
                 return .handled
             }
+            .browseKeys(session, toggleQuickLook: toggleQuickLook, among: { session.items }) { session.select($0) }
         }
         .disabled(!isBrowsing)
     }
@@ -188,8 +218,7 @@ struct WorkspaceView: View {
                     .frame(height: 32, alignment: .top)
             }
         }
-        .padding(.vertical, 6)
-        .frame(width: Self.tileWidth)
+        .frame(width: Self.tileWidth, height: Self.tileHeight)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(selected ? Color.primary.opacity(0.08) : .clear))
         .contentShape(Rectangle())
@@ -201,31 +230,12 @@ struct WorkspaceView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// As in Finder: a click selects (⌘ toggles, ⇧ extends), a double
-    /// click opens.
+    /// As in Finder: a click selects, a double click opens.
     private func click(_ node: Node) {
         let event = NSApp.currentEvent
-        if (event?.clickCount ?? 1) >= 2 {
-            session.open(node)
-            return
-        }
-        let flags = event?.modifierFlags ?? []
-        let list = session.items
-        if flags.contains(.command) {
-            if session.selection.contains(node.path) {
-                session.selection.remove(node.path)
-            } else {
-                session.selection.insert(node.path)
-            }
-        } else if flags.contains(.shift),
-                  let from = session.anchor.flatMap({ a in list.firstIndex { $0.path == a } }),
-                  let here = list.firstIndex(of: node) {
-            session.selection = Set(list[min(from, here)...max(from, here)].map(\.path))
-        } else {
-            session.selection = [node.path]
-            session.anchor = node.path
-        }
-        session.cursor = node.path
+        gridFocused = true
+        if (event?.clickCount ?? 1) >= 2 { return session.open(node) }
+        session.click(node, in: session.items, flags: event?.modifierFlags ?? [])
     }
 
     private var isBrowsing: Bool {

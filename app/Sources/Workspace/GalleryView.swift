@@ -23,6 +23,7 @@ struct GalleryView: View {
         VStack(spacing: 0) {
             stage
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(space)
             // The gallery shows no names: the one renamed is typed below the picture.
             if let path = session.renaming, let node = session.current?.tree.node(at: path) {
                 RenameField(session: session, node: node, alignment: .center) { $focused.refocus() }
@@ -32,30 +33,27 @@ struct GalleryView: View {
             Divider()
             strip
                 .frame(height: 104)
+                .background(space)
         }
         .focusable()
         .focused($focused)
         .focusEffectDisabled()
-        .onKeyPress(.space) {
-            toggleQuickLook()
-            return .handled
-        }
-        .onKeyPress(.return) {
-            let nodes = session.selectedNodes
-            if nodes.count == 1 { session.open(nodes[0]) }
-            return .handled
-        }
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
             let mods = press.modifiers.intersection([.command, .shift, .option, .control])
             guard mods.isEmpty || mods == .shift else { return .ignored }
-            session.moveSelection(by: press.key == .leftArrow ? -1 : 1, extend: mods == .shift)
+            session.moveSelection(by: press.key == .leftArrow ? -1 : 1, extend: mods == .shift, in: session.items)
             return .handled
         }
+        .browseKeys(session, toggleQuickLook: toggleQuickLook, among: { session.items }) { session.select($0) }
         .onAppear {
             focused = true
             // Finder's gallery always shows something: the first item.
-            if session.selection.isEmpty { session.moveSelection(by: 1, extend: false) }
+            if session.selection.isEmpty { session.moveSelection(by: 1, extend: false, in: session.items) }
         }
+    }
+
+    private var space: some View {
+        EmptySpace(session: session, folder: session.current?.folder ?? "", onPress: { focused = true })
     }
 
     /// The single item chosen, large; its icon until the preview is read.
@@ -122,12 +120,6 @@ struct GalleryView: View {
             session.open(node)
             return
         }
-        if event?.modifierFlags.contains(.command) == true {
-            if session.selection.contains(node.path) { session.selection.remove(node.path) } else { session.selection.insert(node.path) }
-        } else {
-            session.selection = [node.path]
-            session.anchor = node.path
-        }
-        session.cursor = node.path
+        session.click(node, in: session.items, flags: event?.modifierFlags ?? [])
     }
 }

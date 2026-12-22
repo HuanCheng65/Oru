@@ -139,14 +139,39 @@ enum Snapshot {
                         return PasswordBook.Entry(note: kv[1], password: kv[0])
                     }
                 }
-            case "clickat":
-                // clickat:<x>x<y> clicks there, from the top left, in the sheet shown or else the newest window.
+            case "clickat", "shiftat", "cmdat":
+                // clickat:<x>x<y> clicks there, from the top left, in the sheet shown or else the newest window;
+                // shiftat and cmdat with ⇧ or ⌘ held.
                 let at = arg.split(separator: "x").compactMap { Double($0) }
                 let shown = NSApp.windows.filter { $0.isVisible && $0.styleMask.contains(.titled) }
                 if let w = shown.compactMap(\.attachedSheet).first ?? shown.max(by: { $0.windowNumber < $1.windowNumber }) {
                     for c in 1...(at.count > 2 ? Int(at[2]) : 1) {
-                        postMouse(w, at: NSPoint(x: at[0], y: w.frame.height - at[1]), flags: [], count: c)
+                        postMouse(w, at: NSPoint(x: at[0], y: w.frame.height - at[1]),
+                                  flags: parts[0] == "shiftat" ? .shift : parts[0] == "cmdat" ? .command : [], count: c)
                     }
+                }
+            case "dragat":
+                // dragat:<x>x<y>x<x>x<y> drags from the first place to the second, in the newest window;
+                // with "xhold" at the end the button stays down.
+                let at = arg.split(separator: "x").compactMap { Double($0) }
+                if let w = NSApp.windows.filter({ $0.isVisible && $0.styleMask.contains(.titled) }).max(by: { $0.windowNumber < $1.windowNumber }) {
+                    for (i, type) in ([.leftMouseDown] + Array(repeating: .leftMouseDragged, count: 8) + [.leftMouseUp] as [NSEvent.EventType]).enumerated() {
+                        if type == .leftMouseUp && arg.hasSuffix("xhold") { break }
+                        let t = Double(min(i, 8)) / 8
+                        let p = NSPoint(x: at[0] + (at[2] - at[0]) * t, y: w.frame.height - at[1] - (at[3] - at[1]) * t)
+                        let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                        if let e { NSApp.postEvent(e, atStart: false) }
+                    }
+                }
+            case "selectall": workspace((replacement ?? window)())?.selectAll(nil)
+            case "sortby": session?.sort = .choosing(SortOrder.Key(rawValue: arg)!)
+            case "foldermenu":
+                // Logs the menu of the empty space of a folder.
+                if let session {
+                    let menu = NSMenu()
+                    FolderMenu.fill(menu, for: arg, in: session)
+                    NSLog("MENU %@", menu.items.map { ([$0.title] + ($0.submenu?.items.map(\.title) ?? [])).joined(separator: ">") }.joined(separator: ","))
                 }
             case "bookmenu":
                 // bookmenu:<title> picks from the next menu opened (by clickat, on the key button), logs what it offers, and closes it at once.
@@ -571,7 +596,7 @@ enum Snapshot {
         let sel = session.map { $0.selection.sorted().joined(separator: "|") } ?? "-"
         let folder = session.map { ($0.location.nested + [$0.location.folder]).joined(separator: " > ") } ?? "-"
         let thumbs = session.map { "\($0.thumbnails.loaded)/\($0.thumbnails.failures)" } ?? "-"
-        let rows = session.map { "\($0.listRows.count) trail=\($0.columnTrail.joined(separator: "|"))" } ?? "-"
+        let rows = session.map { "\($0.listRows.count) cursor=\($0.cursor ?? "-") trail=\($0.columnTrail.joined(separator: "|"))" } ?? "-"
         // Editing: whether there are edits, every item of the archive shown (pending ones
         // marked *), and what a sheet over the window says.
         let edited = session.map { $0.isEdited ? "yes" : "no" } ?? "-"

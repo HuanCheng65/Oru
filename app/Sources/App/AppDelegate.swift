@@ -37,6 +37,10 @@ final class AppState: ObservableObject {
     /// on, to say how to edit it.
     @Published private(set) var explainsReadOnly = false
     @Published private(set) var selectionCount = 0
+    /// How the key workspace shows its archive, for the 显示 menu; nil
+    /// with another window in front.
+    @Published private(set) var viewMode: ArchiveSession.ViewMode?
+    @Published private(set) var sort: SortOrder?
 
     func refresh() {
         let value = keySession?.canChangeEncoding ?? false
@@ -66,6 +70,10 @@ final class AppState: ObservableObject {
         if explains != explainsReadOnly { explainsReadOnly = explains }
         let count = keySession?.selection.count ?? 0
         if count != selectionCount { selectionCount = count }
+        let mode = workspace && keySession?.current != nil ? keySession?.shownMode : nil
+        if mode != viewMode { viewMode = mode }
+        let order = mode == nil ? nil : keySession?.sort
+        if order != sort { sort = order }
     }
 }
 

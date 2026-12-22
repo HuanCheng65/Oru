@@ -164,10 +164,10 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         let plain = mods.isEmpty || shift
         switch (e.keyCode, mods) {
         case (125, .command): session.openCursor()
-        case (125, _) where plain: session.moveSelection(by: columns, extend: shift)
-        case (126, _) where plain: session.moveSelection(by: -columns, extend: shift)
-        case (124, _) where plain && columns > 1: session.moveSelection(by: 1, extend: shift)
-        case (123, _) where plain && columns > 1: session.moveSelection(by: -1, extend: shift)
+        case (125, _) where plain: session.moveSelection(by: columns, extend: shift, in: session.visibleNodes)
+        case (126, _) where plain: session.moveSelection(by: -columns, extend: shift, in: session.visibleNodes)
+        case (124, _) where plain && columns > 1: session.moveSelection(by: 1, extend: shift, in: session.visibleNodes)
+        case (123, _) where plain && columns > 1: session.moveSelection(by: -1, extend: shift, in: session.visibleNodes)
         // In the list, → opens the folder at the cursor in place and ←
         // closes it, or goes to the folder holding the row; Option: all
         // folders inside too. As in Finder's list view.

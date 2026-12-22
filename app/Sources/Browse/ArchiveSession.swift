@@ -197,7 +197,15 @@ final class ArchiveSession: ObservableObject {
     var anchor: String?
     /// Row hit by the previous click, to tell a real double click apart.
     var lastClicked: String?
-    @Published private(set) var viewMode: ViewMode = .list
+    /// Letters typed to find a name, and when the last one was.
+    var typing: (text: String, at: Date) = ("", .distantPast)
+    @Published private(set) var viewMode: ViewMode = .list {
+        didSet { AppState.shared.refresh() }
+    }
+    /// The order of the items, in every view.
+    @Published var sort = SortOrder() {
+        didSet { AppState.shared.refresh() }
+    }
     /// Size of the opened file, shown before its contents are known;
     /// nil if the file cannot be inspected (opening it will then report why).
     let fileSize: UInt64?
@@ -365,8 +373,33 @@ final class ArchiveSession: ObservableObject {
     var items: [Node] {
         guard let l = current else { return [] }
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        return query.isEmpty ? l.tree.items(in: l.folder) : l.tree.search(query)
+        if query.isEmpty { return items(in: l.folder) }
+        let found = l.tree.search(query)
+        return sort == SortOrder() ? found : sort.sorted(found)
     }
+
+    /// A folder's items in the order chosen. The tree has them by name; for
+    /// another order they are sorted once, not on every redraw.
+    func items(in folder: String) -> [Node] {
+        guard let l = current else { return [] }
+        if sort == SortOrder() { return l.tree.items(in: folder) }
+        let listing = Listing(level: levels.count, key: l.key, encoding: encoding?.current, revision: revision, sort: sort)
+        if listing != sortedListing { (sortedListing, sortedItems) = (listing, [:]) }
+        if let known = sortedItems[folder] { return known }
+        let nodes = sort.sorted(l.tree.items(in: folder))
+        sortedItems[folder] = nodes
+        return nodes
+    }
+
+    private struct Listing: Equatable {
+        let level: Int
+        let key: String?
+        let encoding: String?
+        let revision: Int
+        let sort: SortOrder
+    }
+    private var sortedListing: Listing?
+    private var sortedItems: [String: [Node]] = [:]
 
     /// Column view: the folders opened to the right of the folder shown,
     /// each inside the one before. A trail left from another folder is
@@ -403,7 +436,7 @@ final class ArchiveSession: ObservableObject {
         if isSearching { return items.map { Row(node: $0, depth: 0) } }
         var out: [Row] = []
         func add(_ folder: String, _ depth: Int) {
-            for n in l.tree.items(in: folder) {
+            for n in items(in: folder) {
                 out.append(Row(node: n, depth: depth))
                 if n.isDir && isExpanded(n) { add(n.path, depth + 1) }
             }
@@ -776,10 +809,9 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
-    /// Arrow keys: moves the cursor `step` rows (tiles) and selects it, or
-    /// with `extend` selects everything from the anchor to it.
-    func moveSelection(by step: Int, extend: Bool) {
-        let list = visibleNodes
+    /// Arrow keys: moves the cursor `step` rows (tiles) of `list` and selects
+    /// it, or with `extend` selects everything from the anchor to it.
+    func moveSelection(by step: Int, extend: Bool, in list: [Node]) {
         guard !list.isEmpty else { return }
         let here = cursor.flatMap { c in list.firstIndex { $0.path == c } }
         let target: Int
@@ -3554,6 +3586,8 @@ final class ArchiveSession: ObservableObject {
     @Published var renaming: String?
     /// Asks the window to rename the item at a path (a context menu's 重命名).
     var onRenameRequest: ((String) -> Void)?
+    /// 粘贴 into a folder, from the menu of its empty space.
+    var onPasteRequest: ((String) -> Void)?
 
     /// Moves `written` to `target` in one step. Replacing the archive, the
     /// new file takes the old one's extended attributes (quarantine, Finder

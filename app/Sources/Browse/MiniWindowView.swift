@@ -467,25 +467,7 @@ private func click(_ node: Node, in session: ArchiveSession) {
         session.open(node)
         return
     }
-    let flags = event?.modifierFlags ?? []
-    if flags.contains(.command) {
-        if session.selection.contains(node.path) {
-            session.selection.remove(node.path)
-        } else {
-            session.selection.insert(node.path)
-        }
-    } else if flags.contains(.shift),
-              case let list = session.visibleNodes,
-              let anchor = (session.anchor.flatMap { a in list.firstIndex { $0.path == a } })
-                ?? list.firstIndex(where: { session.selection.contains($0.path) }),
-              let here = list.firstIndex(of: node) {
-        let range = min(anchor, here)...max(anchor, here)
-        session.selection = Set(list[range].map(\.path))
-    } else {
-        session.selection = [node.path]
-        session.anchor = node.path
-    }
-    session.cursor = node.path
+    session.click(node, in: session.visibleNodes, flags: event?.modifierFlags ?? [])
 }
 
 @MainActor

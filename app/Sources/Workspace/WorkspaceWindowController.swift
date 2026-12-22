@@ -83,6 +83,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         session.onAddRequest = { [weak self] urls, folder in self?.add(urls, into: folder) }
         session.onMoveRequest = { [weak self] paths, folder, copy in self?.move(paths, into: folder, copy: copy) }
         session.onRenameRequest = { [weak self] path in self?.beginRename(path) }
+        session.onPasteRequest = { [weak self] folder in self?.paste(into: folder) }
         session.onPasswordRequest = { [weak self] in self?.askPassword() }
         session.onSavedAs = { [weak self] url in self?.openSavedCopy(url) }
         session.watchesOpenedFiles = true
@@ -563,10 +564,17 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         Clipboard.copy(session.selectedNodes, from: session)
     }
 
+    /// 编辑 › 全选, in the views that are not AppKit's own.
+    override func selectAll(_ sender: Any?) { session.selectAll() }
+
     /// Into the folder shown: the archive's own copied items are copied
     /// inside it, files (or items of another archive) added.
     @objc func paste(_ sender: Any?) {
         guard session.canEdit, let folder = session.current?.folder else { return session.explainReadOnly() }
+        paste(into: folder)
+    }
+
+    private func paste(into folder: String) {
         if let paths = Clipboard.paths(of: session) {
             move(paths, into: folder, copy: true)
         } else {

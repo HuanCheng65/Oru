@@ -20,6 +20,7 @@ struct OruApp: App {
                     .keyboardShortcut("c", modifiers: [.command, .shift])
             }
             EditCommands(state: AppState.shared)
+            ViewCommands(state: AppState.shared)
             EncodingCommand(state: AppState.shared)
             GoCommands(state: AppState.shared)
             // 显示 › 自定义工具栏… for the workspace's toolbar.
@@ -90,6 +91,37 @@ struct GoCommands: Commands {
                 .keyboardShortcut(.upArrow, modifiers: .command)
                 .disabled(!state.canGoUp)
         }
+    }
+}
+
+/// 显示 › how a workspace shows its archive, with Finder's keys, and the
+/// order of its items.
+struct ViewCommands: Commands {
+    @ObservedObject var state: AppState
+
+    var body: some Commands {
+        CommandGroup(before: .toolbar) {
+            mode(.icons, "as Icons", key: "1")
+            mode(.list, "as List", key: "2")
+            mode(.columns, "as Columns", key: "3")
+            mode(.gallery, "as Gallery", key: "4")
+            Divider()
+            Menu("Sort By") {
+                ForEach(SortOrder.Key.allCases, id: \.self) { key in
+                    Toggle(key.title, isOn: Binding(get: { state.sort?.key == key },
+                                                    set: { _ in state.keyWorkspace?.session.sort = .choosing(key) }))
+                }
+            }
+            .disabled(state.sort == nil)
+            Divider()
+        }
+    }
+
+    private func mode(_ mode: ArchiveSession.ViewMode, _ title: LocalizedStringKey, key: KeyEquivalent) -> some View {
+        Toggle(title, isOn: Binding(get: { state.viewMode == mode },
+                                    set: { _ in state.keyWorkspace?.session.setViewMode(mode) }))
+            .keyboardShortcut(key)
+            .disabled(state.viewMode == nil)
     }
 }
 
