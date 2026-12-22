@@ -187,7 +187,8 @@ struct InstallNote: View {
         }
         if warningsOnly { return nil }
         if let app = session.archivedApp { return DiskApp.installed(app.name).map(replaces) }
-        let fonts = session.installableFonts.filter { FontInstall.isInstalled($0.name) }.count
+        // With versions to choose from, the choice says which are installed.
+        let fonts = session.mayChooseFonts ? 0 : session.installableFonts.filter { FontInstall.isInstalled($0.name) }.count
         if fonts > 0 { return String(localized: "Replaces \(fonts) installed fonts") }
         if session.installerPackage != nil { return String(localized: "Needs the system’s Installer.") }
         return nil
@@ -213,7 +214,7 @@ struct InstallButton: View {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([session.archiveURL]) }
                 Button("Install Anyway") { session.install() }
             } else {
-                Button(session.installableFonts.isEmpty ? "Install" : "Install Fonts") { session.install() }
+                Button(session.installableFonts.isEmpty ? "Install" : session.mayChooseFonts ? "Install Fonts…" : "Install Fonts") { session.install() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }

@@ -51,7 +51,7 @@ struct MiniWindowView: View {
 
     private var standsAlone: Bool {
         switch session.phase {
-        case .problem, .license, .installed, .installedFonts, .tested, .extractedPartly: return true
+        case .problem, .license, .installed, .installedFonts, .tested, .extractedPartly, .choosingFonts: return true
         default: return false
         }
     }
@@ -106,6 +106,13 @@ struct MiniWindowView: View {
         case .installedFonts(let n):
             MessageView(symbol: "checkmark", tint: .secondary,
                         title: String(localized: "Installed \(n) fonts"), message: nil, detail: nil)
+        case .choosingFonts(let versions, let chosen):
+            VStack(alignment: .leading, spacing: 0) {
+                MessageView(symbol: "doc.on.doc", tint: .secondary,
+                            title: String(localized: "Choose the version to install"),
+                            message: String(localized: "\(Format.quoted(session.displayName)) holds the same fonts in several versions."), detail: nil)
+                FontVersions(versions: versions, chosen: chosen) { session.chooseFontVersion($0) }
+            }
         case .ejectBusy(let app, let holder):
             MessageView(symbol: "eject", tint: .secondary,
                         title: String(localized: "Can’t eject \(Format.quoted(session.current?.title ?? session.displayName))"),
@@ -717,6 +724,59 @@ private struct MessageView: View {
     }
 }
 
+/// The versions of the fonts in a package: one of those that repeat each
+/// other, and any of the rest.
+private struct FontVersions: View {
+    let versions: [FontInstall.Version]
+    let chosen: Set<Int>
+    let choose: (Int) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(versions.indices, id: \.self) { i in
+                    Button { choose(i) } label: { row(i) }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(chosen.contains(i) ? .isSelected : [])
+                }
+            }
+        }
+        .frame(height: CGFloat(min(versions.count, 8)) * Self.rowHeight)
+        .padding(EdgeInsets(top: 0, leading: 72, bottom: 14, trailing: 22))
+    }
+
+    private func row(_ i: Int) -> some View {
+        let version = versions[i]
+        let oneOf = versions.indices.contains { $0 != i && versions[$0].repeats(version) }
+        let symbol = chosen.contains(i) ? (oneOf ? "largecircle.fill.circle" : "checkmark.square.fill") : (oneOf ? "circle" : "square")
+        return HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 14))
+                .foregroundStyle(chosen.contains(i) ? Color.accentColor : .secondary)
+            Text(verbatim: version.title)
+                .font(.system(size: 13))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if version.isInstalled {
+                Text("Installed")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(Color.primary.opacity(0.06)))
+            }
+            Spacer(minLength: 8)
+            Text(Format.fonts(version.files.count))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+        .frame(height: Self.rowHeight)
+        .contentShape(Rectangle())
+    }
+
+    private static let rowHeight: CGFloat = 28
+}
+
 /// Damaged files by name, under the message about them.
 private struct DamagedFiles: View {
     let paths: [String]
@@ -893,6 +953,14 @@ private struct Footer: View {
                 Button("Open") { session.openInstalled() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
+            case .choosingFonts(_, let chosen):
+                Spacer()
+                Button("Cancel") { session.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Install") { session.installChosenFonts() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(chosen.isEmpty)
             case .installedFonts:
                 Spacer()
                 Button("Open Font Book") { session.openFontBook() }

@@ -101,6 +101,9 @@ final class ArchiveSession: ObservableObject {
         case installed(DiskApp, ejected: Bool)
         /// So many fonts installed.
         case installedFonts(Int)
+        /// The package holds the same fonts in several versions.
+        /// `chosen` are the places of those to install.
+        case choosingFonts([FontInstall.Version], chosen: Set<Int>)
         /// Installed, but something (`by`, when known) keeps the image from being ejected.
         case ejectBusy(DiskApp, by: String?)
         case problem(Problem)
@@ -1458,7 +1461,7 @@ final class ArchiveSession: ObservableObject {
                 installAttempt += 1
                 phase = .browsing
             }
-        case .appRunning, .installDenied, .tested:
+        case .appRunning, .installDenied, .tested, .choosingFonts:
             phase = .browsing
         case .extractedPartly:
             if let untold { tell(untold) }
@@ -1616,7 +1619,7 @@ final class ArchiveSession: ObservableObject {
             }
             let fonts = installableFonts
             if !fonts.isEmpty {
-                extractToInstall(fonts) { [weak self] in self?.installFonts($0) }
+                extractToInstall(fonts) { [weak self] in self?.chooseFonts($0) }
                 return
             }
             guard let name = uninstallable, let failure = current?.disk?.failure else { return }
@@ -1668,6 +1671,42 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
+    /// Installs `files`, asking first which version when they hold the
+    /// same fonts in several.
+    private func chooseFonts(_ files: [URL]) {
+        phase = .installing(1)
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try FontInstall.versions(of: files) }
+            await MainActor.run {
+                switch r {
+                case .success(let versions):
+                    if versions.isEmpty { self.installFonts(files) } else { self.phase = .choosingFonts(versions, chosen: FontInstall.suggested(versions)) }
+                case .failure(let e):
+                    self.fontsFailed(e)
+                }
+            }
+        }
+    }
+
+    /// A version clicked takes the place of those it repeats; one that
+    /// repeats none can be left out.
+    func chooseFontVersion(_ i: Int) {
+        guard case .choosingFonts(let versions, var chosen) = phase else { return }
+        let repeated = versions.indices.filter { $0 != i && versions[$0].repeats(versions[i]) }
+        if !chosen.contains(i) {
+            chosen.subtract(repeated)
+            chosen.insert(i)
+        } else if repeated.isEmpty {
+            chosen.remove(i)
+        }
+        phase = .choosingFonts(versions, chosen: chosen)
+    }
+
+    func installChosenFonts() {
+        guard case .choosingFonts(let versions, let chosen) = phase, !chosen.isEmpty else { return }
+        installFonts(chosen.sorted().flatMap { versions[$0].files })
+    }
+
     private func installFonts(_ files: [URL]) {
         // A moment, and not called off halfway.
         phase = .installing(1)
@@ -1675,18 +1714,25 @@ final class ArchiveSession: ObservableObject {
             let r = Result { try FontInstall.run(files) }
             await MainActor.run {
                 switch r {
-                case .success(let n):
-                    self.phase = .installedFonts(n)
-                case .failure(let e as FontInstall.Unusable):
-                    self.phase = .problem(Problem(title: String(localized: "Can’t install \(Format.quoted(e.name))"),
-                                                  message: String(localized: "macOS can’t read a font from this file."), detail: nil))
-                case .failure(let e):
-                    self.phase = .problem(Problem(title: String(localized: "Can’t install the fonts"),
-                                                  message: nil, detail: String(describing: e)))
+                case .success(let n): self.phase = .installedFonts(n)
+                case .failure(let e): self.fontsFailed(e)
                 }
             }
         }
     }
+
+    private func fontsFailed(_ error: Error) {
+        if let e = error as? FontInstall.Unusable {
+            phase = .problem(Problem(title: String(localized: "Can’t install \(Format.quoted(e.name))"),
+                                     message: String(localized: "macOS can’t read a font from this file."), detail: nil))
+        } else {
+            phase = .problem(Problem(title: String(localized: "Can’t install the fonts"), message: nil, detail: String(describing: error)))
+        }
+    }
+
+    /// The fonts to install come from several folders or in several
+    /// formats: which version to install is asked for.
+    var mayChooseFonts: Bool { Set(installableFonts.map { [$0.parent, $0.ext] }).count > 1 }
 
     private func install(_ app: DiskApp) {
         guard signatures[app.url] == nil else { return installChecked(app) }

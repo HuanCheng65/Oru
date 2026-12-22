@@ -97,6 +97,8 @@ enum Snapshot {
             case "expand": session?.onExpand?()
             case "agree": session?.agreeToLicense()
             case "install": session?.install()
+            case "fontversion": session?.chooseFontVersion(Int(arg)!)
+            case "installchosen": session?.installChosenFonts()
             case "quitinstall": session?.quitAndInstall()
             case "ejectagain": session?.retryEject()
             case "icons": session?.setViewMode(.icons)
