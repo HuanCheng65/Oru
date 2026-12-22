@@ -38,7 +38,8 @@ Extract and compress from the right-click menu, and press space to preview what�
 - **Test archives**: Check that an archive is intact without extracting it.
 - **File name encodings**: Detects Chinese, Japanese, Korean and other encodings so file names aren’t garbled. You can also choose one yourself.
 - **App and font installation**: Open a DMG or an archive and install what’s inside with one click.
-- **Passwords**: Save archive passwords in your keychain, and change or remove them at any time.
+- **Password book**: Keep the passwords you use often in your keychain. Oru tries them when you open an encrypted archive, and offers them when you compress. You can also change or remove an archive’s password at any time.
+- **Spotlight**: Search for the name of a file inside to find 7z, RAR, ISO and split archives.
 - **Nested archives**: Open an archive inside another in the same window.
 
 ## Install
