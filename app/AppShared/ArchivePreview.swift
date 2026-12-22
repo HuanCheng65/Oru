@@ -92,14 +92,13 @@ private struct ListedView: View {
     let info: ArchiveInfo
     let tree: Tree
 
-    private var summary: String {
-        guard let total = info.totalSize else { return Format.files(tree.fileCount) }
-        return Format.joined(Format.files(tree.fileCount), Format.size(total))
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(summary)
+            HStack {
+                Text(Format.files(tree.fileCount))
+                Spacer()
+                if let total = info.totalSize { Text(Format.size(total)) }
+            }
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)

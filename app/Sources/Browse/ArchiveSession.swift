@@ -460,11 +460,11 @@ final class ArchiveSession: ObservableObject {
     var displayName: String { archiveURL.lastPathComponent }
 
     var subtitle: String {
-        guard let root = levels.first else { return fileSize.map(Format.size) ?? "" }
-        let total = levels.count == 1 ? totalSize : root.info.totalSize
-        guard let total else { return countText }
-        return Format.joined(countText, Format.size(total))
+        levels.isEmpty ? fileSize.map(Format.size) ?? "" : countText
     }
+
+    /// The size of all the opened file holds, once read; nil when unknown.
+    var contentSize: UInt64? { levels.count > 1 ? levels[0].info.totalSize : totalSize }
 
     /// How many files, or fonts, the opened file holds.
     var countText: String {

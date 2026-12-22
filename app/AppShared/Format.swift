@@ -2,7 +2,7 @@ import Foundation
 
 /// Text formatting per the copy guidelines: a space between number and
 /// unit (a no-break space, so a wrapped sentence keeps "19.6 GB" on one
-/// line), upper-case units, " · " between facts.
+/// line), upper-case units.
 enum Format {
     /// Decimal units, as Finder shows sizes.
     static func size(_ bytes: UInt64) -> String {
@@ -25,8 +25,6 @@ enum Format {
     static func fonts(_ n: Int) -> String { String(localized: "\(n) fonts") }
 
     static func items(_ n: Int) -> String { String(localized: "\(n) items") }
-
-    static func joined(_ parts: String...) -> String { parts.joined(separator: " · ") }
 
     /// File names inside UI text are wrapped in the language's quotes.
     static func quoted(_ name: String) -> String {

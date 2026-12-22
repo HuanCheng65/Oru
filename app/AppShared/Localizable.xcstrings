@@ -1581,6 +1581,22 @@
         }
       }
     },
+    "Contains": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "包含"
+          }
+        }
+      }
+    },
     "Continue Extracting": {
       "localizations": {
         "zh-Hans": {
@@ -1769,6 +1785,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "開發者 ID，已公證"
+          }
+        }
+      }
+    },
+    "Dimensions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尺寸"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "尺寸"
           }
         }
       }

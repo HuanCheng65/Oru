@@ -120,10 +120,14 @@ struct InspectorView: View {
                     .lineLimit(2)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
-                Text(meta(nodes))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                let meta = meta(nodes)
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
             }
+            details(nodes)
             if !nodes.isEmpty {
                 HStack(spacing: 8) {
                     if nodes.count == 1 {
@@ -211,35 +215,45 @@ struct InspectorView: View {
         }
     }
 
-    /// Kind · size · pixel size, as Finder's Get Info gives them; whatever
-    /// is unknown is left out.
+    /// Under the title: what kind of item it is, or the size where the
+    /// title says that already. Empty when unknown.
     private func meta(_ nodes: [Node]) -> String {
         switch nodes.count {
         case 0:
             guard let l = session.current else { return session.subtitle }
-            if !l.folder.isEmpty {
-                return Format.joined(String(localized: "Folder"), Format.items(l.tree.childCount(of: l.folder)))
-            }
+            if !l.folder.isEmpty { return String(localized: "Folder") }
             // The file itself: the one opened, or a nested archive's copy.
             // Read now, as a save rewrites it.
             let size = (try? l.url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
             return size.map { Format.size(UInt64($0)) } ?? ""
         case 1:
-            let n = nodes[0]
-            if n.isDir {
-                return Format.joined(String(localized: "Folder"), Format.items(session.current?.tree.childCount(of: n.path) ?? 0))
-            }
-            var parts: [String] = []
-            if let kind = UTType(filenameExtension: n.ext)?.localizedDescription { parts.append(kind) }
-            if let size = n.size { parts.append(Format.size(size)) }
-            if let px = preview.pixels { parts.append("\(Int(px.width))×\(Int(px.height))") }
-            return parts.joined(separator: " · ")
+            if nodes[0].isDir { return String(localized: "Folder") }
+            return UTType(filenameExtension: nodes[0].ext)?.localizedDescription ?? ""
         default:
             let files = nodes.filter { !$0.isDir }
             let sizes = files.compactMap(\.size)
             // A total is shown only when every selected file's size is known.
             guard nodes.allSatisfy({ !$0.isDir }), sizes.count == files.count else { return "" }
             return Format.size(sizes.reduce(0, +))
+        }
+    }
+
+    /// How much a folder holds, or a file's size and an image's dimensions.
+    @ViewBuilder private func details(_ nodes: [Node]) -> some View {
+        let folder = nodes.isEmpty ? session.current?.folder ?? "" : nodes.count == 1 && nodes[0].isDir ? nodes[0].path : ""
+        if !folder.isEmpty, let tree = session.current?.tree {
+            VStack(spacing: 10) {
+                fact("Contains") { Text(Format.items(tree.childCount(of: folder))) }
+            }
+            .font(.system(size: 12))
+        } else if nodes.count == 1, let size = nodes[0].size {
+            VStack(spacing: 10) {
+                fact("Size") { Text(Format.size(size)) }
+                if let px = preview.pixels {
+                    fact("Dimensions") { Text(verbatim: "\(Int(px.width))×\(Int(px.height))") }
+                }
+            }
+            .font(.system(size: 12))
         }
     }
 

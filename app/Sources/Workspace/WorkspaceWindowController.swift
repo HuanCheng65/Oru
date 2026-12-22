@@ -159,7 +159,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         window.isDocumentEdited = edited
         if crumbs.count > 1, let here = crumbs.last {
             window.title = here.title
-            window.subtitle = edited ? Format.joined(session.displayName, mark) : session.displayName
+            window.subtitle = edited ? session.displayName + " — " + mark : session.displayName
         } else {
             window.title = session.displayName
             window.subtitle = edited ? mark : ""

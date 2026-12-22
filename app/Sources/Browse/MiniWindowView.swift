@@ -136,6 +136,13 @@ private struct Header: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
+                if let size = session.contentSize {
+                    Text(Format.size(size))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .fixedSize()
+                }
                 if showsBrowserControls {
                     ViewModePicker(session: session)
                     if let expand = session.onExpand {
