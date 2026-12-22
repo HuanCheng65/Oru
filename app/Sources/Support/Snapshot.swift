@@ -119,6 +119,7 @@ enum Snapshot {
                 if let s = session, let i = Int(arg), i < s.items.count { s.open(s.items[i]) }
             case "extract": session?.extractAll()
             case "test": session?.test()
+            case "mount": session?.mount()
             case "extractsel": session?.extractSelected()
             case "extractto": session?.extractSelected(to: URL(fileURLWithPath: arg))
             case "search": session?.searchText = arg

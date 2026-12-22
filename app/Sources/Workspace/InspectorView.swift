@@ -139,6 +139,10 @@ struct InspectorView: View {
                 .buttonBorderShape(.capsule)
                 .disabled(!isBrowsing)
             }
+            if nodes.isEmpty, session.canMount {
+                Button { session.mount() } label: { Text("Mount").frame(maxWidth: .infinity) }
+                    .buttonBorderShape(.capsule)
+            }
             Divider()
             facts
             Spacer(minLength: 0)
@@ -261,15 +265,18 @@ struct InspectorView: View {
     static func kind(of info: ArchiveInfo, disk: Bool) -> String {
         // The engine names the file system in it.
         if disk { return String(localized: "DMG Disk Image") }
+        if info.isDisc { return String(localized: "ISO Disk Image") }
         // 7-Zip names RAR 5 apart; to the user it is RAR.
         let name = info.format == "rar5" ? "RAR" : info.format.uppercased()
         return String(localized: "\(name) Archive", comment: "Kind of the archive shown, e.g. ZIP Archive")
     }
 
+    private var isDiskImage: Bool { session.current.map { $0.disk != nil || $0.info.isDisc } ?? false }
+
     @ViewBuilder private var facts: some View {
         VStack(spacing: 10) {
             Group {
-                if session.current?.disk != nil {
+                if isDiskImage {
                     Text("Disk Image", comment: "Heading of the inspector's facts about the disk image shown")
                 } else {
                     Text("Archive", comment: "Heading of the inspector's facts about the archive shown")
@@ -291,7 +298,7 @@ struct InspectorView: View {
                 fact("Installed") { Text(Format.fonts(installedFonts)) }
             }
             // A disk image is locked as a whole, not file by file.
-            if let encryption = session.encryption, session.current?.disk == nil {
+            if let encryption = session.encryption, !isDiskImage {
                 fact("Password") {
                     HStack(spacing: 8) {
                         switch encryption {
@@ -324,7 +331,8 @@ struct InspectorView: View {
                     }
                 }
             }
-            if let comment = session.current?.info.comment {
+            // For a disk image 7-Zip gives its file system's parameters there.
+            if let comment = session.current?.info.comment, !isDiskImage {
                 commentFact(comment)
             }
         }

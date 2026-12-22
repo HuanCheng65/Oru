@@ -67,6 +67,8 @@ struct EditCommands: Commands {
                 .disabled(!state.canSetPassword)
             Button("Test Archive") { state.keySession?.test() }
                 .disabled(!state.canTest)
+            Button("Mount") { state.keySession?.mount() }
+                .disabled(!state.canMount)
         }
     }
 }

@@ -1124,7 +1124,7 @@ final class ArchiveSession: ObservableObject {
     /// files carry no checksums of their own to test them by.
     var canTest: Bool {
         guard case .browsing = phase, let l = current else { return false }
-        return l.disk == nil
+        return l.disk == nil && !l.info.isDisc
     }
 
     /// Checks the archive shown, as it is saved.
@@ -1667,6 +1667,49 @@ final class ArchiveSession: ObservableObject {
                 case .failure(let e):
                     NSLog("Oru: could not eject %@: %@", image.volume.path, String(describing: e))
                     self.phase = .ejectBusy(app, by: (e as? ImageBusy)?.holder)
+                }
+            }
+        }
+    }
+
+    /// 挂载 applies to the opened file, not to an image inside it, whose
+    /// copy goes with the window.
+    var canMount: Bool { isBrowsingNow && levels.count == 1 && DiskImage.isMountable(archiveURL) }
+
+    /// 挂载: puts the disk in Finder, as the system does by itself, and is
+    /// done with the window.
+    func mount() {
+        guard canMount, let l = current else { return }
+        if let image = l.disk?.image, image.borrowed {
+            // It is there already.
+            launch(image.volume)
+            return
+        }
+        thumbnails.stop()
+        preview.stop()
+        phase = .loading
+        let url = archiveURL
+        Task.detached(priority: .userInitiated) {
+            let r = Result {
+                // Attached out of sight for this window, it would stay so.
+                if let image = l.disk?.image {
+                    try Engine.release(l.handle)
+                    try image.eject()
+                }
+            }
+            await MainActor.run {
+                switch r {
+                case .success:
+                    self.launch(url, with: DiskImage.mounter)
+                    self.close()
+                case .failure(let e):
+                    // What reads the image was given up for this.
+                    self.levels = []
+                    let holder = (e as? ImageBusy)?.holder
+                    self.phase = .problem(Problem(
+                        title: String(localized: "Can’t mount \(Format.quoted(self.displayName))"),
+                        message: holder.map { String(localized: "\(Format.quoted($0)) is using a file on it. Quit it, then try again.") },
+                        detail: String(describing: e)))
                 }
             }
         }

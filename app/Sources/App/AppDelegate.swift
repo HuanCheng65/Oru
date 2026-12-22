@@ -29,6 +29,8 @@ final class AppState: ObservableObject {
     @Published private(set) var canSetPassword = false
     /// 测试压缩包 applies, in either kind of window.
     @Published private(set) var canTest = false
+    /// 挂载 applies, in either kind of window.
+    @Published private(set) var canMount = false
     /// 存储为… applies: any archive in a workspace.
     @Published private(set) var canSaveAs = false
     /// Edits are refused for the format alone: the editing commands stay
@@ -58,6 +60,8 @@ final class AppState: ObservableObject {
         if saveAs != canSaveAs { canSaveAs = saveAs }
         let test = keySession?.canTest ?? false
         if test != canTest { canTest = test }
+        let mount = keySession?.canMount ?? false
+        if mount != canMount { canMount = mount }
         let explains = workspace && keySession?.explainsReadOnly == true
         if explains != explainsReadOnly { explainsReadOnly = explains }
         let count = keySession?.selection.count ?? 0

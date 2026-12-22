@@ -180,6 +180,22 @@
         }
       }
     },
+    "%@ is using a file on it. Quit it, then try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@正在使用里面的文件。退出它后再试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@正在使用裡面的檔案。結束它後再試一次。"
+          }
+        }
+      }
+    },
     "%@ was moved or deleted.": {
       "localizations": {
         "zh-Hans": {
@@ -970,6 +986,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "無法安裝字體"
+          }
+        }
+      }
+    },
+    "Can’t mount %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法挂载%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法掛載%@"
           }
         }
       }
@@ -3035,6 +3067,22 @@
         }
       }
     },
+    "ISO Disk Image": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ISO 磁盘映像"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ISO 磁碟映像檔"
+          }
+        }
+      }
+    },
     "It didn’t pass the test and was not kept. The original files are unchanged.": {
       "localizations": {
         "zh-Hans": {
@@ -3463,6 +3511,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "更多選項"
+          }
+        }
+      }
+    },
+    "Mount": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "挂载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "掛載"
           }
         }
       }

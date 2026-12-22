@@ -7,6 +7,13 @@ import AppKit
 enum DiskImage {
     static func isDiskImage(_ url: URL) -> Bool { url.pathExtension.lowercased() == "dmg" }
 
+    /// The system can mount it.
+    static func isMountable(_ url: URL) -> Bool { isDiskImage(url) || url.pathExtension.lowercased() == "iso" }
+
+    /// What Finder opens disk images with: it shows the license, asks for
+    /// the password and puts the disk in Finder.
+    static let mounter = URL(fileURLWithPath: "/System/Library/CoreServices/DiskImageMounter.app")
+
     /// An encrypted image names itself in its first bytes; nothing else in
     /// it can be read without the password.
     static func isEncrypted(_ url: URL) throws -> Bool {
@@ -40,6 +47,11 @@ enum DiskImage {
         p.waitUntilExit()
         return (p.terminationStatus, out, String(decoding: err, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
     }
+}
+
+extension ArchiveInfo {
+    /// The file system of a CD or DVD, read from an .iso.
+    var isDisc: Bool { format == "iso" || format == "udf" }
 }
 
 /// Opening waits for the user to agree to this.
