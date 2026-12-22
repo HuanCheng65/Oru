@@ -257,7 +257,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         toolbar.items.first { $0.itemIdentifier == Self.saveItem }?.isHidden = !edited
     }
 
-    // MARK: Disk images
+    // MARK: Installing
 
     /// What is chosen, and what its signature says, change what 安装 does.
     private func installChanged() {
@@ -269,7 +269,8 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     private func describeInstall(_ item: NSToolbarItem) {
         let title = session.installerPackage != nil ? String(localized: "Open with Installer")
-            : session.installSignature == .invalid ? String(localized: "Install Anyway") : String(localized: "Install")
+            : session.installSignature == .invalid ? String(localized: "Install Anyway")
+            : !session.installableFonts.isEmpty ? String(localized: "Install Fonts") : String(localized: "Install")
         item.title = title
         item.label = title
         item.style = session.installSignature == .invalid ? .plain : .prominent
@@ -285,7 +286,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     private var needsCard: Bool {
         switch session.phase {
         case .password, .extracting, .saving, .lowSpace, .conflict, .caseCollision, .problem,
-             .license, .installing, .appRunning, .installDenied, .installed, .ejectBusy: return true
+             .license, .installing, .appRunning, .installDenied, .installed, .installedFonts, .ejectBusy: return true
         case .loading, .browsing: return false
         }
     }

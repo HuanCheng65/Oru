@@ -267,7 +267,15 @@ struct InspectorView: View {
             if let total = session.totalSize {
                 fact("Extracted Size") { Text(Format.size(total)) }
             }
-            if let app = session.installable { appFacts(app) }
+            if let app = session.installable {
+                appFacts(app)
+            } else if let app = session.archivedApp {
+                installedFact(DiskApp.installed(app.name))
+            }
+            let installedFonts = session.installableFonts.filter { FontInstall.isInstalled($0.name) }.count
+            if installedFonts > 0 {
+                fact("Installed") { Text(Format.fonts(installedFonts)) }
+            }
             // A disk image is locked as a whole, not file by file.
             if let encryption = session.encryption, session.current?.disk == nil {
                 fact("Password") {
@@ -326,7 +334,11 @@ struct InspectorView: View {
             case .invalid: Text("Not valid").foregroundStyle(.red)
             }
         }
-        if let old = app.installed {
+        installedFact(app.installed)
+    }
+
+    @ViewBuilder private func installedFact(_ old: DiskApp?) -> some View {
+        if let old {
             fact("Installed") {
                 Text(old.version.map { String(localized: "Version \($0)") } ?? String(localized: "Yes"))
             }

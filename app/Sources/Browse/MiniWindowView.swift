@@ -51,7 +51,7 @@ struct MiniWindowView: View {
 
     private var standsAlone: Bool {
         switch session.phase {
-        case .problem, .license, .installed: return true
+        case .problem, .license, .installed, .installedFonts: return true
         default: return false
         }
     }
@@ -92,6 +92,9 @@ struct MiniWindowView: View {
                         message: String(localized: "Allow Oru in System Settings › Privacy & Security › App Management, then install again."), detail: nil)
         case .installed(let app, let ejected):
             InstalledView(app: app, ejected: ejected ? session.current?.title : nil)
+        case .installedFonts(let n):
+            MessageView(symbol: "checkmark", tint: .secondary,
+                        title: String(localized: "Installed \(n) fonts"), message: nil, detail: nil)
         case .ejectBusy(let app, let holder):
             MessageView(symbol: "eject", tint: .secondary,
                         title: String(localized: "Can’t eject \(Format.quoted(session.current?.title ?? session.displayName))"),
@@ -702,8 +705,8 @@ private struct Footer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Beside three buttons there is no room for the warning.
-            if case .browsing = session.phase, session.shownMode != .layout { InstallNote(session: session, warningsOnly: true) }
+            // Beside three buttons there is no room for it.
+            if case .browsing = session.phase, session.shownMode != .layout { InstallNote(session: session, warningsOnly: session.current?.disk != nil) }
             buttons
         }
         .controlSize(.large)
@@ -767,7 +770,7 @@ private struct Footer: View {
                 Spacer()
                 Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button(wrong ? String(localized: "Try Again") : session.isPasswordToOpen ? String(localized: "Open") : session.isPasswordForSave ? String(localized: "Save") : String(localized: "Extract")) {
+                Button(wrong ? String(localized: "Try Again") : session.isPasswordToOpen ? String(localized: "Open") : session.isPasswordForSave ? String(localized: "Save") : session.isPasswordToInstall ? String(localized: "Install") : String(localized: "Extract")) {
                     NotificationCenter.default.post(name: .submitPassword, object: session)
                 }
                 .buttonStyle(.borderedProminent)
@@ -815,6 +818,12 @@ private struct Footer: View {
                 Spacer()
                 Button("Show in Finder") { session.showInstalled() }
                 Button("Open") { session.openInstalled() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .installedFonts:
+                Spacer()
+                Button("Open Font Book") { session.openFontBook() }
+                Button { session.cancel() } label: { Text("OK").frame(minWidth: 36) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .ejectBusy:

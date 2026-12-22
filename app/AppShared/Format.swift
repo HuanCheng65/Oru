@@ -22,6 +22,8 @@ enum Format {
 
     static func files(_ n: Int) -> String { String(localized: "\(n) files") }
 
+    static func fonts(_ n: Int) -> String { String(localized: "\(n) fonts") }
+
     static func items(_ n: Int) -> String { String(localized: "\(n) items") }
 
     static func joined(_ parts: String...) -> String { parts.joined(separator: " · ") }

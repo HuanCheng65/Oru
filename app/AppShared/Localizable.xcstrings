@@ -332,6 +332,40 @@
         }
       }
     },
+    "%lld fonts": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld font"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld fonts"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个字体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld 個字體"
+          }
+        }
+      }
+    },
     "%lld formats": {
       "localizations": {
         "en": {
@@ -820,6 +854,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "無法安裝%@"
+          }
+        }
+      }
+    },
+    "Can’t install the fonts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法安装字体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法安裝字體"
           }
         }
       }
@@ -2409,6 +2459,22 @@
         }
       }
     },
+    "Install Fonts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装字体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "安裝字體"
+          }
+        }
+      }
+    },
     "Installed": {
       "localizations": {
         "zh-Hans": {
@@ -2437,6 +2503,40 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "已安裝 %@"
+          }
+        }
+      }
+    },
+    "Installed %lld fonts": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Installed %lld font"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Installed %lld fonts"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装 %lld 个字体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已安裝 %lld 個字體"
           }
         }
       }
@@ -2677,6 +2777,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "系統無法打開這個磁碟映像檔。"
+          }
+        }
+      }
+    },
+    "macOS can’t read a font from this file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是可以使用的字体文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "這不是可以使用的字體檔案。"
           }
         }
       }
@@ -3142,6 +3258,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "按兩下壓縮檔時用 Oru 打開"
+          }
+        }
+      }
+    },
+    "Open Font Book": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开字体册"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開字體簿"
           }
         }
       }
@@ -3655,6 +3787,40 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "將取代「應用程式」中的%@"
+          }
+        }
+      }
+    },
+    "Replaces %lld installed fonts": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Replaces %lld installed font"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Replaces %lld installed fonts"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将替换已安装的 %lld 个字体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "將取代已安裝的 %lld 個字體"
           }
         }
       }

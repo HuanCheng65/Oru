@@ -45,6 +45,8 @@ struct Node: Identifiable, Hashable {
     }
     var isArchive: Bool { !isDir && ArchiveFiles.extensions.contains(ext) }
     var isImage: Bool { !isDir && Icons.imageExtensions.contains(ext) }
+    /// One macOS can install; web fonts it cannot.
+    var isFont: Bool { !isDir && !link && ["otf", "ttf", "ttc", "otc", "dfont"].contains(ext) }
 }
 
 /// One item a tree is built from: an archive entry, or what an edit put
@@ -84,6 +86,9 @@ struct Tree {
     /// Every node by its path, for looking up a selection without scanning.
     private(set) var byPath: [String: Node] = [:]
     private(set) var fileCount = 0
+    /// The fonts of a package of fonts: one with nothing else but what
+    /// comes with them. Empty for any other archive.
+    private(set) var fontPackage: [Node] = []
     private var subtree: [String: [UInt32]] = [:]
 
     init(entries: [ArcEntry]) {
@@ -136,6 +141,8 @@ struct Tree {
         for nodes in folders.values {
             for n in nodes.values { byPath[n.path] = n }
         }
+        let files = byPath.values.filter { !$0.isDir }
+        if files.allSatisfy({ $0.isFont || Self.besideFonts.contains($0.ext) }) { fontPackage = files.filter(\.isFont) }
         for (folder, nodes) in folders {
             children[folder] = nodes.values.sorted { a, b in
                 if a.isDir != b.isDir { return a.isDir }
@@ -186,6 +193,26 @@ struct Tree {
             }
         }
         return Array(Set(out)).sorted()
+    }
+
+    /// Licenses, samples and web versions, and files without an extension.
+    private static let besideFonts: Set<String> = [
+        "", "txt", "md", "rtf", "pdf", "html", "htm", "css", "url", "webloc", "json", "yml", "yaml",
+        "png", "jpg", "jpeg", "gif", "webp", "svg", "woff", "woff2", "eot",
+    ]
+
+    /// A Mac app: a folder as macOS lays one out, not just named so.
+    func isApp(_ node: Node) -> Bool {
+        node.isDir && node.ext == "app" && byPath[node.path + "/Contents/Info.plist"] != nil
+    }
+
+    /// The app this is the package of: at the top or in the only folder
+    /// there, with no other folder beside it.
+    var packagedApp: Node? {
+        var here = items(in: "")
+        if here.count == 1, here[0].isDir, !isApp(here[0]) { here = items(in: here[0].path) }
+        let folders = here.filter(\.isDir)
+        return folders.count == 1 && isApp(folders[0]) ? folders[0] : nil
     }
 
     /// True when most files at the top are images (default to icon view).

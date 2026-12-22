@@ -1,7 +1,7 @@
 import AppKit
 import Security
 
-/// An app on a disk image, or its installed copy.
+/// An app on a disk image or extracted from an archive, or its installed copy.
 struct DiskApp: Hashable {
     let url: URL
     /// As Finder shows it.
@@ -31,7 +31,13 @@ struct DiskApp: Hashable {
     var target: URL { Self.folder.appendingPathComponent(url.lastPathComponent, isDirectory: true) }
 
     /// What installing would replace.
-    var installed: DiskApp? { Placement.exists(target) ? DiskApp(target) : nil }
+    var installed: DiskApp? { Self.installed(url.lastPathComponent) }
+
+    /// The installed app of this file name.
+    static func installed(_ name: String) -> DiskApp? {
+        let place = folder.appendingPathComponent(name, isDirectory: true)
+        return Placement.exists(place) ? DiskApp(place) : nil
+    }
 
     /// The installed copy, running.
     var running: NSRunningApplication? {
@@ -190,8 +196,8 @@ final class AppInstall: @unchecked Sendable {
     }
 
     /// copyfile(3) keeps everything an app has: links, permissions,
-    /// extended attributes. From an image that was downloaded, the system
-    /// marks the copy as downloaded too.
+    /// extended attributes, the mark of a downloaded file among them. From
+    /// an image that was downloaded, the system marks the copy too.
     private func copy(to staged: URL) throws {
         guard let state = copyfile_state_alloc() else { throw POSIXError(.ENOMEM) }
         defer { copyfile_state_free(state) }

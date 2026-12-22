@@ -84,7 +84,7 @@ final class ArchiveSession: ObservableObject {
         case caseCollision(String)
         /// A disk image's license, to be agreed to before it opens.
         case license(DiskLicense)
-        /// Copying an app from a disk image to 应用程序.
+        /// Copying an app to 应用程序, or fonts to the fonts folder.
         case installing(Double)
         /// The copy to be replaced is running.
         case appRunning(DiskApp)
@@ -92,6 +92,8 @@ final class ArchiveSession: ObservableObject {
         case installDenied(DiskApp)
         /// Installed. `ejected`: and the disk image is ejected.
         case installed(DiskApp, ejected: Bool)
+        /// So many fonts installed.
+        case installedFonts(Int)
         /// Installed, but something (`by`, when known) keeps the image from being ejected.
         case ejectBusy(DiskApp, by: String?)
         case problem(Problem)
@@ -229,6 +231,8 @@ final class ArchiveSession: ObservableObject {
         /// An archive inside the one shown, copied to `url`, that needs a
         /// password to be read at all.
         case openNested(url: URL, node: Node, from: Location?)
+        /// 安装 of what is in the archive.
+        case install
         /// Saving the edits needs the password; `to` as for `save(to:)`.
         case save(to: URL?)
         /// 存储为… made anew needs the password to read every file.
@@ -249,6 +253,12 @@ final class ArchiveSession: ObservableObject {
         case .open, .openNested: return true
         default: return false
         }
+    }
+
+    /// The password asked for is for installing.
+    var isPasswordToInstall: Bool {
+        if case .install = pending { return true }
+        return false
     }
 
     /// 记住密码 is offered: for the opened file only.
@@ -441,8 +451,10 @@ final class ArchiveSession: ObservableObject {
     var subtitle: String {
         guard let root = levels.first else { return fileSize.map(Format.size) ?? "" }
         let total = levels.count == 1 ? totalSize : root.info.totalSize
-        guard let total else { return Format.files(root.tree.fileCount) }
-        return Format.joined(Format.files(root.tree.fileCount), Format.size(total))
+        let fonts = root.tree.fontPackage.count
+        let count = fonts > 0 ? Format.fonts(fonts) : Format.files(root.tree.fileCount)
+        guard let total else { return count }
+        return Format.joined(count, Format.size(total))
     }
 
     /// Sum of the file sizes of the archive shown, edits included; nil
@@ -1079,16 +1091,7 @@ final class ArchiveSession: ObservableObject {
             case .cancelled:
                 phase = .browsing
             case .wrongPassword, .needPassword:
-                var remembered = false
-                if var l = levels.popLast() {
-                    // A remembered password that no longer fits is not the user's mistake.
-                    remembered = levels.isEmpty && l.password != nil && l.password == storedPassword
-                    l.password = nil
-                    levels.append(l)
-                }
-                if remembered { forgetStored() }
-                pending = retry
-                phase = .password(wrong: ee.kind == .wrongPassword && !remembered)
+                askPassword(after: ee, for: retry)
             case .nameCollision:
                 // Found before anything was written: ask, then retry renaming.
                 pending = retry
@@ -1097,6 +1100,21 @@ final class ArchiveSession: ObservableObject {
                 phase = .problem(Self.problem(for: ee, name: displayName, archive: self.archiveURL))
             }
         }
+    }
+
+    /// The password did not open the data, or there was none: asks for it,
+    /// then goes on with `retry`.
+    private func askPassword(after error: EngineError, for retry: Pending) {
+        var remembered = false
+        if var l = levels.popLast() {
+            // A remembered password that no longer fits is not the user's mistake.
+            remembered = levels.isEmpty && l.password != nil && l.password == storedPassword
+            l.password = nil
+            levels.append(l)
+        }
+        if remembered { forgetStored() }
+        pending = retry
+        phase = .password(wrong: error.kind == .wrongPassword && !remembered)
     }
 
     func resolveConflict(_ resolution: Placement.Resolution) {
@@ -1168,6 +1186,9 @@ final class ArchiveSession: ObservableObject {
         switch p {
         case .extract(let recipe, let rename, let dest):
             extract(recipe, renameCaseCollisions: rename, dest: dest)
+        case .install:
+            phase = .browsing
+            install()
         case .save(let to):
             phase = .browsing
             save(to: to)
@@ -1225,7 +1246,9 @@ final class ArchiveSession: ObservableObject {
         case .installing(let p):
             // Copying stops by itself; before it, there is only the wait to
             // give up. Once copied, what is left is ejecting, a moment.
-            if let appInstall {
+            if let sink {
+                sink.cancel()
+            } else if let appInstall {
                 appInstall.cancel()
             } else if p < 1 {
                 installAttempt += 1
@@ -1233,7 +1256,9 @@ final class ArchiveSession: ObservableObject {
             }
         case .appRunning, .installDenied:
             phase = .browsing
-        case .loading, .browsing, .installed, .ejectBusy:
+        case .installed, .installedFonts:
+            finishInstalling()
+        case .loading, .browsing, .ejectBusy:
             close()
         }
     }
@@ -1264,11 +1289,21 @@ final class ArchiveSession: ObservableObject {
         activeStaging = nil
     }
 
-    // MARK: - Installing from a disk image
+    // MARK: - Installing
 
     private var appInstall: AppInstall?
     /// Raised by each wait before copying: one given up installs nothing.
     private var installAttempt = 0
+    /// The share of the progress that extracting what is installed took.
+    private var installStart = 0.0
+    /// Apps extracted to be installed, by what the list shows of them.
+    private var extractedApps: [ExtractedApp: DiskApp] = [:]
+
+    private struct ExtractedApp: Hashable {
+        let level: String
+        let revision: Int
+        let path: String
+    }
 
     /// The views that can be chosen: the layout only where there is one.
     var viewModes: [ViewMode] { ViewMode.allCases.filter { $0 != .layout || current?.disk?.layout != nil } }
@@ -1283,9 +1318,33 @@ final class ArchiveSession: ObservableObject {
 
     /// The app 安装 installs: the one chosen, or the only one there is.
     var installable: DiskApp? {
+        if let node = archivedApp { return extractedApps[extracted(node)] }
         guard let apps = current?.disk?.apps else { return nil }
         if selection.count == 1, let chosen = apps.first(where: { $0.url.lastPathComponent == selection.first }) { return chosen }
         return apps.count == 1 ? apps[0] : nil
+    }
+
+    /// The app in an archive that 安装 installs, once extracted: the one
+    /// chosen, or, with nothing chosen, the one the archive is a package of.
+    var archivedApp: Node? {
+        guard let l = current, l.disk == nil else { return nil }
+        guard !selection.isEmpty else { return l.tree.packagedApp }
+        guard selection.count == 1, let node = l.tree.node(at: selection.first!), l.tree.isApp(node) else { return nil }
+        return node
+    }
+
+    private func extracted(_ node: Node) -> ExtractedApp {
+        ExtractedApp(level: current?.key ?? "", revision: revision, path: node.path)
+    }
+
+    /// The fonts 安装字体 installs: those chosen, or, with nothing chosen,
+    /// all of a package of fonts.
+    var installableFonts: [Node] {
+        // On an image with apps, 安装 is for those.
+        guard let l = current, l.disk?.apps.isEmpty ?? true else { return [] }
+        guard !selection.isEmpty else { return l.tree.fontPackage }
+        let chosen = selectedNodes
+        return chosen.allSatisfy(\.isFont) ? chosen : []
     }
 
     /// The installer package to open, on an image that has no app.
@@ -1336,14 +1395,94 @@ final class ArchiveSession: ObservableObject {
     /// 安装, or 仍要安装 once the signature is known to be invalid.
     func install() {
         guard case .browsing = phase else { return }
+        installStart = 0
         guard let app = installable else {
+            if let node = archivedApp {
+                extractToInstall([node]) { [weak self] urls in
+                    guard let self else { return }
+                    let app = DiskApp(urls[0])
+                    self.extractedApps[self.extracted(node)] = app
+                    self.install(app)
+                }
+                return
+            }
+            let fonts = installableFonts
+            if !fonts.isEmpty {
+                extractToInstall(fonts) { [weak self] in self?.installFonts($0) }
+                return
+            }
             guard let name = uninstallable, let failure = current?.disk?.failure else { return }
             phase = .problem(Problem(title: String(localized: "Can’t install \(Format.quoted(name))"),
                                      message: String(localized: "macOS can’t open this disk image."), detail: failure))
             return
         }
-        guard signatures[app.url] == nil else { return installChecked(app) }
+        install(app)
+    }
+
+    /// What is installed comes out of its archive first, into a folder of
+    /// this window's.
+    private func extractToInstall(_ nodes: [Node], then: @escaping ([URL]) -> Void) {
+        guard let l = current else { return }
+        if needsPassword(recipe(for: nodes, strip: Node.commonFolder(nodes), in: l).indices) {
+            pending = .install
+            phase = .password(wrong: false)
+            return
+        }
+        // Reading it takes longer than copying it into place.
+        let share = 0.6
+        let sink = ProgressSink { [weak self] p in
+            Task { @MainActor in
+                guard let self, self.sink?.isCancelled == false, case .installing = self.phase else { return }
+                self.phase = .installing(p * share)
+            }
+        }
+        self.sink = sink
         phase = .installing(0)
+        materialize(nodes, sink: sink) { [weak self] r in
+            guard let self else { return }
+            self.sink = nil
+            switch r {
+            case .success where sink.isCancelled:
+                self.phase = .browsing
+            case .success(let urls):
+                // Extraction proves the password the data needed.
+                if self.levels.count == 1 { self.rememberIfAsked(self.current?.password) }
+                self.installStart = share
+                then(urls)
+            case .failure(let e as EngineError) where e.kind == .cancelled:
+                self.phase = .browsing
+            case .failure(let e as EngineError) where e.kind == .wrongPassword || e.kind == .needPassword:
+                self.askPassword(after: e, for: .install)
+            case .failure(let e):
+                let name = nodes.count == 1 ? nodes[0].name : self.displayName
+                self.phase = .problem(Self.problem(for: e, name: name, archive: self.archiveURL))
+            }
+        }
+    }
+
+    private func installFonts(_ files: [URL]) {
+        // A moment, and not called off halfway.
+        phase = .installing(1)
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try FontInstall.run(files) }
+            await MainActor.run {
+                switch r {
+                case .success(let n):
+                    self.phase = .installedFonts(n)
+                case .failure(let e as FontInstall.Unusable):
+                    self.phase = .problem(Problem(title: String(localized: "Can’t install \(Format.quoted(e.name))"),
+                                                  message: String(localized: "macOS can’t read a font from this file."), detail: nil))
+                case .failure(let e):
+                    self.phase = .problem(Problem(title: String(localized: "Can’t install the fonts"),
+                                                  message: nil, detail: String(describing: e)))
+                }
+            }
+        }
+    }
+
+    private func install(_ app: DiskApp) {
+        guard signatures[app.url] == nil else { return installChecked(app) }
+        phase = .installing(installStart)
         installAttempt += 1
         let attempt = installAttempt
         readSignature(of: app) { [weak self] signature in
@@ -1372,7 +1511,7 @@ final class ArchiveSession: ObservableObject {
     func quitAndInstall() {
         guard case .appRunning(let app) = phase else { return }
         app.running?.terminate()
-        phase = .installing(0)
+        phase = .installing(installStart)
         installAttempt += 1
         let attempt = installAttempt
         Task {
@@ -1393,11 +1532,11 @@ final class ArchiveSession: ObservableObject {
         let job = AppInstall(app) { [weak self] p in
             Task { @MainActor in
                 guard let self, case .installing = self.phase else { return }
-                self.phase = .installing(p)
+                self.phase = .installing(self.installStart + p * (1 - self.installStart))
             }
         }
         appInstall = job
-        phase = .installing(0)
+        phase = .installing(installStart)
         let image = current?.disk?.image
         Task.detached(priority: .userInitiated) {
             let r: Result<(needed: UInt64, free: UInt64)?, Error> = Result {
@@ -1473,16 +1612,32 @@ final class ArchiveSession: ObservableObject {
     func openInstalled() {
         guard case .installed(let app, _) = phase else { return }
         launch(app.url)
-        close()
+        finishInstalling()
+    }
+
+    /// A disk image has done its work, and so has the mini window; the
+    /// workspace stays open on an archive.
+    private func finishInstalling() {
+        if closesAfterExtract || current?.disk != nil { close() } else { phase = .browsing }
+    }
+
+    /// 打开字体册, where the fonts installed are.
+    func openFontBook() {
+        guard case .installedFonts = phase else { return }
+        guard let fontBook = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.FontBook") else {
+            preconditionFailure("macOS without its Font Book")
+        }
+        launch(fontBook)
+        finishInstalling()
     }
 
     func showInstalled() {
         guard case .installed(let app, _) = phase else { return }
         #if DEBUG
-        if ProcessInfo.processInfo.environment["PZ_NO_LAUNCH"] != nil { return close() }
+        if ProcessInfo.processInfo.environment["PZ_NO_LAUNCH"] != nil { return finishInstalling() }
         #endif
         NSWorkspace.shared.activateFileViewerSelecting([app.url])
-        close()
+        finishInstalling()
     }
 
     /// 用“安装器”打开. The image stays mounted while Installer reads it.
@@ -1561,6 +1716,7 @@ final class ArchiveSession: ObservableObject {
                                  renameCaseCollisions: false, into: dir, sink: sink)
             }
                 .map { nodes.map { dir.appendingPathComponent($0.path(below: strip)) } }
+            sink.markFinished()
             // A failed copy that outlives the window would wait for the next
             // launch to be removed, and it may be large (stopped at the
             // space floor). The window's own are removed with the window.

@@ -16,6 +16,7 @@ Expand the window to work on the archive as you would on a folder in Finder.
 - **Edit in place.** Add, delete, rename and move files in ZIP and 7z archives, or open a file in another app and have the changes put back.
 - **Readable file names.** Names in ZIP files made on Chinese, Japanese, Korean, Cyrillic or Western Windows are recognized, and you can choose the encoding yourself.
 - **Disk images.** Open a DMG like an archive, or in the window its maker designed. Install the app inside with one click: it is copied, and the image is ejected.
+- **Apps and fonts.** Install an app straight from its archive, or all the fonts of a font package, without extracting first.
 - **Passwords.** Set, change or remove the password of a ZIP or 7z archive. Passwords can be remembered in the keychain.
 - **In Finder.** Extract and compress from the right-click menu, and press space to see what an archive holds.
 

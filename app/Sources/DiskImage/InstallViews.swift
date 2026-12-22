@@ -179,21 +179,27 @@ struct InstallNote: View {
         if let app = session.installable {
             if isWarning { return String(localized: "The signature of \(Format.quoted(app.name)) isn’t valid. It may have been altered.") }
             if warningsOnly { return nil }
-            if let old = app.installed {
-                guard let version = old.version else { return String(localized: "Replaces \(Format.quoted(old.name)) in Applications") }
-                return String(localized: "Replaces version \(version) in Applications")
-            }
+            if let old = app.installed { return replaces(old) }
             if session.installSignature == .unsigned, session.isDownloaded {
                 return String(localized: "macOS will ask you to confirm the first time you open it.")
             }
             return nil
         }
-        if !warningsOnly, session.installerPackage != nil { return String(localized: "Needs the system’s Installer.") }
+        if warningsOnly { return nil }
+        if let app = session.archivedApp { return DiskApp.installed(app.name).map(replaces) }
+        let fonts = session.installableFonts.filter { FontInstall.isInstalled($0.name) }.count
+        if fonts > 0 { return String(localized: "Replaces \(fonts) installed fonts") }
+        if session.installerPackage != nil { return String(localized: "Needs the system’s Installer.") }
         return nil
+    }
+
+    private func replaces(_ old: DiskApp) -> String {
+        guard let version = old.version else { return String(localized: "Replaces \(Format.quoted(old.name)) in Applications") }
+        return String(localized: "Replaces version \(version) in Applications")
     }
 }
 
-/// 安装, 仍要安装 or 用“安装器”打开, for what the image holds.
+/// 安装, 仍要安装, 安装字体 or 用“安装器”打开, for what the archive or image holds.
 struct InstallButton: View {
     @ObservedObject var session: ArchiveSession
 
@@ -202,12 +208,12 @@ struct InstallButton: View {
             Button("Open with Installer") { session.openInstallerPackage() }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-        } else if session.installable != nil || session.uninstallable != nil {
+        } else if session.offersInstall {
             if session.installSignature == .invalid {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([session.archiveURL]) }
                 Button("Install Anyway") { session.install() }
             } else {
-                Button("Install") { session.install() }
+                Button(session.installableFonts.isEmpty ? "Install" : "Install Fonts") { session.install() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -217,7 +223,9 @@ struct InstallButton: View {
 
 extension ArchiveSession {
     /// 安装 or its like is offered.
-    var offersInstall: Bool { installable != nil || installerPackage != nil || uninstallable != nil }
+    var offersInstall: Bool {
+        installable != nil || archivedApp != nil || installerPackage != nil || uninstallable != nil || !installableFonts.isEmpty
+    }
 
     /// What is known of the signature of the app 安装 installs.
     var installSignature: CodeSignature? { installable.flatMap { signatures[$0.url] } }
