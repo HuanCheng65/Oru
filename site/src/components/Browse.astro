@@ -1,0 +1,51 @@
+---
+import type { Text } from "../i18n/en";
+import Shot from "./Shot.astro";
+
+const { text } = Astro.props as { text: Text };
+---
+
+<section class="browse" style={`--steps: ${text.browse.length}`}>
+  <div class="pin">
+    {text.browse.map((s, i) => (
+      <div class:list={["step", { now: i === 0 }]}>
+        <h2>{s.title}</h2>
+        <p>{s.text}</p>
+        <Shot lang={text.lang} name={s.image} alt={s.alt} />
+      </div>
+    ))}
+  </div>
+</section>
+
+<script>
+  const section = document.querySelector<HTMLElement>(".browse")!;
+  const steps = [...section.querySelectorAll(".step")];
+  function update() {
+    const { top, height } = section.getBoundingClientRect();
+    const passed = Math.min(Math.max(-top / (height - innerHeight), 0), 0.999);
+    const now = Math.floor(passed * steps.length);
+    steps.forEach((s, i) => s.classList.toggle("now", i === now));
+  }
+  addEventListener("scroll", update, { passive: true });
+  addEventListener("resize", update);
+  update();
+</script>
+
+<style>
+  .step { text-align: center; }
+  .step + .step { margin-top: 72px; }
+  p { max-width: 660px; margin: 14px auto 0; color: var(--secondary); font-size: 19px; text-wrap: balance; }
+  img { display: block; width: 100%; height: auto; margin-top: 32px; filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.2)); }
+
+  /* The window stays where it is and its content changes with the scrolling. */
+  @media (min-width: 900px) and (min-height: 620px) and (scripting: enabled) {
+    .browse { height: calc(100vh + var(--steps) * 70vh); padding-block: 0; }
+    .pin { position: sticky; top: 0; height: 100vh; display: grid; align-content: center; justify-items: center; }
+    .step { grid-area: 1 / 1; width: min(100%, (100vh - 230px) * 1.6); opacity: 0; transition: opacity 0.35s; pointer-events: none; }
+    .step + .step { margin-top: 0; }
+    /* Always two lines, or the window would move between steps. */
+    p { height: 2lh; }
+    .step.now { opacity: 1; pointer-events: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { .step { transition: none !important; } }
+</style>

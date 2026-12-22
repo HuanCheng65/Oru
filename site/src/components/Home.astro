@@ -1,8 +1,12 @@
 ---
 import "../styles/global.css";
 import type { Text } from "../i18n/en";
+import Browse from "./Browse.astro";
+import Choices from "./Choices.astro";
 import Download from "./Download.astro";
 import Languages from "./Languages.astro";
+import More from "./More.astro";
+import Stage from "./Stage.astro";
 
 const { text } = Astro.props as { text: Text };
 ---
@@ -38,37 +42,15 @@ const { text } = Astro.props as { text: Text };
         <h1>{text.hero.title}</h1>
         <p>{text.description}</p>
         <Download text={text} />
-        <img class="shot" src={text.hero.image} width="1920" height="1414" alt={text.hero.alt} />
+        <Stage text={text} />
       </section>
-      <section class="two">
-        {text.basics.map((b) => (
-          <div>
-            <h2>{b.title}</h2>
-            <p>{b.text}</p>
-          </div>
-        ))}
-      </section>
-      <section class="center">
-        <h2>{text.edit.title}</h2>
-        <p>{text.edit.text}</p>
-        <img class="shot" src={text.edit.image} width="1920" height="1266" loading="lazy" alt={text.edit.alt} />
-      </section>
+      <Browse text={text} />
       <section class="center">
         <h2>{text.compress.title}</h2>
-        {text.compress.text.map((p) => <p>{p}</p>)}
-        <img class="shot" src={text.compress.image} width="1920" height="1240" loading="lazy" alt={text.compress.alt} />
+        <p>{text.compress.text}</p>
+        <Choices text={text} />
       </section>
-      <section>
-        <h2 class="center">{text.more.title}</h2>
-        <div class="features">
-          {text.more.features.map((f) => (
-            <div>
-              <h3>{f.title}</h3>
-              <p>{f.text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <More text={text} />
       <section class="center">
         <h2>{text.install.title}</h2>
         <p>{text.install.text}</p>

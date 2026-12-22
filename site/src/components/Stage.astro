@@ -1,0 +1,81 @@
+---
+import type { Text } from "../i18n/en";
+import Shot from "./Shot.astro";
+
+const { text } = Astro.props as { text: Text };
+---
+
+<div class="stage" role="img" aria-label={text.hero.alt}>
+  <div class="file">
+    <img src="/images/zip.png" width="256" height="256" alt="" />
+    <span>{text.hero.file}</span>
+  </div>
+  <div class="mini"><Shot lang={text.lang} name="mini" alt="" eager /></div>
+  <div class="full"><div><Shot lang={text.lang} name="full" alt="" eager /></div></div>
+</div>
+<button class="replay" type="button">{text.hero.replay}</button>
+
+<script>
+  const stage = document.querySelector<HTMLElement>(".stage")!;
+  // Once enough of it is on the screen to be watched.
+  new IntersectionObserver(([entry], observer) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    stage.classList.add("play");
+  }, { threshold: 0.6 }).observe(stage);
+  document.querySelector(".replay")!.addEventListener("click", () => {
+    for (const a of stage.getAnimations({ subtree: true })) { a.cancel(); a.play(); }
+  });
+</script>
+
+<style>
+  .stage {
+    --spring: linear(0, 0.23 9%, 0.62 21%, 0.89 33%, 1.01 45%, 1.035 55%, 1.02 70%, 1.003 85%, 1);
+    container-type: inline-size; position: relative; overflow: hidden;
+    aspect-ratio: 1000 / 660; margin-top: 48px; border-radius: 28px;
+    background: linear-gradient(160deg, light-dark(#e9effb, #1b2130), light-dark(#d3e0f6, #131722));
+  }
+  .stage > * { position: absolute; }
+  .stage img { display: block; }
+
+  .file {
+    top: 50%; left: 50%; translate: -50% -50%;
+    display: grid; justify-items: center; gap: 0.6cqw; font-size: max(11px, 1.5cqw);
+  }
+  .file img { width: 12cqw; height: auto; padding: 0.8cqw; border-radius: 1cqw; }
+  .file span { padding: 0.1em 0.5em; border-radius: 0.35em; }
+
+  /* The windows at the sizes they have to each other on a Mac. */
+  .mini { width: 35.6%; top: 50%; left: 50%; translate: -50% -50%; opacity: 0; }
+  .mini img { width: 100%; height: auto; filter: drop-shadow(0 1.2cqw 1.8cqw rgb(0 0 0 / 0.28)); }
+  .full { width: 92%; top: 50%; left: 50%; translate: -50% -50%; opacity: 0; filter: drop-shadow(0 1.4cqw 1.8cqw rgb(0 0 0 / 0.25)); }
+  .full div { clip-path: inset(0 round 1.75cqw); }
+  .full img { width: 100%; height: auto; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .play .file img { animation: select 0.01s 0.8s both; }
+    .play .file span { animation: select-name 0.01s 0.8s both; }
+    .play .mini { animation: open 0.6s 1.15s var(--spring) both, leave 0.25s 3.3s both; }
+    .play .full { animation: show 0.12s 3.2s both; }
+    .play .full div { animation: grow 0.65s 3.2s cubic-bezier(0.3, 0.9, 0.25, 1) both; }
+  }
+
+  @keyframes select { to { background: rgb(0 0 0 / 0.12); } }
+  @keyframes select-name { to { background: #0a64d8; color: #fff; } }
+  @keyframes open { from { opacity: 0; scale: 0.25; } 25% { opacity: 1; } to { opacity: 1; scale: 1; } }
+  @keyframes leave { to { visibility: hidden; } }
+  @keyframes show { to { opacity: 1; } }
+  /* From where the mini window is. */
+  @keyframes grow { from { clip-path: inset(20.2% 30.65% round 1.4cqw); } to { clip-path: inset(0 round 1.75cqw); } }
+
+  .replay { margin-top: 14px; padding: 4px 12px; border: 0; background: none; color: var(--link); font: inherit; font-size: 14px; cursor: pointer; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage .full { opacity: 1; }
+    .replay { display: none; }
+  }
+  @media (scripting: none) {
+    .stage .full { opacity: 1; }
+    .replay { display: none; }
+  }
+</style>

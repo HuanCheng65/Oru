@@ -1,0 +1,45 @@
+---
+import type { Text } from "../i18n/en";
+import Shot from "./Shot.astro";
+
+const { text } = Astro.props as { text: Text };
+const formats = ["ZIP", "7z", "RAR", "TAR", "GZIP", "BZIP2", "XZ", "Zstandard", "LZ4", "Brotli", "CAB", "DMG", "ISO"];
+---
+
+<section>
+  <h2 class="center">{text.more.title}</h2>
+  <div class="more">
+    <div class="wide">
+      <h3>{text.more.formats.title}</h3>
+      <p>{text.more.formats.text}</p>
+      <ul>{formats.map((f) => <li>{f}</li>)}</ul>
+    </div>
+    {text.more.shown.map((f) => (
+      <div class="wide">
+        <h3>{f.title}</h3>
+        <p>{f.text}</p>
+        <Shot lang={text.lang} name={f.image} alt={f.alt} class={f.image} />
+      </div>
+    ))}
+    {text.more.features.map((f) => (
+      <div>
+        <h3>{f.title}</h3>
+        <p>{f.text}</p>
+      </div>
+    ))}
+  </div>
+</section>
+
+<style>
+  .more { display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px; margin-top: 40px; }
+  .more > div { grid-column: span 2; display: flex; flex-direction: column; padding: 28px; border-radius: 24px; background: var(--panel); overflow: hidden; }
+  .more > .wide { grid-column: span 3; min-height: 400px; }
+  .wide h3 { font-size: 24px; }
+  p { margin-top: 10px; color: var(--secondary); text-wrap: pretty; }
+  ul { display: flex; flex-wrap: wrap; gap: 10px; margin: auto 0; padding: 20px 0 0; list-style: none; }
+  li { padding: 8px 16px; border-radius: 999px; background: var(--raised); font-weight: 500; }
+  img { display: block; width: 412px; max-width: 100%; height: auto; margin: auto; filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.16)); translate: 0 14px; }
+  /* It is longer than the card: only its top shows. */
+  img.ql { width: calc(100% + 28px); max-width: none; margin: 26px -28px -120px 0; border-radius: 12px 0 0 0; translate: none; }
+  @media (max-width: 900px) { .more > div, .more > .wide { grid-column: 1 / -1; min-height: 0; } img:not(.ql) { margin-top: 24px; translate: none; } }
+</style>

@@ -1,0 +1,8 @@
+---
+import { shot } from "../shots";
+
+const { lang, name, alt, eager = false, ...rest } = Astro.props as { lang: string; name: string; alt: string; eager?: boolean; [k: string]: unknown };
+const { src, width, height } = shot(lang, name);
+---
+
+<img src={src} width={width} height={height} alt={alt} loading={eager ? "eager" : "lazy"} {...rest} />

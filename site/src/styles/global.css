@@ -35,19 +35,8 @@ section > p { max-width: 660px; margin: 16px auto 0; color: var(--secondary); fo
 }
 .button:hover { background: #0077ed; text-decoration: none; }
 small { display: block; margin-top: 12px; font-size: 14px; color: var(--secondary); }
-/* The pictures carry the windows' shadows: their edges are empty. */
-.shot { display: block; width: 100%; height: auto; margin-top: 24px; }
-.hero .shot { margin-bottom: -40px; }
-.two, .features { display: grid; gap: 20px; }
-.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
-.features { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); margin-top: 36px; }
-.two > div, .features > div { padding: 28px; border-radius: 22px; background: var(--panel); }
-.two h2 { font-size: 28px; }
-.two p, .features p { margin-top: 10px; color: var(--secondary); }
 footer { padding-block: 32px 48px; font-size: 14px; color: var(--secondary); }
 footer p + p { margin-top: 6px; }
 @media (max-width: 700px) {
   section { padding-block: 40px; }
-  /* Room for the windows themselves rather than for their shadows. */
-  .shot { width: calc(100% + 48px); margin-inline: -24px; }
 }
