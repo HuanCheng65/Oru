@@ -226,6 +226,9 @@ final class ArchiveSession: ObservableObject {
         case openThenExtractAll
         /// An encrypted disk image, opened to be looked at.
         case open
+        /// An archive inside the one shown, copied to `url`, that needs a
+        /// password to be read at all.
+        case openNested(url: URL, node: Node, from: Location?)
         /// Saving the edits needs the password; `to` as for `save(to:)`.
         case save(to: URL?)
         /// 存储为… made anew needs the password to read every file.
@@ -242,8 +245,22 @@ final class ArchiveSession: ObservableObject {
 
     /// The password asked for only opens the file.
     var isPasswordToOpen: Bool {
-        if case .open = pending { return true }
-        return false
+        switch pending {
+        case .open, .openNested: return true
+        default: return false
+        }
+    }
+
+    /// 记住密码 is offered: for the opened file only.
+    var canRememberPassword: Bool {
+        if case .openNested = pending { return false }
+        return levels.count <= 1
+    }
+
+    /// The archive the password asked for is of: it may be one inside the opened file.
+    var passwordName: String {
+        if case .openNested(_, let node, _) = pending { return node.name }
+        return current?.title ?? displayName
     }
 
     /// The password asked for is the one the opened file has now, wanted
@@ -827,15 +844,15 @@ final class ArchiveSession: ObservableObject {
     /// The disk image whose license is shown.
     private(set) var licenseName = ""
 
-    private func openNested(_ url: URL, node: Node, from: Location?, agreed: Bool = false) {
+    private func openNested(_ url: URL, node: Node, from: Location?, password: String? = nil, agreed: Bool = false) {
         phase = .loading
         Task.detached(priority: .userInitiated) {
-            let r = Result { try Self.openFile(url, password: nil, agreed: agreed, mount: true) }
-            await MainActor.run { self.didOpenNested(r, node: node, url: url, from: from) }
+            let r = Result { try Self.openFile(url, password: password, agreed: agreed, mount: true) }
+            await MainActor.run { self.didOpenNested(r, node: node, url: url, from: from, password: password) }
         }
     }
 
-    private func didOpenNested(_ r: Result<Opened, Error>, node: Node, url: URL, from: Location?) {
+    private func didOpenNested(_ r: Result<Opened, Error>, node: Node, url: URL, from: Location?, password: String?) {
         switch r {
         case .success(let opened):
             guard let parent = current else { return }
@@ -845,12 +862,15 @@ final class ArchiveSession: ObservableObject {
             let identity = origin.flatMap { i in parent.identity.map { $0 + "/\(i)" } }
             arrive(Level(url: url, pathInParent: node.path, key: Self.key(node.path, in: parent.key), origin: origin,
                          identity: identity, title: node.name, handle: opened.handle, info: info, tree: Tree(entries: info.entries),
-                         disk: opened.disk),
+                         password: opened.disk == nil ? password : nil, disk: opened.disk),
                    from: from)
         case .failure(let needed as LicenseNeeded):
-            afterLicense = { [weak self] in self?.openNested(url, node: node, from: from, agreed: true) }
+            afterLicense = { [weak self] in self?.openNested(url, node: node, from: from, password: password, agreed: true) }
             licenseName = node.name
             phase = .license(needed.license)
+        case .failure(let e as EngineError) where (e.kind == .needPassword || e.kind == .wrongPassword) && !passwordOnArrival:
+            pending = .openNested(url: url, node: node, from: from)
+            phase = .password(wrong: e.kind == .wrongPassword)
         case .failure(let e):
             heading = nil
             if passwordOnArrival {
@@ -1116,6 +1136,12 @@ final class ArchiveSession: ObservableObject {
         case .openThenExtractAll, .open:
             read(password: pw)
             return
+        case .openNested(let url, let node, let from):
+            // Only the opened file's password is remembered.
+            unsavedPassword = nil
+            pending = nil
+            openNested(url, node: node, from: from, password: pw)
+            return
         default: break
         }
         guard var l = levels.popLast() else { return }
@@ -1132,7 +1158,7 @@ final class ArchiveSession: ObservableObject {
         case .saveAs(let plan):
             phase = .browsing
             saveAs(plan)
-        case .openThenExtractAll, .open, nil:
+        case .openThenExtractAll, .open, .openNested, nil:
             phase = .browsing
         }
     }
@@ -1160,6 +1186,7 @@ final class ArchiveSession: ObservableObject {
                 saveReturn = nil
                 converting = nil
             }
+            heading = nil
             pending = nil
             if levels.isEmpty { close() } else { phase = .browsing }
         case .conflict:

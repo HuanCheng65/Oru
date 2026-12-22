@@ -623,8 +623,7 @@ private struct PasswordView: View {
     /// said outright, since the new one was typed just before.
     private var title: String {
         if wrong { return String(localized: "Incorrect password") }
-        // The archive asking may be one inside the opened file.
-        let name = session.current?.title ?? session.displayName
+        let name = session.passwordName
         if session.asksForCurrentPassword {
             return String(localized: "Enter the current password for \(Format.quoted(name))")
         }
@@ -759,7 +758,7 @@ private struct Footer: View {
                     .keyboardShortcut(.cancelAction)
             case .password(let wrong):
                 // Remembered for the opened file only, not for an archive inside it.
-                if session.levels.count <= 1 {
+                if session.canRememberPassword {
                     Toggle("Remember password", isOn: $session.rememberPassword)
                         .toggleStyle(.checkbox)
                         .controlSize(.regular)
