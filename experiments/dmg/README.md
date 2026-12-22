@@ -46,6 +46,14 @@ diskutil eject <dir>                                                            
 | 加密 DMG | 7-Zip 不认识（文件以 `encrcdsa` 开头），报格式不支持；`diskutil image attach --stdinpass --noMount` 用密码解开、不挂载，得到属于本人账户、可读的设备（`/dev/rdiskNsM`，`content-hint` 为 `Apple_APFS` 或 `Apple_HFS`），引擎直接读这个设备，列表和普通 DMG 一样 | 认出 `encrcdsa` 就用密码卡片要密码，解开后读设备，关窗口时推出 |
 | 许可协议 | 7-Zip 直接读 DMG 时不管许可协议 | 有协议的 DMG 打开时先显示协议，同意后才显示内容 |
 
+## 第三轮：做进 App 时发现的
+
+- 映像已经挂载时再挂一次，返回的是原来的挂载点，不是要求的那个：据此判断是不是别人挂的，别人的不推出。
+- 加密 APFS 挂载后，引擎要读物理分区（`content-hint` 为 `Apple_APFS`），读卷设备会报 EINVAL。
+- `/dev/rdisk…` 只接受整块对齐的读取，7-Zip 的 HFS+ 处理器不对齐，直接读会失败；接口层加了对齐的设备流。
+- 引擎还开着设备时推出会失败，而且留下“已卸载、未断开”的磁盘：要先关引擎再推出。
+- 加 `--plist` 后许可协议文字走标准错误；`Y` 要接在密码那一行后面。
+
 ## 没做的
 
 - `.pkg`：交给系统“安装器”打开（`NSWorkspace.open(_:withApplicationAt:)`），没有实测。
