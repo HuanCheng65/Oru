@@ -1,0 +1,12 @@
+Oru
+Copyright 2026 Astral Studio
+
+Licensed under the Apache License, Version 2.0 (see LICENSE), except for
+the files in vendor/7zip, which are licensed under the GNU Lesser General
+Public License, version 2.1 or later (see vendor/7zip/COPYING.LGPL-2.1).
+
+Oru uses 7-Zip, Copyright (C) 1999-2026 Igor Pavlov, as a separate dynamic
+library built by vendor/7zip/build-lib.sh from the official source at
+https://www.7-zip.org. Its code is under the GNU LGPL, its RAR decoder with
+the additional unRAR license restriction: it may not be used to develop a
+RAR-compatible archiver (see vendor/7zip/License.txt).
