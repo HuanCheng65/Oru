@@ -1,8 +1,31 @@
 ---
 import type { Text } from "../i18n/en";
+import { shot } from "../shots";
 import Shot from "./Shot.astro";
 
 const { text } = Astro.props as { text: Text };
+// A piece of the picture of the full window, which is 2128 × 1328, given in
+// its pixels, and how far it is from its place when the window starts to grow.
+function piece(x: number, y: number, width: number, height: number, dx: number, dy: number) {
+  return [
+    `left: ${(x / 2128) * 100}%`,
+    `top: ${(y / 1328) * 100}%`,
+    `width: ${(width / 2128) * 100}%`,
+    `height: ${(height / 1328) * 100}%`,
+    `background-size: ${(2128 / width) * 100}% ${(1328 / height) * 100}%`,
+    `background-position: ${(x / (2128 - width)) * 100}% ${(y / (1328 - height)) * 100}%`,
+    `--from: ${(dx / width) * 100}% ${(dy / height) * 100}%`,
+  ].join("; ");
+}
+// The mini window is 824 × 790, in the middle of the full one.
+const mini = { x: 652, y: 269 };
+// These stay at the edges of the window: its title, the toolbar and the sidebar.
+const edges = [piece(0, 0, 560, 104, mini.x, mini.y), piece(940, 0, 1188, 104, -mini.x, mini.y), piece(1608, 104, 520, 1224, -mini.x, mini.y)];
+// The ten photos go from their places in the mini window, where they are 88 wide, not 128.
+const photos = Array.from({ length: 10 }, (_, i) => {
+  const x = 132 + 224 * (i % 7), y = 204 + 244 * Math.floor(i / 7);
+  return piece(x - 64, y - 64, 128, 128, mini.x + 115 + 198 * (i % 4) - x, mini.y + 180 + 192 * Math.floor(i / 4) - y);
+});
 ---
 
 <div class="stage" role="img" aria-label={text.hero.alt}>
@@ -10,8 +33,15 @@ const { text } = Astro.props as { text: Text };
     <img src="/images/zip.png" width="256" height="256" alt="" />
     <span>{text.hero.file}</span>
   </div>
+  <div class="full">
+    <div style={`--picture: url("${shot(text.lang, "full").src}")`}>
+      {edges.map((p) => <i class="edge" style={p} />)}
+      {photos.map((p) => <i class="photo" style={p} />)}
+      <Shot lang={text.lang} name="full" alt="" eager />
+    </div>
+  </div>
   <div class="mini"><Shot lang={text.lang} name="mini" alt="" eager /></div>
-  <div class="full"><div><Shot lang={text.lang} name="full" alt="" eager /></div></div>
+  <svg class="pointer" viewBox="0 0 17 24"><path d="M1.5 1.5v17.2l4-3.8 2.6 6.2 3-1.3-2.6-6h5.6z" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round" /></svg>
 </div>
 <button class="replay" type="button">{text.hero.replay}</button>
 
@@ -31,42 +61,70 @@ const { text } = Astro.props as { text: Text };
 <style>
   .stage {
     --spring: linear(0, 0.23 9%, 0.62 21%, 0.89 33%, 1.01 45%, 1.035 55%, 1.02 70%, 1.003 85%, 1);
+    --grow: cubic-bezier(0.3, 0, 0.1, 1);
     container-type: inline-size; position: relative; overflow: hidden;
     aspect-ratio: 1000 / 660; margin-top: 48px; border-radius: 28px;
-    background: linear-gradient(160deg, light-dark(#e9effb, #1b2130), light-dark(#d3e0f6, #131722));
+    /* Folded paper, as in the window of the disk image. */
+    background:
+      linear-gradient(225deg, light-dark(#dfe8fa, #202940) 34%, light-dark(#c9d6f0, #121623) 34.1%, transparent 42%),
+      linear-gradient(135deg, light-dark(#f3f7fe, #1d2436) 40%, light-dark(#ccd9f1, #121623) 40.1%, transparent 48%),
+      linear-gradient(160deg, light-dark(#e9effb, #1b2130), light-dark(#d3e0f6, #131722));
   }
   .stage > * { position: absolute; }
   .stage img { display: block; }
 
   .file {
-    top: 50%; left: 50%; translate: -50% -50%;
-    display: grid; justify-items: center; gap: 0.6cqw; font-size: max(11px, 1.5cqw);
+    top: 32%; left: 84%; translate: -50% -50%;
+    display: grid; justify-items: center; gap: 0.6cqw; font-size: max(11px, 1.5cqw); white-space: nowrap;
   }
   .file img { width: 12cqw; height: auto; padding: 0.8cqw; border-radius: 1cqw; }
   .file span { padding: 0.1em 0.5em; border-radius: 0.35em; }
 
   /* The windows at the sizes they have to each other on a Mac. */
-  .mini { width: 35.6%; top: 50%; left: 50%; translate: -50% -50%; opacity: 0; }
+  .mini { width: 35.62%; top: 50%; left: 50%; translate: -50% -50%; opacity: 0; }
   .mini img { width: 100%; height: auto; filter: drop-shadow(0 1.2cqw 1.8cqw rgb(0 0 0 / 0.28)); }
   .full { width: 92%; top: 50%; left: 50%; translate: -50% -50%; opacity: 0; filter: drop-shadow(0 1.4cqw 1.8cqw rgb(0 0 0 / 0.25)); }
-  .full div { clip-path: inset(0 round 1.75cqw); }
+  .full div { position: relative; clip-path: inset(0 round 1.75cqw); background: #fff; }
   .full img { width: 100%; height: auto; }
+  .full i { position: absolute; background-image: var(--picture); }
+
+  .pointer { left: 50%; top: 62%; width: 2.2cqw; min-width: 11px; opacity: 0; filter: drop-shadow(0 0.15cqw 0.2cqw rgb(0 0 0 / 0.35)); }
 
   @media (prefers-reduced-motion: no-preference) {
-    .play .file img { animation: select 0.01s 0.8s both; }
-    .play .file span { animation: select-name 0.01s 0.8s both; }
-    .play .mini { animation: open 0.6s 1.15s var(--spring) both, leave 0.25s 3.3s both; }
-    .play .full { animation: show 0.12s 3.2s both; }
-    .play .full div { animation: grow 0.65s 3.2s cubic-bezier(0.3, 0.9, 0.25, 1) both; }
+    .play .file img { animation: select 0.01s 1.15s both; }
+    .play .file span { animation: select-name 0.01s 1.15s both; }
+    .play .mini { animation: open 0.6s 1.45s var(--spring) both, leave 0.12s 3.6s both; }
+    .play .full { animation: show 0.01s 3.6s both; }
+    .play .full div { animation: grow 0.7s 3.6s var(--grow) both; }
+    .play .edge { animation: move 0.7s 3.6s var(--grow) both, appear 0.2s 3.7s both; }
+    .play .photo { animation: move 0.7s 3.6s var(--grow) both, shrunk 0.7s 3.6s var(--grow) both; }
+    /* The names of the photos, once these are in place. */
+    .play .full img { animation: appear 0.2s 4.2s both; }
+    .play .pointer {
+      animation:
+        show 0.2s 0.1s both,
+        to-file 0.75s 0.3s cubic-bezier(0.45, 0, 0.15, 1) both,
+        press 0.12s 1.12s 2, press 0.14s 3.46s,
+        to-expand 0.8s 2.55s cubic-bezier(0.45, 0, 0.15, 1) forwards,
+        hide 0.3s 4.4s forwards;
+    }
   }
 
   @keyframes select { to { background: rgb(0 0 0 / 0.12); } }
   @keyframes select-name { to { background: #0a64d8; color: #fff; } }
-  @keyframes open { from { opacity: 0; scale: 0.25; } 25% { opacity: 1; } to { opacity: 1; scale: 1; } }
-  @keyframes leave { to { visibility: hidden; } }
+  /* Out of the file. */
+  @keyframes open { from { opacity: 0; transform: translate(34cqw, -13cqw) scale(0.15); } 25% { opacity: 1; } to { opacity: 1; transform: none; } }
+  @keyframes leave { to { opacity: 0; visibility: hidden; } }
   @keyframes show { to { opacity: 1; } }
+  @keyframes appear { from { opacity: 0; } }
+  @keyframes hide { to { opacity: 0; } }
   /* From where the mini window is. */
-  @keyframes grow { from { clip-path: inset(20.2% 30.65% round 1.4cqw); } to { clip-path: inset(0 round 1.75cqw); } }
+  @keyframes grow { from { clip-path: inset(20.26% 30.64% round 1.4cqw); } to { clip-path: inset(0 round 1.75cqw); } }
+  @keyframes move { from { translate: var(--from); } }
+  @keyframes shrunk { from { scale: 0.6875; } }
+  @keyframes to-file { from { left: 50%; top: 62%; } to { left: 84.5%; top: 31%; } }
+  @keyframes to-expand { from { left: 84.5%; top: 31%; } to { left: 65.4%; top: 27.8%; } }
+  @keyframes press { 50% { scale: 0.82; } }
 
   .replay { margin-top: 14px; padding: 4px 12px; border: 0; background: none; color: var(--link); font: inherit; font-size: 14px; cursor: pointer; }
 
