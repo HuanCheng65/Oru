@@ -19,7 +19,7 @@ struct SettingsView: View {
                 .tabItem { Label("Extraction", systemImage: "archivebox") }
                 .tag("extraction")
             CompressionSettings()
-                .tabItem { Label("Compression", systemImage: "archivebox.fill") }
+                .tabItem { Label("Compressing", systemImage: "archivebox.fill") }
                 .tag("compression")
         }
         .frame(width: 560)

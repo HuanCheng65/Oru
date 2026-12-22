@@ -1549,6 +1549,23 @@
         }
       }
     },
+    "Compressing": {
+      "comment": "Settings tab: how files are compressed",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮"
+          }
+        }
+      }
+    },
     "Compression": {
       "localizations": {
         "zh-Hans": {
