@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::Path;
 
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, ExtractRequest, UpdateRequest, UpdateResult};
+use crate::model::{ArchiveInfo, ExtractRequest, UpdateRequest, UpdateResult, TestResult};
 use crate::sevenzip::SevenBackend;
 use crate::streamfmt::StreamBackend;
 use crate::tarfmt::{self, Codec, TarBackend};
@@ -104,6 +104,17 @@ impl Archive {
         }
     }
 
+    /// Reads everything the archive holds, checking it as an extraction
+    /// would, and writes nothing.
+    pub fn test(&self, password: Option<&str>, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<TestResult> {
+        match self {
+            Archive::Zip(z) => z.test(password, cb),
+            Archive::Seven(s) => s.test(password, cb),
+            Archive::Tar(t) => t.test(cb),
+            Archive::Stream(s) => s.test(cb),
+        }
+    }
+
     /// Writes an edited copy beside the archive (see `UpdateRequest`); the
     /// archive itself is not touched.
     pub fn update(&mut self, req: &UpdateRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<UpdateResult> {
@@ -112,5 +123,70 @@ impl Archive {
             Archive::Seven(s) => s.update(req, cb),
             Archive::Tar(_) | Archive::Stream(_) => Err(ArcError::Other("only ZIP and 7z archives can be edited".into())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two files of data that cannot shrink, packed as `format`, with one
+    /// byte changed.
+    fn damaged(dir: &Path, format: &str) -> std::path::PathBuf {
+        let noise = |seed: u32| -> Vec<u8> {
+            let mut x = seed;
+            (0..100_000)
+                .map(|_| {
+                    x ^= x << 13;
+                    x ^= x >> 17;
+                    x ^= x << 5;
+                    x as u8
+                })
+                .collect()
+        };
+        std::fs::write(dir.join("a.bin"), noise(1)).unwrap();
+        std::fs::write(dir.join("b.bin"), noise(2)).unwrap();
+        let out = dir.join("out").with_extension(format);
+        if format == "gz" {
+            let gz = flate2::write::GzEncoder::new(File::create(&out).unwrap(), flate2::Compression::fast());
+            let mut tar = tar::Builder::new(gz);
+            tar.append_path_with_name(dir.join("a.bin"), "a.bin").unwrap();
+            tar.append_path_with_name(dir.join("b.bin"), "b.bin").unwrap();
+            tar.into_inner().unwrap().finish().unwrap();
+        } else {
+            let req = serde_json::from_value(serde_json::json!({
+                "sources": [dir.join("a.bin"), dir.join("b.bin")], "output": out, "format": format,
+                "encrypt_names": false, "level": "fast", "keep_mac_metadata": false,
+            }))
+            .unwrap();
+            crate::compress::compress(&req, &|_, _| true).unwrap();
+        }
+        let ok = Archive::open(&out, None).unwrap().test(None, &|_, _| true).unwrap();
+        assert_eq!((ok.files, ok.damaged.len(), ok.stopped), (2, 0, false));
+        let mut bytes = std::fs::read(&out).unwrap();
+        // A gzip stream damaged halfway does not even open; its checksum,
+        // eight bytes from the end, is read only after everything else.
+        let at = if format == "gz" { bytes.len() - 8 } else { bytes.len() / 4 };
+        bytes[at] ^= 0x55;
+        std::fs::write(&out, bytes).unwrap();
+        out
+    }
+
+    #[test]
+    fn a_test_names_the_damaged_file_and_writes_nothing() {
+        crate::sevenzip::tests::load_test_library();
+        let dir = tempfile::tempdir().unwrap();
+        let zip = damaged(dir.path(), "zip");
+        let archive = Archive::open(&zip, None).unwrap();
+        let first = archive.info().entries[0].path.clone();
+        let r = archive.test(None, &|_, _| true).unwrap();
+        assert_eq!((r.damaged, r.stopped), (vec![first], false));
+        let gz = damaged(dir.path(), "gz");
+        let r = Archive::open(&gz, None).unwrap().test(None, &|_, _| true).unwrap();
+        assert!(r.stopped);
+        let seven = damaged(dir.path(), "7z");
+        let r = Archive::open(&seven, None).unwrap().test(None, &|_, _| true).unwrap();
+        assert!(!r.damaged.is_empty());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 5);
     }
 }

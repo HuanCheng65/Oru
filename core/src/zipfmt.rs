@@ -13,7 +13,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 use crate::compress::{self, tempfile_in, write_items, Item, Zw};
 use crate::encoding;
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, UpdateRequest, UpdateResult, ZipEncryption};
+use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, UpdateRequest, UpdateResult, ZipEncryption, TestResult};
 use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::macmeta;
@@ -254,6 +254,43 @@ impl ZipBackend {
         sink.finish()?;
         macmeta::restore(root, &meta)?;
         progress.finish()
+    }
+
+    /// Reads every entry, hidden ones too, and writes none of them.
+    pub fn test(&self, password: Option<&str>, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<TestResult> {
+        if password.is_none() && self.metas.iter().any(|m| m.encrypted) {
+            return Err(ArcError::NeedPassword);
+        }
+        let files: Vec<usize> = (0..self.metas.len()).filter(|&i| !self.metas[i].is_dir).collect();
+        let progress = Progress::new(files.iter().map(|&i| self.metas[i].size).sum(), cb);
+        let sink = Sink::discard();
+        let damaged: Vec<Option<usize>> = files
+            .par_iter()
+            .map_init(
+                || self.archive.clone(),
+                |z, &i| -> Result<Option<usize>> {
+                    let m = &self.metas[i];
+                    let read = match password {
+                        Some(pw) if m.encrypted => z.by_index_decrypt(i, pw.as_bytes()),
+                        _ => z.by_index(i),
+                    }
+                    .map_err(ArcError::from)
+                    .and_then(|mut f| sink.file(Path::new(""), &mut f, m.size, None, None, &progress));
+                    match read {
+                        Ok(()) => Ok(None),
+                        Err(ArcError::Other(_) | ArcError::Truncated(_)) => Ok(Some(i)),
+                        Err(e) => Err(e),
+                    }
+                },
+            )
+            .collect::<Result<_>>()?;
+        progress.finish()?;
+        let id = self.enc_id();
+        Ok(TestResult {
+            files: files.iter().filter(|&&i| !self.metas[i].junk).count() as u64,
+            damaged: damaged.into_iter().flatten().map(|i| encoding::decode_name(&self.metas[i].raw, id)).collect(),
+            stopped: false,
+        })
     }
 }
 

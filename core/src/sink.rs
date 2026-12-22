@@ -104,6 +104,8 @@ pub fn safe_relative(path: &str) -> Result<PathBuf> {
 
 pub struct Sink {
     root: PathBuf,
+    /// Testing: everything is checked as when extracting, nothing is written.
+    discard: bool,
     quarantine: Option<Vec<u8>>,
     /// Lower-cased relative paths already created (APFS is case-insensitive).
     seen: Mutex<HashSet<String>>,
@@ -118,10 +120,23 @@ impl Sink {
         };
         Ok(Sink {
             root: root.to_owned(),
+            discard: false,
             quarantine,
             seen: Mutex::new(HashSet::new()),
             symlinks: Mutex::new(Vec::new()),
         })
+    }
+
+    /// For testing an archive: sizes are checked as when extracting, and
+    /// the data goes nowhere.
+    pub fn discard() -> Self {
+        Sink {
+            root: PathBuf::new(),
+            discard: true,
+            quarantine: None,
+            seen: Mutex::new(HashSet::new()),
+            symlinks: Mutex::new(Vec::new()),
+        }
     }
 
     fn claim(&self, rel: &Path, allow_existing_dir: bool) -> Result<PathBuf> {
@@ -159,6 +174,9 @@ impl Sink {
     }
 
     pub fn dir(&self, rel: &Path, mtime: Option<FileTime>) -> Result<()> {
+        if self.discard {
+            return Ok(());
+        }
         let p = self.claim(rel, true)?;
         self.make_dirs(&p)?;
         // An entry for a folder created earlier as a parent: mark it anyway.
@@ -201,6 +219,10 @@ impl Sink {
     /// do not all record it), which leaves the output unbounded: the
     /// backend then watches free space itself (`FileOut::is_unbounded`).
     pub fn create(&self, rel: &Path, size: Option<u64>, mode: Option<u32>, mtime: Option<FileTime>) -> Result<FileOut<'_>> {
+        if self.discard {
+            let f = OpenOptions::new().write(true).open("/dev/null")?;
+            return Ok(FileOut { sink: self, f, path: PathBuf::new(), rel: rel.to_owned(), size, written: 0, mode, mtime });
+        }
         let path = self.claim(rel, false)?;
         self.make_dirs(path.parent().expect("an entry path has a parent: root"))?;
         let f = OpenOptions::new()
@@ -215,7 +237,7 @@ impl Sink {
     /// A link to /Applications, which installer disk images carry for
     /// dragging the app onto, is not part of what they hold: left out.
     pub fn symlink(&self, rel: &Path, target: String) -> Result<()> {
-        if target.trim_end_matches('/') == "/Applications" {
+        if self.discard || target.trim_end_matches('/') == "/Applications" {
             return Ok(());
         }
         let rel = self.claim(rel, false)?.strip_prefix(&self.root).expect("under root").to_owned();
@@ -293,6 +315,9 @@ impl FileOut<'_> {
                 return Err(ArcError::Truncated(format!(
                     "{}: {} of {size} bytes", self.rel.display(), self.written)));
             }
+        }
+        if self.sink.discard {
+            return Ok(());
         }
         if let Some(m) = self.mode {
             // Keep permission bits only; never setuid/setgid/sticky from an archive.

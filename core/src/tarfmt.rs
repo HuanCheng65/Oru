@@ -8,7 +8,7 @@ use liblzma::stream::{Stream, CONCATENATED};
 
 use crate::encoding;
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest};
+use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, TestResult};
 use crate::select::{plan, Planned};
 use crate::sink::{ensure_space, safe_relative, whole_seconds, Progress, Sink};
 
@@ -297,5 +297,45 @@ impl TarBackend {
             std::fs::hard_link(root.join(&target), root.join(&rel))?;
         }
         progress.finish()
+    }
+
+    /// Reads the whole stream, past the last entry too: the checksum of a
+    /// compressed one comes at its end. After damage nothing further can be
+    /// read, so only the first damaged file is known.
+    pub fn test(&self, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<TestResult> {
+        let files = self.metas.iter().filter(|m| m.kind == Kind::File && !m.junk).count() as u64;
+        let progress = Progress::new(std::fs::metadata(&self.path)?.len().max(1), cb);
+        let (counting, pos) = Counting::new(File::open(&self.path)?);
+        let mut ar = tar::Archive::new(decoder(self.codec, counting)?);
+        let mut buf = vec![0u8; 256 * 1024];
+        // The outer error is a cancel, the inner one damage.
+        let mut drain = |r: &mut dyn Read| -> Result<io::Result<()>> {
+            loop {
+                match r.read(&mut buf) {
+                    Ok(0) => return Ok(Ok(())),
+                    Ok(_) => progress.set(pos.load(std::sync::atomic::Ordering::Relaxed))?,
+                    Err(e) => return Ok(Err(e)),
+                }
+            }
+        };
+        let mut read = 0;
+        let mut damaged = false;
+        for e in ar.entries().map_err(map_read)? {
+            let Ok(mut e) = e else {
+                damaged = true;
+                break;
+            };
+            if drain(&mut e)?.is_err() {
+                damaged = true;
+                break;
+            }
+            read += 1;
+        }
+        if !damaged {
+            damaged = drain(&mut ar.into_inner())?.is_err();
+        }
+        progress.finish()?;
+        let at = self.metas.get(read).map(|m| encoding::decode_name(&m.raw, self.enc_id()));
+        Ok(TestResult { files, damaged: at.filter(|_| damaged).into_iter().collect(), stopped: damaged })
     }
 }

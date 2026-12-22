@@ -123,6 +123,23 @@ pub unsafe extern "C" fn arc_extract(
     })
 }
 
+/// Read the whole archive without writing anything. Result: TestResult.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn arc_test(
+    h: *mut ArcHandle,
+    password: *const c_char,
+    cb: ArcProgressFn,
+    ctx: *mut c_void,
+) -> *mut c_char {
+    let ctx = Ctx(ctx);
+    guarded(|| {
+        let a = unsafe { h.as_mut() }.ok_or_else(|| ArcError::Other("null handle".into()))?;
+        let pw = unsafe { opt_str_arg(password) }?;
+        let ctx = &ctx;
+        a.0.test(pw, &move |done, total| cb(ctx.0, done, total))
+    })
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn arc_compress(
     request_json: *const c_char,

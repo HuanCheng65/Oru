@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, Entry, ExtractRequest};
+use crate::model::{ArchiveInfo, Entry, ExtractRequest, TestResult};
 use crate::select::plan;
 use crate::sink::{read_error, Progress, Sink, SpaceWatch};
 use crate::tarfmt::{self, Codec, Counting};
@@ -74,6 +74,16 @@ impl StreamBackend {
         sink.finish()
     }
 
+    pub fn test(&self, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<TestResult> {
+        match self.decode(&Sink::discard(), Path::new("0"), None, cb) {
+            Ok(()) => Ok(TestResult { files: 1, damaged: Vec::new(), stopped: false }),
+            Err(ArcError::Other(_) | ArcError::Truncated(_)) => {
+                Ok(TestResult { files: 1, damaged: vec![self.name.clone()], stopped: false })
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     fn decode(&self, sink: &Sink, rel: &Path, space: Option<&SpaceWatch>, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {
         let progress = Progress::new(self.packed.max(1), cb);
         let (counting, pos) = Counting::new(File::open(&self.path)?);
@@ -131,10 +141,17 @@ mod tests {
     }
 
     #[test]
-    fn a_cut_stream_is_incomplete() {
+    fn a_damaged_stream_is_reported_and_a_cut_one_is_incomplete() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a.txt.lz4");
-        std::fs::write(&path, &lz4(&[7; 5000])[..20]).unwrap();
+        let whole = lz4(&(0..200_000u32).flat_map(|i| i.to_le_bytes()).collect::<Vec<_>>());
+        let path = dir.path().join("a.bin.lz4");
+        let mut bad = whole.clone();
+        let at = bad.len() - 2000;
+        bad[at] ^= 0x55;
+        std::fs::write(&path, &bad).unwrap();
+        let r = StreamBackend::open(&path, Codec::Lz4).unwrap().test(&|_, _| true).unwrap();
+        assert_eq!(r.damaged, ["a.bin"]);
+        std::fs::write(&path, &whole[..20]).unwrap();
         assert!(matches!(StreamBackend::open(&path, Codec::Lz4), Err(ArcError::Truncated(_))));
     }
 

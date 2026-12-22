@@ -19,7 +19,7 @@ use crate::encoding;
 use crate::macmeta;
 use crate::error::{ArcError, Result};
 use crate::compress::Item as WalkItem;
-use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, Protection, UpdateRequest, UpdateResult};
+use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, Protection, UpdateRequest, UpdateResult, TestResult};
 use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::sink::{ensure_space, FileOut, Progress, Sink, SpaceWatch};
@@ -609,7 +609,7 @@ impl SevenBackend {
             let cancel = |_, _| cb(0, 1);
             let progress = Progress::new(PROGRESS_SCALE, &cancel);
             let space = SpaceWatch::new(dir, None, None);
-            self.decode(items, dir, password, None, &progress, space)?;
+            self.decode(items, dir, Sink::new(dir, None)?, password, &progress, space, None)?;
         }
         let tmp = crate::compress::tempfile_in(&self.path)?;
         let file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&tmp)?;
@@ -801,7 +801,8 @@ impl SevenBackend {
         // entries), reported as a fraction.
         let progress = Progress::new(PROGRESS_SCALE, cb);
         let space = SpaceWatch::new(dest, req.space_floor, req.ask_low_space.then_some(low_space));
-        self.decode(items, dest, password, req.quarantine_from.as_deref(), &progress, space)?;
+        let sink = Sink::new(dest, req.quarantine_from.as_deref())?;
+        self.decode(items, dest, sink, password, &progress, space, None)?;
         // Last: every entry, symlinks and hard links included, now exists.
         macmeta::restore(dest, &meta)?;
         progress.finish()
@@ -813,16 +814,16 @@ impl SevenBackend {
         &self,
         items: Vec<(u32, PathBuf)>,
         dest: &Path,
+        sink: Sink,
         password: Option<&str>,
-        quarantine_from: Option<&str>,
         progress: &Progress,
         space: SpaceWatch,
+        testing: Option<&mut TestResult>,
     ) -> Result<()> {
         let lib = lib()?;
         if password.is_none() && items.iter().any(|(i, _)| self.metas[*i as usize].encrypted) {
             return Err(ArcError::NeedPassword);
         }
-        let sink = Sink::new(dest, quarantine_from)?;
         let mut wanted: HashMap<u32, PathBuf> = items.into_iter().collect();
         // A hard link's data lives in its target entry. When the target was
         // not requested, it is decoded anyway and written under the link's
@@ -886,6 +887,9 @@ impl SevenBackend {
         if let Some(e) = ctx.failure.lock().expect("failure lock").take() {
             return Err(e);
         }
+        if let Some(result) = testing {
+            return self.classify_test(&st, password.is_some(), &ctx, indices.len(), result);
+        }
         self.classify_extract(&st, password.is_some(), &ctx)?;
         let ExtractCtx { done, hardlinks, .. } = ctx;
         let done = done.into_inner().expect("done lock");
@@ -906,6 +910,40 @@ impl SevenBackend {
         for (rel, target) in hardlinks.into_inner().expect("hardlink lock") {
             std::fs::hard_link(dest.join(&target), dest.join(&rel))?;
         }
+        Ok(())
+    }
+
+    /// Reads every entry, hidden ones too, and writes none of them.
+    pub fn test(&self, password: Option<&str>, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<TestResult> {
+        let progress = Progress::new(PROGRESS_SCALE, cb);
+        // Nothing is written, so what an entry's path is does not matter.
+        let items = (0..self.metas.len() as u32).map(|i| (i, PathBuf::from(i.to_string()))).collect();
+        let files = self.entries.iter().filter(|e| !e.is_dir).count() as u64;
+        let mut result = TestResult { files, damaged: Vec::new(), stopped: false };
+        let nowhere = Path::new("");
+        self.decode(items, nowhere, Sink::discard(), password.or(self.password.as_deref()), &progress,
+                    SpaceWatch::new(nowhere, None, None), Some(&mut result))?;
+        progress.finish()?;
+        Ok(result)
+    }
+
+    /// Damage to single entries is the test's result; anything that says
+    /// nothing about them (a wrong password, 7-Zip failing) is an error.
+    fn classify_test(&self, st: &Status, had_password: bool, ctx: &ExtractCtx, asked: usize, result: &mut TestResult) -> Result<()> {
+        let mut bad: Vec<u32> = ctx.item_errors.lock().expect("item errors lock").iter().map(|(i, _)| *i).collect();
+        bad.sort_unstable();
+        bad.dedup();
+        let good = ctx.done.lock().expect("done lock").len();
+        let whole = match self.classify_extract(st, had_password, ctx) {
+            Err(e @ (ArcError::NeedPassword | ArcError::WrongPassword)) => return Err(e),
+            Err(e) if bad.is_empty() => return Err(e),
+            _ => good + bad.len() == asked,
+        };
+        if bad.is_empty() && !whole {
+            return Err(ArcError::Other(format!("7-Zip read {good} of {asked} entries and reported no error")));
+        }
+        result.damaged = bad.iter().map(|i| self.metas[*i as usize].path.clone()).collect();
+        result.stopped = !whole;
         Ok(())
     }
 
@@ -1432,7 +1470,7 @@ fn write_out(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn status(hresult: i32, asked: bool, flags: u32, missing: &str, format: &str) -> Status {
@@ -1467,7 +1505,7 @@ mod tests {
         );
     }
 
-    fn load_test_library() {
+    pub(crate) fn load_test_library() {
         // Tests run side by side; the library is loaded once.
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| {

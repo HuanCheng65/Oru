@@ -59,6 +59,17 @@ pub struct ArchiveInfo {
     pub comment: Option<String>,
 }
 
+/// What reading every file of an archive showed.
+#[derive(Debug, Serialize)]
+pub struct TestResult {
+    /// Files the archive holds.
+    pub files: u64,
+    /// Paths of the files that do not match their checksum or cannot be read.
+    pub damaged: Vec<String>,
+    /// Reading stopped at the last of `damaged`: what follows is not known.
+    pub stopped: bool,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ExtractRequest {
     /// Entries to extract; `None` means all. Exactly these entries are written:

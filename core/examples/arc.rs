@@ -3,6 +3,7 @@
 //!   arc info <archive> [password]
 //!   arc x <archive> <empty-dest> [password]
 //!   arc xs <archive> <empty-dest> <strip-prefix> <index,...> [password]
+//!   arc t <archive> [password]
 //!   arc enc <archive> <encoding-id>
 //!   arc u <archive> <request.json> [password-to-open]   (prints UpdateResult;
 //!         ARC_CANCEL=1 cancels at the first progress report)
@@ -32,6 +33,9 @@ fn main() {
     let r = match a[1].as_str() {
         "info" => Archive::open(Path::new(&a[2]), a.get(3).map(|s| s.as_str()))
             .map(|ar| serde_json::to_string_pretty(&ar.info()).expect("json")),
+        "t" => Archive::open(Path::new(&a[2]), a.get(3).map(|s| s.as_str()))
+            .and_then(|ar| ar.test(a.get(3).map(|s| s.as_str()), &|_, _| true))
+            .map(|r| serde_json::to_string(&r).expect("json")),
         "enc" => Archive::open(Path::new(&a[2]), None).and_then(|mut ar| {
             ar.set_encoding(&a[3])?;
             Ok(ar.info().entries.iter().map(|e| e.path.clone()).collect::<Vec<_>>().join("\n"))

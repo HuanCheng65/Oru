@@ -27,6 +27,10 @@ char *arc_set_encoding(ArcHandle *h, const char *encoding_id);
 /* request_json: ExtractRequest. Result: null. */
 char *arc_extract(ArcHandle *h, const char *request_json, ArcProgressFn cb, ArcLowSpaceFn low_space, void *ctx);
 
+/* Reads everything the archive holds and writes nothing. password may be
+ * NULL. Result: TestResult. */
+char *arc_test(ArcHandle *h, const char *password, ArcProgressFn cb, void *ctx);
+
 /* request_json: CompressRequest. Result: CompressResult. */
 char *arc_compress(const char *request_json, ArcProgressFn cb, void *ctx);
 
