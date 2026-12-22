@@ -541,6 +541,7 @@ struct CompressView: View {
                 } label: {
                     Text("More Options").font(.system(size: 13))
                 }
+                .disclosureGroupStyle(WholeRowDisclosureStyle())
             }
             .disabled(isBusy)
         }
@@ -677,6 +678,31 @@ struct CompressView: View {
         .controlSize(.large)
         .buttonBorderShape(.capsule)
         .padding(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+    }
+}
+
+/// The system's style opens only from its small triangle; this one opens
+/// from anywhere in the row.
+private struct WholeRowDisclosureStyle: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                configuration.$isExpanded.wrappedValue.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
+                    configuration.label
+                }
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? Text("Expanded", comment: "Read by VoiceOver: whether More Options is open") : Text("Collapsed", comment: "Read by VoiceOver: whether More Options is open"))
+            if configuration.isExpanded { configuration.content }
+        }
     }
 }
 
