@@ -60,6 +60,8 @@ final class CompressModel: ObservableObject {
     private var submitsWhenScanned = false
 
     var onClose: (() -> Void)?
+    /// Takes the archives made, for a shortcut; else they are shown in Finder.
+    var onDone: (([URL]) -> Void)?
     /// Something for the user to decide came up with no panel shown.
     var onNeedsUser: (() -> Void)?
     private var sink: ProgressSink?
@@ -67,18 +69,18 @@ final class CompressModel: ObservableObject {
     /// return to, so cancelling closes instead of going back to editing.
     var direct = false
 
-    init(sources: [URL]) {
+    init(sources: [URL], preset chosen: CompressPreset? = nil, folder: URL? = nil) {
         self.sources = sources
         archive = nil
         let dir = sources[0].deletingLastPathComponent()
-        folder = dir
+        self.folder = folder ?? dir
         originalFolder = dir
-        let preset = PresetStore.shared.defaultPreset
+        let preset = chosen ?? PresetStore.shared.defaultPreset
         presetID = preset.id
         options = preset.options
         initial = preset.options
         let base = sources.count == 1 ? Self.baseName(of: sources[0]) : dir.lastPathComponent
-        name = Self.freeName(base, ext: preset.options.format.rawValue, in: dir)
+        name = Self.freeName(base, ext: preset.options.format.rawValue, in: folder ?? dir)
         scan()
     }
 
@@ -547,7 +549,7 @@ final class CompressModel: ObservableObject {
                     return
                 }
             }
-            NSWorkspace.shared.activateFileViewerSelecting(placed)
+            if let onDone { onDone(placed) } else { NSWorkspace.shared.activateFileViewerSelecting(placed) }
             onClose?()
         case .failure(let e as EngineError) where e.kind == .cancelled:
             if direct { onClose?() } else { phase = .editing }

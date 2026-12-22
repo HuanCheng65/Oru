@@ -249,6 +249,8 @@ final class ArchiveSession: ObservableObject {
     /// Set by a batch queue: the placed result goes to it, which reports
     /// all of its results at once, instead of to Finder or a notification.
     var onExtracted: ((URL) -> Void)?
+    /// Where a shortcut extracts to; nil for the place chosen in 设置.
+    var destination: URL?
 
     private enum Pending {
         /// `dest`: a folder the user chose (解压到…); nil for the usual place.
@@ -1290,7 +1292,7 @@ final class ArchiveSession: ObservableObject {
             phase = .password(wrong: false)
             return
         }
-        let dest = chosen ?? Preferences.destination(for: archiveURL)
+        let dest = chosen ?? destination ?? Preferences.destination(for: archiveURL)
         let staging: URL
         do {
             staging = try Placement.makeStaging(in: dest, for: archiveURL)

@@ -166,6 +166,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
     }
 
+    /// A shortcut's action begins. One the app was launched for comes
+    /// before anything else, as a request does.
+    func automationStarted() {
+        if archiveWindows.isEmpty, compressWindows.isEmpty, welcomeWindow?.isVisible != true, !NSApp.isActive { startServing() }
+        launchedWithFiles = true
+    }
+
+    func automationEnded() {
+        // After the result has been handed over.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.quitIfOnlyServedRequests() }
+    }
+
     /// The user opened something directly while the app was serving
     /// requests: it stays, with its Dock icon.
     private func becomeRegular() {
@@ -179,7 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// quit the app by. A notification still being posted is waited for
     /// (Notifier calls back once it is): termination would lose it.
     private func quitIfOnlyServedRequests() {
-        guard servingOnly, archiveWindows.isEmpty, compressWindows.isEmpty, batch == nil, !Notifier.shared.isPosting else { return }
+        guard servingOnly, archiveWindows.isEmpty, compressWindows.isEmpty, batch == nil, Automation.running == 0, !Notifier.shared.isPosting else { return }
         NSApp.terminate(nil)
     }
 
@@ -197,7 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             edited.confirmEdits { NSApp.terminate(nil) }
             return .terminateCancel
         }
-        let sessions = archiveWindows.map(\.session) + (batch?.queue.allSessions ?? [])
+        let sessions = archiveWindows.map(\.session) + (batch?.queue.allSessions ?? []) + Automation.sessions
         sessions.forEach { $0.close() }
         if !sessions.contains(where: \.isBusy) {
             sessions.forEach { $0.abandonStaging() }

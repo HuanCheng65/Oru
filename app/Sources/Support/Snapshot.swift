@@ -1,4 +1,5 @@
 #if DEBUG
+import AppIntents
 import AppKit
 import SwiftUI
 import Combine
@@ -99,6 +100,31 @@ enum Snapshot {
             case "install": session?.install()
             case "salvage": session?.salvage()
             case "disguised": session?.showDisguised()
+            case "shortcut":
+                // shortcut:<extract|compress>;<path|path…>;<folder>;<password>;<preset id>
+                Task { @MainActor in
+                    let f = arg.components(separatedBy: ";") + ["", "", "", ""]
+                    let files = f[1].split(separator: "|").map { IntentFile(fileURL: URL(fileURLWithPath: String($0))) }
+                    var log: String
+                    do {
+                        let to = f[2].isEmpty ? nil : IntentFile(fileURL: URL(fileURLWithPath: f[2], isDirectory: true))
+                        let made: [IntentFile]
+                        if f[0] == "extract" {
+                            let i = ExtractArchivesIntent()
+                            (i.archives, i.folder, i.password) = (files, to, f[3])
+                            made = try await i.perform().value ?? []
+                        } else {
+                            let i = CompressFilesIntent()
+                            (i.files, i.folder, i.password) = (files, to, f[3])
+                            i.preset = f[4].isEmpty ? nil : PresetEntity(id: f[4], name: f[4])
+                            made = try await i.perform().value ?? []
+                        }
+                        log = made.map { $0.fileURL?.path ?? "in memory" }.joined(separator: " | ")
+                    } catch let e as Automation.Failure {
+                        log = "failed: " + e.message
+                    } catch { log = "failed: \(error)" }
+                    NSLog("shortcut %@ -> %@", arg, log)
+                }
             case "fontversion": session?.chooseFontVersion(Int(arg)!)
             case "installchosen": session?.installChosenFonts()
             case "quitinstall": session?.quitAndInstall()
