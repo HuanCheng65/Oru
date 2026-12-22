@@ -811,6 +811,17 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
+    // MARK: - Disguised files
+
+    /// Shows the next disguised file in its folder.
+    func showDisguised() {
+        guard let l = current, let next = l.tree.disguised.first(where: { $0.path > (selection.first ?? "") }) ?? l.tree.disguised.first else { return }
+        remember()
+        levels[levels.count - 1].folder = next.parent
+        searchText = ""
+        selection = [next.path]
+    }
+
     /// Its password shows a disk image, to install from or look into, where
     /// any other archive is then extracted.
     private var opensToLook: Bool { DiskImage.isDiskImage(archiveURL) && !extractImmediately }

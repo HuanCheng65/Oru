@@ -89,6 +89,8 @@ struct Tree {
     /// The fonts of a package of fonts: one with nothing else but what
     /// comes with them. Empty for any other archive.
     private(set) var fontPackage: [Node] = []
+    /// Files that pass for another kind (`Disguise`), by path.
+    private(set) var disguised: [Node] = []
     private var subtree: [String: [UInt32]] = [:]
 
     init(entries: [ArcEntry]) {
@@ -141,6 +143,7 @@ struct Tree {
         for nodes in folders.values {
             for n in nodes.values { byPath[n.path] = n }
         }
+        disguised = byPath.values.filter { Disguise(name: $0.name, isDir: $0.isDir) != nil }.sorted { $0.path < $1.path }
         let files = byPath.values.filter { !$0.isDir }
         if files.allSatisfy({ $0.isFont || Self.besideFonts.contains($0.ext) }) { fontPackage = files.filter(\.isFont) }
         for (folder, nodes) in folders {

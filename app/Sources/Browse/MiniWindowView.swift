@@ -205,6 +205,9 @@ private struct Header: View {
             if showsBrowserControls, let enc = session.encoding, enc.unsure {
                 EncodingBanner(session: session, info: enc)
             }
+            if showsBrowserControls, let l = session.current, !l.tree.disguised.isEmpty {
+                DisguiseBanner(files: l.tree.disguised) { session.showDisguised() }
+            }
         }
     }
 
@@ -312,6 +315,41 @@ struct EncodingBanner: View {
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.bannerFill))
         .padding(.horizontal, 12)
         .padding(.bottom, 6)
+    }
+}
+
+/// Files in the archive pass for another kind.
+struct DisguiseBanner: View {
+    let files: [Node]
+    let show: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(verbatim: text)
+                .font(.system(size: 12))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(text)
+            Spacer()
+            Button("Show", action: show)
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(Capsule().fill(Color.bannerText.opacity(0.12)))
+        }
+        .foregroundStyle(Color.bannerText)
+        .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 6))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.bannerFill))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
+    }
+
+    private var text: String {
+        if files.count == 1, let d = Disguise(name: files[0].name, isDir: files[0].isDir) {
+            return String(localized: "\(Format.quoted(d.name)) is a \(d.ext) file, not \(d.seems)")
+        }
+        return String(localized: "\(files.count) files aren’t the type they appear to be")
     }
 }
 

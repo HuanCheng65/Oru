@@ -17,6 +17,9 @@ struct WorkspaceView: View {
             if let enc = session.encoding, enc.unsure, session.current != nil {
                 EncodingBanner(session: session, info: enc)
             }
+            if let l = session.current, !l.tree.disguised.isEmpty {
+                DisguiseBanner(files: l.tree.disguised) { session.showDisguised() }
+            }
             if session.readOnlyHint, let root = session.levels.first {
                 ReadOnlyBanner(session: session, info: root.info, saveAs: saveAs)
             }

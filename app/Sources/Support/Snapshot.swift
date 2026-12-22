@@ -98,6 +98,7 @@ enum Snapshot {
             case "agree": session?.agreeToLicense()
             case "install": session?.install()
             case "salvage": session?.salvage()
+            case "disguised": session?.showDisguised()
             case "fontversion": session?.chooseFontVersion(Int(arg)!)
             case "installchosen": session?.installChosenFonts()
             case "quitinstall": session?.quitAndInstall()
