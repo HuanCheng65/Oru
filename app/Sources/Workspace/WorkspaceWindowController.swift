@@ -87,6 +87,9 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         session.onSavedAs = { [weak self] url in self?.openSavedCopy(url) }
         session.watchesOpenedFiles = true
         session.onOpenedFileChanged = { [weak self] name, update in self?.askToPutBack(name, update) ?? false }
+        NotificationCenter.default.publisher(for: NSWindow.didResizeNotification, object: window)
+            .sink { [weak self] _ in self?.fitTitle() }
+            .store(in: &observers)
         // A copy saved while another sheet was up is offered once it ends.
         NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification, object: window)
             .sink { [weak session] _ in DispatchQueue.main.async { session?.openedCopiesChanged() } }
@@ -145,6 +148,13 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         if let v = view as? V { return v }
         for sub in view.subviews { if let v = descendant(type, of: sub) { return v } }
         return nil
+    }
+
+    /// The other items take 760 pt with the search field open. A narrow
+    /// window folds that into a button, which leaves the title 180.
+    private func fitTitle() {
+        guard let window else { return }
+        titleControl?.maxWidth = max(180, window.frame.width - 760)
     }
 
     /// The title is where the list is: the archive, or the archive inside
@@ -375,6 +385,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             item.isBordered = false
             titleControl = control
             updateTitle()
+            fitTitle()
             return item
         case Self.searchItem:
             let item = NSSearchToolbarItem(itemIdentifier: id)

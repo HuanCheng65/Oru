@@ -11,7 +11,7 @@ import Combine
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
 ///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · book[:<password=note|…>] · bookstate · clickat:<x>x<y>[x2] (in the sheet shown or the newest window; x2 double-clicks) · bookmenu:<title> (picks it in the menu clickat opens next) · field:<n>=<text> (in the sheet shown) · rememberin:<archive|book> · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · mode:<list|icons|columns|gallery> · trail:<a|a/b> · pick:<path> ·
 ///        add:<file>[|<file>…][><folder>] (as a drop) · delete:<path> · rename:<path>=<name> · renameui:<path> · typename:<text> ·
-///        newfolder · move:<a|b>><folder> · copyto:… · dup:<path> · cmdc · cmdv · clipfile:<file> (PZ_PASTEBOARD) · save · saveas:<file>[:zip|:7z] · saveasopen · saset:<key>=<value> · sasubmit · saresolve:<replace|keepboth> · cfolder:<folder> (压缩's 位置) · revert · undo · redo · sheetbtn:<title> (a button of the sheet shown) · endsheet · wait · quit
+///        newfolder · move:<a|b>><folder> · copyto:… · dup:<path> · cmdc · cmdv · clipfile:<file> (PZ_PASTEBOARD) · save · saveas:<file>[:zip|:7z] · saveasopen · saset:<key>=<value> · sasubmit · saresolve:<replace|keepboth> · cfolder:<folder> (压缩's 位置) · revert · undo · redo · sheetbtn:<title> (a button of the sheet shown) · endsheet · width:<points> (of the window) · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -499,6 +499,10 @@ enum Snapshot {
                 } else if let w, let sheet = w.attachedSheet {
                     w.endSheet(sheet)
                 }
+            case "width":
+                if let w = (replacement ?? window)() {
+                    w.setFrame(NSRect(x: w.frame.minX, y: w.frame.minY, width: Double(arg)!, height: w.frame.height), display: true)
+                }
             case "wait": break
             case "activate":
                 // For pictures of the windows as they look in use.
@@ -582,7 +586,9 @@ enum Snapshot {
         } ?? "-"
         // Hidden items (存储 with nothing to save) marked -.
         let toolbar = w.toolbar?.items.map { ($0.isHidden ? "-" : "") + $0.itemIdentifier.rawValue }.joined(separator: "|") ?? "-"
-        let line = "\(label)\tedited=\(edited)\ttoolbar=\(toolbar)\ttitle=\(w.title)|\(w.subtitle)\ttree=\(tree)\tsheet=\(sheet)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\trows=\(rows)\tfocus=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "-")\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\tenc=\(session.flatMap { $0.encryption.map { "\($0)" } } ?? "-")\n"
+        // The width the toolbar gives the title, and what the title needs.
+        let title = w.toolbar?.items.compactMap { $0.view as? TitleControl }.first.map { "\($0.bounds.width)/\($0.fittingSize.width)" } ?? "-"
+        let line = "\(label)\tedited=\(edited)\ttoolbar=\(toolbar)\ttitle=\(w.title)|\(w.subtitle)\ttitleWidth=\(title)\ttree=\(tree)\tsheet=\(sheet)\tphase=\(phase)\tsel=\(sel)\tfolder=\(folder)\tthumbs=\(thumbs)\trows=\(rows)\tfocus=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "-")\tvisible=\(w.isVisible)\tactive=\(NSApp.isActive)\tlang=\(Bundle.main.preferredLocalizations.first ?? "-"):\(String(localized: "Cancel"))\tframe=\(NSStringFromRect(w.frame))\tenc=\(session.flatMap { $0.encryption.map { "\($0)" } } ?? "-")\n"
         let f = URL(fileURLWithPath: dir).appendingPathComponent("state.txt")
         let old = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
         try? (old + line).write(to: f, atomically: true, encoding: .utf8)
