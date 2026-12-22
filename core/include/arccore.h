@@ -31,6 +31,9 @@ char *arc_extract(ArcHandle *h, const char *request_json, ArcProgressFn cb, ArcL
  * NULL. Result: TestResult. */
 char *arc_test(ArcHandle *h, const char *password, ArcProgressFn cb, void *ctx);
 
+/* request_json: ScanRequest. Result: ScanResult. */
+char *arc_scan(const char *request_json, ArcProgressFn cb, void *ctx);
+
 /* request_json: CompressRequest. Result: CompressResult. */
 char *arc_compress(const char *request_json, ArcProgressFn cb, void *ctx);
 

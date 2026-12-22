@@ -7,6 +7,8 @@ pub mod archive;
 pub mod compress;
 pub mod encoding;
 pub mod error;
+pub mod filter;
+mod gitindex;
 pub mod macmeta;
 pub mod model;
 pub mod select;
@@ -25,7 +27,7 @@ use std::path::Path;
 
 use archive::Archive;
 use error::{ArcError, Result};
-use model::{CompressRequest, ExtractRequest, UpdateRequest};
+use model::{CompressRequest, ExtractRequest, UpdateRequest, ScanRequest};
 
 pub struct ArcHandle(Archive);
 
@@ -121,6 +123,18 @@ pub unsafe extern "C" fn arc_extract(
         let req: ExtractRequest = serde_json::from_str(unsafe { str_arg(request_json) }?).map_err(ArcError::other)?;
         let ctx = &ctx;
         a.0.extract(&req, &move |done, total| cb(ctx.0, done, total), &move |free| low_space(ctx.0, free))
+    })
+}
+
+/// What compressing would leave out, and what there is to leave out.
+/// Result: ScanResult.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn arc_scan(request_json: *const c_char, cb: ArcProgressFn, ctx: *mut c_void) -> *mut c_char {
+    let ctx = Ctx(ctx);
+    guarded(|| {
+        let req: ScanRequest = serde_json::from_str(unsafe { str_arg(request_json) }?).map_err(ArcError::other)?;
+        let ctx = &ctx;
+        filter::scan(&req, &move |done, total| cb(ctx.0, done, total))
     })
 }
 

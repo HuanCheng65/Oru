@@ -8,13 +8,14 @@
 //!   arc u <archive> <request.json> [password-to-open]   (prints UpdateResult;
 //!         ARC_CANCEL=1 cancels at the first progress report)
 //!   arc c <output> <source>... [--7z | --format <name>] [--pw <password> [--aes]] [--encrypt-names]
-//!         [--volume <bytes>] [--level store|fast|normal|small] [--mac] [--exact-names] [--cancel-midway]
+//!         [--volume <bytes>] [--level store|fast|normal|small] [--mac] [--exact-names]
+//!         [--no-git] [--no-vcs] [--no-secrets] [--exclude <pattern>]... [--cancel-midway]
 //!
 //! ARC_7Z_LIB must point at lib7zarc.dylib (vendor/7zip/build-lib.sh).
 use std::path::Path;
 
 use arccore::archive::Archive;
-use arccore::model::{ArchiveFormat, CompressRequest, ExtractRequest, Level, UpdateRequest, ZipEncryption};
+use arccore::model::{ArchiveFormat, CompressRequest, ExtractRequest, Filter, Level, UpdateRequest, ZipEncryption};
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -84,6 +85,7 @@ fn main() {
             let mut aes = false;
             let mut format = ArchiveFormat::Zip;
             let mut windows_names = true;
+            let mut filter = Filter::default();
             let mut encrypt_names = false;
             let mut volume_size = None;
             let mut cancel_midway = false;
@@ -100,6 +102,10 @@ fn main() {
                         format = serde_json::from_value(name.as_str().into()).expect("format");
                     }
                     "--exact-names" => windows_names = false,
+                    "--no-git" => filter.git_ignored = true,
+                    "--no-vcs" => filter.version_control = true,
+                    "--no-secrets" => filter.sensitive = true,
+                    "--exclude" => filter.names.push(it.next().expect("--exclude needs a pattern").clone()),
                     "--encrypt-names" => encrypt_names = true,
                     "--volume" => volume_size = Some(it.next().expect("--volume needs bytes").parse().expect("bytes")),
                     "--cancel-midway" => cancel_midway = true,
@@ -126,6 +132,7 @@ fn main() {
                     None
                 },
                 windows_names,
+                filter,
                 password: pw,
                 encrypt_names,
                 volume_size,

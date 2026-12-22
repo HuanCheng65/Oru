@@ -11,6 +11,7 @@ chardetng = "1.0.0"
 encoding_rs = "0.8.44"
 filetime = "0.2.30"
 flate2 = "1.1.11"
+ignore = "0.4.35"
 libc = "0.2.191"
 liblzma = { version = "0.4.9", features = ["parallel", "static"] }
 lz4_flex = "0.14.2"

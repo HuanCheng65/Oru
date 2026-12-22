@@ -4,7 +4,7 @@
 //! and a ZIP stores data that is already compressed rather than deflate it.
 //! Unless asked to keep names exactly, they are NFC and use look-alike
 //! full-width characters where Windows forbids the ASCII ones.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -17,8 +17,9 @@ use zip::write::{FileOptions, SimpleFileOptions};
 use zip::{AesMode, CompressionMethod, ZipWriter};
 
 use crate::error::{ArcError, Result};
+use crate::filter;
 use crate::macmeta;
-use crate::model::{ArchiveFormat, CompressRequest, CompressResult, Level, ZipEncryption};
+use crate::model::{ArchiveFormat, CompressRequest, CompressResult, Filter, Level, ScanRequest, ZipEncryption};
 use crate::sevenzip::{self, Create7z, NewItem};
 use crate::tarwrite;
 use crate::sink::Progress;
@@ -119,6 +120,8 @@ pub(crate) struct Walk {
     /// CompressRequest::keep_mac_metadata.
     keep_mac: bool,
     windows_names: bool,
+    /// Items left out, with all they hold.
+    skip: HashSet<PathBuf>,
     /// With `keep_mac`: each item's extended attributes, by archive name.
     meta: Vec<(String, macmeta::Attrs)>,
 }
@@ -127,7 +130,7 @@ impl Walk {
     /// For what is added to an archive being edited.
     pub(crate) fn plain() -> Walk {
         Walk { items: Vec::new(), renamed: Vec::new(), used: HashMap::new(), keep_mac: false,
-               windows_names: true, meta: Vec::new() }
+               windows_names: true, skip: HashSet::new(), meta: Vec::new() }
     }
 
     fn add(&mut self, fs_path: &Path, arc_parent: &str) -> Result<()> {
@@ -138,7 +141,7 @@ impl Walk {
     /// `fs_path` and what it holds, under `name` in `arc_parent`.
     pub(crate) fn add_as(&mut self, fs_path: &Path, arc_parent: &str, name: &str) -> Result<()> {
         let orig = name.to_owned();
-        if is_junk(&orig, self.keep_mac) {
+        if is_junk(&orig, self.keep_mac) || self.skip.contains(fs_path) {
             return Ok(());
         }
         let fixed = if self.windows_names { windows_safe(&orig) } else { orig.clone() };
@@ -285,6 +288,16 @@ fn validate(req: &CompressRequest) -> Result<()> {
     Ok(())
 }
 
+fn left_out(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<HashSet<PathBuf>> {
+    if req.filter == Filter::default() {
+        return Ok(HashSet::new());
+    }
+    let scan = ScanRequest { sources: req.sources.clone(), filter: req.filter.clone(), keep_mac_metadata: req.keep_mac_metadata };
+    // Only a cancel passes: its counts are not the compressing's progress.
+    let found = filter::scan(&scan, &|_, _| cb(0, 1))?;
+    Ok(found.excluded.into_iter().map(|e| e.path.into()).collect())
+}
+
 pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<CompressResult> {
     validate(req)?;
     let mut walk = Walk {
@@ -293,6 +306,7 @@ pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -
         used: HashMap::new(),
         keep_mac: req.keep_mac_metadata,
         windows_names: req.windows_names,
+        skip: left_out(req, cb)?,
         meta: Vec::new(),
     };
     for s in &req.sources {

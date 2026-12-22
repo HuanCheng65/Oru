@@ -158,9 +158,82 @@ pub struct CompressRequest {
     /// Names Windows cannot use are changed; otherwise every name is kept
     /// exactly as it is.
     pub windows_names: bool,
+    #[serde(default)]
+    pub filter: Filter,
     /// ZIP only: the archive's comment, written as UTF-8 (an archive saved
     /// in another format keeps the one it had).
     pub comment: Option<String>,
+}
+
+/// What to leave out (see `filter`).
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize)]
+pub struct Filter {
+    pub git_ignored: bool,
+    pub version_control: bool,
+    pub sensitive: bool,
+    /// Patterns as in a .gitignore, for each folder compressed.
+    pub names: Vec<String>,
+    /// Items compressed whole whatever the rest says, by their full paths.
+    pub keep: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ScanRequest {
+    pub sources: Vec<String>,
+    pub filter: Filter,
+    pub keep_mac_metadata: bool,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct ScanResult {
+    /// Files compressed, their size, and the size with those left out.
+    pub files: u64,
+    pub size: u64,
+    pub total_size: u64,
+    /// A folder left out is one item.
+    pub excluded: Vec<Excluded>,
+    /// Sensitive files that are compressed.
+    pub sensitive: Vec<Sensitive>,
+    /// Whether there is anything of the kind, left out or not.
+    pub has_git_ignored: bool,
+    pub has_version_control: bool,
+    /// Names of folders of generated files found.
+    pub generated: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Excluded {
+    pub path: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub by: ExcludedBy,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExcludedBy {
+    Git,
+    VersionControl,
+    Name,
+    Sensitive,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Sensitive {
+    pub path: String,
+    pub size: u64,
+    pub kind: SensitiveKind,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SensitiveKind {
+    Environment,
+    SshKey,
+    Certificate,
+    Passwords,
+    Credentials,
+    Terraform,
 }
 
 #[derive(Debug, Serialize)]
