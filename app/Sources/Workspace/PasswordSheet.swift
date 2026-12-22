@@ -50,9 +50,15 @@ struct PasswordSheet: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
                 GridRow {
                     Text(changing ? "New Password" : "Password").gridColumnAlignment(.trailing)
-                    SecureField(changing ? "New Password" : "Password", text: $password)
-                        .textFieldStyle(.roundedBorder)
-                        .labelsHidden()
+                    HStack(spacing: 8) {
+                        SecureField(changing ? "New Password" : "Password", text: $password)
+                            .textFieldStyle(.roundedBorder)
+                            .labelsHidden()
+                        PasswordBookMenu {
+                            password = $0
+                            verify = $0
+                        }
+                    }
                 }
                 GridRow {
                     Text("Verify")

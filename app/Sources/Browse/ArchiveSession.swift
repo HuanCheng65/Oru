@@ -26,6 +26,8 @@ final class ArchiveSession: ObservableObject {
         var info: ArchiveInfo
         var tree: Tree
         var password: String?
+        /// `password` came out of 密码本, not from the user.
+        var fromBook = false
         /// Set when it is a disk image.
         var disk: OpenedDisk?
         var folder: String = ""
@@ -552,18 +554,20 @@ final class ArchiveSession: ObservableObject {
                 self.openedStamp = stamp
                 self.fingerprint = fp
                 self.storedPassword = pw
-                self.read(password: pw)
+                self.read(password: pw, tryingBook: true)
             }
         }
     }
 
-    /// Opens the file with `password`, if it needs one.
-    private func read(password: String?, agreed: Bool = false) {
+    /// Opens the file with `password`, if it needs one, and `tryingBook`
+    /// with those of 密码本: not once the user has typed one.
+    private func read(password: String?, agreed: Bool = false, tryingBook: Bool = false) {
         phase = .loading
         let url = archiveURL
         let mount = !extractImmediately
         Task.detached(priority: .userInitiated) {
-            let r = Result { try Self.openFile(url, password: password, agreed: agreed, mount: mount) }
+            let open = tryingBook ? Self.openFileTryingBook : Self.openFile
+            let r = Result { try open(url, password, agreed, mount) }
             await MainActor.run { self.didOpen(r, title: url.lastPathComponent, url: url, password: password) }
         }
     }
@@ -572,6 +576,60 @@ final class ArchiveSession: ObservableObject {
         let handle: ArchiveHandle
         let info: ArchiveInfo
         let disk: OpenedDisk?
+        /// What it was opened with, or what its files will be read with.
+        let password: String?
+        /// `password` came out of 密码本.
+        var fromBook = false
+    }
+
+    /// Opens an archive with `password`, or when that is missing or wrong
+    /// with one from 密码本.
+    nonisolated private static func openFileTryingBook(_ url: URL, password: String?, agreed: Bool, mount: Bool) throws -> Opened {
+        let opened: Opened
+        do {
+            opened = try openFile(url, password: password, agreed: agreed, mount: mount)
+        } catch let e as EngineError where e.kind == .needPassword || e.kind == .wrongPassword {
+            let book = passwordsInBook(for: url)
+            if DiskImage.isDiskImage(url) {
+                guard let found = try DiskImage.fitting(url, passwords: book) else { throw e }
+                var opened = try openFile(url, password: found, agreed: agreed, mount: mount)
+                opened.fromBook = true
+                return opened
+            }
+            for candidate in book {
+                do {
+                    var found = try openFile(url, password: candidate, agreed: agreed, mount: mount)
+                    found.fromBook = true
+                    return found
+                } catch let wrong as EngineError where wrong.kind == .wrongPassword {
+                    continue
+                }
+            }
+            throw e
+        }
+        guard opened.password == nil, opened.info.needsPassword else { return opened }
+        let book = passwordsInBook(for: url)
+        guard !book.isEmpty else { return opened }
+        do {
+            guard let found = try Engine.fitting(opened.handle, passwords: book) else { return opened }
+            return Opened(handle: opened.handle, info: opened.info, disk: opened.disk, password: found, fromBook: true)
+        } catch {
+            // The archive is open and can be looked at: its password is
+            // asked for when it is needed, as if none in the book fitted.
+            NSLog("Oru: could not try the password book on %@: %@", url.path, String(describing: error))
+            return opened
+        }
+    }
+
+    /// A keychain error must not keep the archive from opening: it is
+    /// logged, and the password is asked for as if the book were empty.
+    nonisolated private static func passwordsInBook(for url: URL) -> [String] {
+        do {
+            return try PasswordBook.read().map(\.password)
+        } catch {
+            NSLog("Oru: could not read the password book for %@: %@", url.path, String(describing: error))
+            return []
+        }
     }
 
     /// Opens an archive; a disk image also as one: `agreed` to its
@@ -579,7 +637,7 @@ final class ArchiveSession: ObservableObject {
     nonisolated private static func openFile(_ url: URL, password: String?, agreed: Bool, mount: Bool) throws -> Opened {
         guard DiskImage.isDiskImage(url) else {
             let (h, info) = try Engine.open(url, password: password)
-            return Opened(handle: h, info: info, disk: nil)
+            return Opened(handle: h, info: info, disk: nil, password: password)
         }
         if try DiskImage.isEncrypted(url) {
             guard let password else { throw EngineError(.needPassword) }
@@ -590,21 +648,22 @@ final class ArchiveSession: ObservableObject {
                 guard let license = try DiskLicense.read(url, password: password) else {
                     throw EngineError(.other, "the system asks to agree to a license that the image does not have")
                 }
-                throw LicenseNeeded(license: license)
+                throw LicenseNeeded(license: license, password: password)
             }
             let (h, info) = try Engine.open(url, password: nil, image: image)
-            return Opened(handle: h, info: info, disk: try OpenedDisk(image))
+            // Its password unlocks all of it: its files need none.
+            return Opened(handle: h, info: info, disk: try OpenedDisk(image), password: nil)
         }
-        if !agreed, let license = try DiskLicense.read(url) { throw LicenseNeeded(license: license) }
+        if !agreed, let license = try DiskLicense.read(url) { throw LicenseNeeded(license: license, password: nil) }
         let (h, info) = try Engine.open(url, password: nil)
-        guard mount else { return Opened(handle: h, info: info, disk: OpenedDisk()) }
+        guard mount else { return Opened(handle: h, info: info, disk: OpenedDisk(), password: nil) }
         do {
-            return Opened(handle: h, info: info, disk: try OpenedDisk(AttachedImage(url, agreed: agreed)))
+            return Opened(handle: h, info: info, disk: try OpenedDisk(AttachedImage(url, agreed: agreed)), password: nil)
         } catch {
             // The engine reads what the system will not mount: it can be
             // looked at and extracted, and installing says why it cannot be done.
             NSLog("Oru: %@ could not be mounted: %@", url.path, String(describing: error))
-            return Opened(handle: h, info: info, disk: OpenedDisk(failure: String(describing: error)))
+            return Opened(handle: h, info: info, disk: OpenedDisk(failure: String(describing: error)), password: nil)
         }
     }
 
@@ -636,8 +695,13 @@ final class ArchiveSession: ObservableObject {
         guard let pw = proven, pw == unsavedPassword, let fp = fingerprint else { return }
         unsavedPassword = nil
         do {
-            try PasswordStore.save(pw, for: fp, archiveName: displayName)
-            storedPassword = pw
+            switch Preferences.rememberIn {
+            case .archive:
+                try PasswordStore.save(pw, for: fp, archiveName: displayName)
+                storedPassword = pw
+            case .book:
+                try PasswordBook.shared.add(pw, note: (displayName as NSString).deletingPathExtension)
+            }
         } catch {
             pendingProblem = Problem(title: String(localized: "Can’t remember the password for \(Format.quoted(displayName))"), message: nil,
                                      detail: String(describing: error))
@@ -648,9 +712,10 @@ final class ArchiveSession: ObservableObject {
         switch result {
         case .success(let opened):
             let info = opened.info
-            // A disk image's password unlocks all of it, its files need none.
             let level = Level(url: url, identity: "", title: title, handle: opened.handle, info: info, tree: Tree(entries: info.entries),
-                              password: opened.disk == nil ? password : nil, disk: opened.disk)
+                              password: opened.password, fromBook: opened.fromBook, disk: opened.disk)
+            // The book's opened it where the remembered one no longer did.
+            if opened.fromBook, storedPassword != nil { forgetStored() }
             levels.append(level)
             selection = []
             // A typed password reaches opening only when the names needed
@@ -673,7 +738,7 @@ final class ArchiveSession: ObservableObject {
                 extractAll()
             }
         case .failure(let needed as LicenseNeeded):
-            afterLicense = { [weak self] in self?.read(password: password, agreed: true) }
+            afterLicense = { [weak self] in self?.read(password: needed.password, agreed: true) }
             licenseName = title
             phase = .license(needed.license)
         case .failure(let error as EngineError) where error.kind == .needPassword && levels.isEmpty:
@@ -891,7 +956,9 @@ final class ArchiveSession: ObservableObject {
     private func openNested(_ url: URL, node: Node, from: Location?, password: String? = nil, agreed: Bool = false) {
         phase = .loading
         Task.detached(priority: .userInitiated) {
-            let r = Result { try Self.openFile(url, password: password, agreed: agreed, mount: true) }
+            // Given one, the user has typed it: the book's did not fit.
+            let open = password == nil ? Self.openFileTryingBook : Self.openFile
+            let r = Result { try open(url, password, agreed, true) }
             await MainActor.run { self.didOpenNested(r, node: node, url: url, from: from, password: password) }
         }
     }
@@ -906,10 +973,10 @@ final class ArchiveSession: ObservableObject {
             let identity = origin.flatMap { i in parent.identity.map { $0 + "/\(i)" } }
             arrive(Level(url: url, pathInParent: node.path, key: Self.key(node.path, in: parent.key), origin: origin,
                          identity: identity, title: node.name, handle: opened.handle, info: info, tree: Tree(entries: info.entries),
-                         password: opened.disk == nil ? password : nil, disk: opened.disk),
+                         password: opened.password, fromBook: opened.fromBook, disk: opened.disk),
                    from: from)
         case .failure(let needed as LicenseNeeded):
-            afterLicense = { [weak self] in self?.openNested(url, node: node, from: from, password: password, agreed: true) }
+            afterLicense = { [weak self] in self?.openNested(url, node: node, from: from, password: needed.password, agreed: true) }
             licenseName = node.name
             phase = .license(needed.license)
         case .failure(let e as EngineError) where (e.kind == .needPassword || e.kind == .wrongPassword) && !passwordOnArrival:
@@ -1173,15 +1240,18 @@ final class ArchiveSession: ObservableObject {
     /// then goes on with `retry`.
     private func askPassword(after error: EngineError, for retry: Pending) {
         var remembered = false
+        var fromBook = false
         if var l = levels.popLast() {
-            // A remembered password that no longer fits is not the user's mistake.
+            // One not typed now that does not fit is not the user's mistake.
             remembered = levels.isEmpty && l.password != nil && l.password == storedPassword
+            fromBook = l.fromBook
             l.password = nil
+            l.fromBook = false
             levels.append(l)
         }
         if remembered { forgetStored() }
         pending = retry
-        phase = .password(wrong: error.kind == .wrongPassword && !remembered)
+        phase = .password(wrong: error.kind == .wrongPassword && !remembered && !fromBook)
     }
 
     func resolveConflict(_ resolution: Placement.Resolution) {
@@ -1247,6 +1317,7 @@ final class ArchiveSession: ObservableObject {
         }
         guard var l = levels.popLast() else { return }
         l.password = pw
+        l.fromBook = false
         levels.append(l)
         let p = pending
         pending = nil
@@ -3548,7 +3619,7 @@ final class ArchiveSession: ObservableObject {
                 case .success(let (handle, info)):
                     self.openedStamp = stamp
                     var l = Level(url: url, identity: "", title: old.title, handle: handle, info: info,
-                                  tree: Tree(entries: info.entries), password: password)
+                                  tree: Tree(entries: info.entries), password: password, fromBook: changed == nil && old.fromBook)
                     l.folder = back.nested.isEmpty ? back.folder : old.folder
                     while !l.folder.isEmpty && l.tree.node(at: l.folder) == nil {
                         l.folder = (l.folder as NSString).deletingLastPathComponent
@@ -3634,7 +3705,7 @@ final class ArchiveSession: ObservableObject {
                 case .success(let (handle, info)):
                     self.openedStamp = stamp
                     var l = Level(url: url, identity: "", title: url.lastPathComponent, handle: handle, info: info,
-                                  tree: old.tree, password: password)
+                                  tree: old.tree, password: password, fromBook: old.fromBook)
                     l.folder = self.levels[0].folder
                     self.levels[0] = l
                     self.phase = .browsing

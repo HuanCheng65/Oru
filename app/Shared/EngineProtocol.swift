@@ -18,6 +18,8 @@ enum EngineService {
     /// EngineProgressProtocol under `operation` until the reply.
     func extract(handle: Int64, request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
     func test(handle: Int64, password: String?, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
+    /// `passwords` is a JSON array of strings; the reply names the first that fits.
+    func fitting(handle: Int64, passwords: Data, reply: @escaping (_ envelope: Data) -> Void)
     /// `request` is the engine's ScanRequest JSON.
     func scan(request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
     func compress(request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)

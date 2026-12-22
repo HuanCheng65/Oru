@@ -192,6 +192,7 @@ struct CompressView: View {
                                 text: $model.password)
                         .textFieldStyle(.roundedBorder)
                         .labelsHidden()
+                    PasswordBookMenu { model.password = $0 }
                 }
                 RowDivider()
                 if model.options.format == .zip {

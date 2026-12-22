@@ -412,6 +412,15 @@ enum Engine {
         return r
     }
 
+    /// The first of `passwords` that fits an archive opened without one.
+    static func fitting(_ h: ArchiveHandle, passwords: [String]) throws -> String? {
+        let json = try encoder.encode(passwords)
+        let (envelope, _): (Data, Int) = try EngineClient.shared.call(h) { proxy, reply in
+            proxy.fitting(handle: h.id, passwords: json, reply: reply)
+        }
+        return try decode(envelope, as: Int.self).map { passwords[$0] }
+    }
+
     static func update(_ h: ArchiveHandle, _ req: UpdateRequest, sink: ProgressSink) throws -> UpdateResult {
         let json = try encoder.encode(req)
         let client = EngineClient.shared

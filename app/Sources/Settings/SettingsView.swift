@@ -21,6 +21,9 @@ struct SettingsView: View {
             CompressionSettings()
                 .tabItem { Label("Compressing", systemImage: "archivebox.fill") }
                 .tag("compression")
+            PasswordSettings()
+                .tabItem { Label("Passwords", systemImage: "key") }
+                .tag("passwords")
         }
         .frame(width: 560)
     }
@@ -188,8 +191,6 @@ private struct ExtractionSettings: View {
     @AppStorage(Preferences.afterExtractKey) private var afterExtract = Preferences.AfterExtract.keep.rawValue
     @AppStorage(Preferences.destinationKey) private var destination = Preferences.Destination.besideArchive.rawValue
     @AppStorage(Preferences.customFolderKey) private var customFolder = ""
-    @State private var remembered: Result<Int, Error>?
-    @State private var confirmingForget = false
 
     var body: some View {
         Form {
@@ -212,44 +213,10 @@ private struct ExtractionSettings: View {
                     Text("Move it to the Trash").tag(Preferences.AfterExtract.trash.rawValue)
                 }
             }
-            Section("Passwords") {
-                LabeledContent("Remembered passwords") {
-                    switch remembered {
-                    case nil:
-                        ProgressView().controlSize(.small)
-                    case .failure(let e):
-                        Text(String(describing: e))
-                    case .success(0):
-                        Text("None")
-                    case .success(let n):
-                        HStack {
-                            Text("\(n) archives")
-                            Button("Forget All…") { confirmingForget = true }
-                        }
-                    }
-                }
-            }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(height: 230)
-        .onAppear(perform: reload)
-        .confirmationDialog("Forget all remembered passwords?", isPresented: $confirmingForget) {
-            Button("Forget All", role: .destructive) {
-                do {
-                    try PasswordStore.forgetAll()
-                    reload()
-                } catch {
-                    remembered = .failure(error)
-                }
-            }
-        } message: {
-            Text("You’ll need to enter them again the next time you open these archives.")
-        }
-    }
-
-    private func reload() {
-        remembered = Result { try PasswordStore.count() }
+        .frame(height: 130)
     }
 
     private static let chooseTag = "choose"

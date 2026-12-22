@@ -4,12 +4,15 @@ import Foundation
 enum Preferences {
     enum DoubleClick: String, CaseIterable { case miniWindow, extract }
     enum AfterExtract: String, CaseIterable { case keep, trash }
+    /// Where 记住密码 keeps a password: for its archive alone, or in 密码本.
+    enum RememberIn: String, CaseIterable { case archive, book }
     enum Destination: String, CaseIterable { case besideArchive, custom }
 
     static let doubleClickKey = "doubleClick"
     static let afterExtractKey = "afterExtract"
     static let destinationKey = "destination"
     static let customFolderKey = "customFolder"
+    static let rememberInKey = "rememberIn"
     static let viewModesKey = "viewModes"
 
     static var doubleClick: DoubleClick {
@@ -18,6 +21,10 @@ enum Preferences {
 
     static var afterExtract: AfterExtract {
         AfterExtract(rawValue: UserDefaults.standard.string(forKey: afterExtractKey) ?? "") ?? .keep
+    }
+
+    static var rememberIn: RememberIn {
+        RememberIn(rawValue: UserDefaults.standard.string(forKey: rememberInKey) ?? "") ?? .archive
     }
 
     /// Folder that receives extracted files for `archive`.

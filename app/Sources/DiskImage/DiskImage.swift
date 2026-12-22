@@ -23,6 +23,26 @@ enum DiskImage {
         return try handle.read(upToCount: 8) == Data("encrcdsa".utf8)
     }
 
+    /// The first of `passwords` that unlocks an encrypted image. All are tried
+    /// at once: the system takes two seconds to turn a wrong one down.
+    static func fitting(_ url: URL, passwords: [String]) throws -> String? {
+        let lock = NSLock()
+        var results: [Int: Result<Bool, Error>] = [:]
+        DispatchQueue.concurrentPerform(iterations: passwords.count) { i in
+            let r = Result {
+                let r = try diskutil(["image", "info", "--stdinpass", url.path], input: Data(passwords[i].utf8))
+                if r.status == 0 { return true }
+                if r.err.contains("Incorrect passphrase") { return false }
+                throw EngineError(.other, "diskutil image info: \(r.err)")
+            }
+            lock.lock()
+            results[i] = r
+            lock.unlock()
+        }
+        for (i, password) in passwords.enumerated() where try results[i]!.get() { return password }
+        return nil
+    }
+
     fileprivate static func diskutil(_ arguments: [String], input: Data = Data()) throws -> (status: Int32, out: Data, err: String) {
         try run("/usr/sbin/diskutil", arguments, input: input)
     }
@@ -57,6 +77,8 @@ extension ArchiveInfo {
 /// Opening waits for the user to agree to this.
 struct LicenseNeeded: Error {
     let license: DiskLicense
+    /// What unlocked the image, when it is encrypted.
+    let password: String?
 }
 
 /// The system asked for the license to be agreed to, and it was not.

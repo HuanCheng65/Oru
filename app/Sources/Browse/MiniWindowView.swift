@@ -603,6 +603,7 @@ private struct PasswordView: View {
     @ObservedObject var session: ArchiveSession
     let wrong: Bool
     @State private var text = ""
+    @AppStorage(Preferences.rememberInKey) private var rememberIn = Preferences.RememberIn.archive.rawValue
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -620,6 +621,24 @@ private struct PasswordView: View {
                 .focused($focused)
                 .onSubmit(submit)
                 .labelsHidden()
+            // Remembered for the opened file only, not for an archive inside it.
+            if session.canRememberPassword {
+                HStack(spacing: 8) {
+                    Toggle("Remember password", isOn: $session.rememberPassword)
+                        .toggleStyle(.checkbox)
+                    Spacer()
+                    if session.rememberPassword {
+                        Picker("Remember password", selection: $rememberIn) {
+                            Text("For This Archive").tag(Preferences.RememberIn.archive.rawValue)
+                            Text("In Password Book").tag(Preferences.RememberIn.book.rawValue)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                }
+                // As tall without the menu, so checking the box moves nothing.
+                .frame(height: 24)
+            }
         }
         .padding(EdgeInsets(top: 22, leading: 32, bottom: 24, trailing: 32))
         .frame(maxWidth: .infinity)
@@ -820,12 +839,6 @@ private struct Footer: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(session.isPlacingApp)
             case .password(let wrong):
-                // Remembered for the opened file only, not for an archive inside it.
-                if session.canRememberPassword {
-                    Toggle("Remember password", isOn: $session.rememberPassword)
-                        .toggleStyle(.checkbox)
-                        .controlSize(.regular)
-                }
                 Spacer()
                 Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)

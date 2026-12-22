@@ -619,6 +619,22 @@
         }
       }
     },
+    "Add Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "加入密碼"
+          }
+        }
+      }
+    },
     "AES-256 (more secure)": {
       "localizations": {
         "zh-Hans": {
@@ -922,6 +938,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "取消"
+          }
+        }
+      }
+    },
+    "Can’t change the password book": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更改密码本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法更改密碼本"
           }
         }
       }
@@ -1396,6 +1428,22 @@
         }
       }
     },
+    "Choose from Password Book": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从密码本选择"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "從密碼本選擇"
+          }
+        }
+      }
+    },
     "Close": {
       "localizations": {
         "zh-Hans": {
@@ -1758,6 +1806,39 @@
         }
       }
     },
+    "Delete Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "刪除密碼"
+          }
+        }
+      }
+    },
+    "Delete the password %@?": {
+      "comment": "A saved password, by its note",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除密码%@？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "刪除密碼%@？"
+          }
+        }
+      }
+    },
     "Delete the preset %@?": {
       "localizations": {
         "zh-Hans": {
@@ -2027,6 +2108,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "使用各項目原本的名稱"
+          }
+        }
+      }
+    },
+    "Edit Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "編輯密碼"
           }
         }
       }
@@ -2696,6 +2793,23 @@
         }
       }
     },
+    "For This Archive": {
+      "comment": "Where Remember password keeps it",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只用于这个压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "只用於這個壓縮檔"
+          }
+        }
+      }
+    },
     "Forget All": {
       "localizations": {
         "zh-Hans": {
@@ -2856,6 +2970,22 @@
         }
       }
     },
+    "Hide Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "隱藏密碼"
+          }
+        }
+      }
+    },
     "Icons": {
       "localizations": {
         "zh-Hans": {
@@ -2901,6 +3031,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "分割"
+          }
+        }
+      }
+    },
+    "In Password Book": {
+      "comment": "Where Remember password keeps it",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入密码本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "加入密碼本"
           }
         }
       }
@@ -3403,6 +3550,22 @@
         }
       }
     },
+    "Manage Passwords…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理密码本…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "管理密碼本⋯"
+          }
+        }
+      }
+    },
     "May contain sensitive files": {
       "localizations": {
         "zh-Hans": {
@@ -3755,6 +3918,23 @@
         }
       }
     },
+    "No Note": {
+      "comment": "A saved password without a note",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无备注"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無備註"
+          }
+        }
+      }
+    },
     "No Results": {
       "localizations": {
         "zh-Hans": {
@@ -3864,6 +4044,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "無效"
+          }
+        }
+      }
+    },
+    "Note": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备注"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "備註"
           }
         }
       }
@@ -4156,6 +4352,22 @@
         }
       }
     },
+    "Oru tries these passwords when you open an encrypted archive. They’re kept in this Mac’s keychain.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开加密的压缩包时，会自动尝试这些密码。密码保存在这台 Mac 的钥匙串里。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開加密的壓縮檔時，會自動嘗試這些密碼。密碼儲存在這部 Mac 的鑰匙圈裡。"
+          }
+        }
+      }
+    },
     "Oru: %@": {
       "comment": "Keychain item name",
       "localizations": {
@@ -4169,6 +4381,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Oru：%@"
+          }
+        }
+      }
+    },
+    "Oru: Password Book": {
+      "comment": "Keychain item name",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oru：密码本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Oru：密碼本"
           }
         }
       }
@@ -4301,6 +4530,22 @@
         }
       }
     },
+    "Password Book": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "密碼本"
+          }
+        }
+      }
+    },
     "Passwords": {
       "localizations": {
         "zh-Hans": {
@@ -4313,6 +4558,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "密碼"
+          }
+        }
+      }
+    },
+    "Passwords for a single archive": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只用于单个压缩包的密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "只用於單一壓縮檔的密碼"
           }
         }
       }
@@ -4432,22 +4693,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "記住密碼"
-          }
-        }
-      }
-    },
-    "Remembered passwords": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "记住的密码"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "記住的密碼"
           }
         }
       }
@@ -4994,6 +5239,39 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "收合"
+          }
+        }
+      }
+    },
+    "Show Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "顯示密碼"
+          }
+        }
+      }
+    },
+    "show your passwords": {
+      "comment": "Touch ID prompt, after “Oru is trying to”",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "顯示密碼"
           }
         }
       }
@@ -5580,6 +5858,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "需要約 %1$@ 的可用空間，現在只剩 %2$@。"
+          }
+        }
+      }
+    },
+    "This password is already in the password book": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码本里已有这个密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "密碼本裡已有這個密碼"
           }
         }
       }

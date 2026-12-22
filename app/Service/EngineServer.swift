@@ -93,6 +93,15 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
         }
     }
 
+    func fitting(handle: Int64, passwords: Data, reply: @escaping (Data) -> Void) {
+        work.async {
+            guard let h = self.handle(handle) else { reply(Self.unknownHandle(handle)); return }
+            h.lock.lock()
+            defer { h.lock.unlock() }
+            reply(Self.take(String(decoding: passwords, as: UTF8.self).withCString { arc_fitting(h.ptr, $0) }))
+        }
+    }
+
     func scan(request: Data, operation: Int64, reply: @escaping (Data) -> Void) {
         work.async {
             let op = Unmanaged.passRetained(Operation(id: operation, server: self))

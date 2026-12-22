@@ -9,9 +9,9 @@ import Combine
 /// replaces Engine.spaceFloor, so a small file can raise the low-space question.
 ///
 /// Steps: snap[:name] · snapcard[:name] · expand · icons · list · select:N · open:N · extract · extractsel ·
-///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · mode:<list|icons|columns|gallery> · trail:<a|a/b> · pick:<path> ·
+///        extractto:<folder> · dragsel:<folder> · search:<text> · back · forward · close · keepboth · replace · pw:<password> · remember · storepw:<password> · forgetpw · book[:<password=note|…>] · bookstate · clickat:<x>x<y>[x2] (in the sheet shown or the newest window; x2 double-clicks) · bookmenu:<title> (picks it in the menu clickat opens next) · field:<n>=<text> (in the sheet shown) · rememberin:<archive|book> · haspw · 7z · backup · encnames · split:<MB> · keepbothc · proceed (past a low-space question) · forgetall · about · licenses · batchstate:<label> · batchstop · batchproceed · batchok · batchhand:N · front:<bundle id> · cancel (archive or compress) · encoding:<id> · disclose:<path> · discloseall:<path> · fold:<path> · wkey:<key> (to the window, for AppKit controls) · windows:<label> · chooseformats · mode:<list|icons|columns|gallery> · trail:<a|a/b> · pick:<path> ·
 ///        add:<file>[|<file>…][><folder>] (as a drop) · delete:<path> · rename:<path>=<name> · renameui:<path> · typename:<text> ·
-///        newfolder · move:<a|b>><folder> · copyto:… · dup:<path> · cmdc · cmdv · clipfile:<file> (PZ_PASTEBOARD) · save · saveas:<file>[:zip|:7z] · saveasopen · saset:<key>=<value> · sasubmit · saresolve:<replace|keepboth> · cfolder:<folder> (压缩's 位置) · revert · undo · redo · sheetbtn:<title> (a button of the sheet shown) · wait · quit
+///        newfolder · move:<a|b>><folder> · copyto:… · dup:<path> · cmdc · cmdv · clipfile:<file> (PZ_PASTEBOARD) · save · saveas:<file>[:zip|:7z] · saveasopen · saset:<key>=<value> · sasubmit · saresolve:<replace|keepboth> · cfolder:<folder> (压缩's 位置) · revert · undo · redo · sheetbtn:<title> (a button of the sheet shown) · endsheet · wait · quit
 @MainActor
 enum Snapshot {
     static let dir: String? = ProcessInfo.processInfo.environment["PZ_SNAPSHOT"]
@@ -133,6 +133,47 @@ enum Snapshot {
                 if let q = batch, let i = Int(arg), i < q.held.count { q.handOver(q.held[i].id) }
             case "forgetall":
                 try! PasswordStore.forgetAll()
+            case "book":
+                // book:<password=note|…> makes 密码本 hold just these; "book" alone empties it.
+                try! PasswordBook.shared.change { list in
+                    list = arg.split(separator: "|").map { pair in
+                        let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                        return PasswordBook.Entry(note: kv[1], password: kv[0])
+                    }
+                }
+            case "clickat":
+                // clickat:<x>x<y> clicks there, from the top left, in the sheet shown or else the newest window.
+                let at = arg.split(separator: "x").compactMap { Double($0) }
+                let shown = NSApp.windows.filter { $0.isVisible && $0.styleMask.contains(.titled) }
+                if let w = shown.compactMap(\.attachedSheet).first ?? shown.max(by: { $0.windowNumber < $1.windowNumber }) {
+                    for c in 1...(at.count > 2 ? Int(at[2]) : 1) {
+                        postMouse(w, at: NSPoint(x: at[0], y: w.frame.height - at[1]), flags: [], count: c)
+                    }
+                }
+            case "bookmenu":
+                // bookmenu:<title> picks from the next menu opened (by clickat, on the key button), logs what it offers, and closes it at once.
+                NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
+                    MainActor.assumeIsolated {
+                        guard let m = note.object as? NSMenu else { return }
+                        NSLog("MENU %@", m.items.map(\.title).joined(separator: ","))
+                        m.cancelTrackingWithoutAnimation()
+                        if let i = m.items.firstIndex(where: { $0.title == arg }) { m.performActionForItem(at: i) }
+                    }
+                }
+            case "field":
+                // field:<n>=<text> types into the nth text field of the sheet shown.
+                let kv = arg.split(separator: "=", maxSplits: 1).map(String.init)
+                if let sheet = NSApp.windows.compactMap(\.attachedSheet).first {
+                    let fields = views(in: sheet.contentView).compactMap { $0 as? NSTextField }.filter(\.isEditable)
+                    sheet.makeFirstResponder(fields[Int(kv[0])!])
+                    (sheet.firstResponder as? NSTextView)?.insertText(kv[1], replacementRange: NSRange(location: NSNotFound, length: 0))
+                } else {
+                    NSLog("Snapshot: no sheet for %@", arg)
+                }
+            case "bookstate":
+                // Logs what 密码本 holds (test passwords only).
+                NSLog("BOOK %@", try! PasswordBook.read().map { "\($0.note)=\($0.password)" }.joined(separator: ","))
+            case "rememberin": UserDefaults.standard.set(arg, forKey: Preferences.rememberInKey)
             case "front":
                 // Another app comes to the front, as when the user leaves.
                 guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: arg).first else {
@@ -444,11 +485,19 @@ enum Snapshot {
             case "undo": session?.undoManager.undo()
             case "redo": session?.undoManager.redo()
             case "sheetbtn":
-                if let sheet = (replacement ?? window)()?.attachedSheet,
+                if let sheet = (replacement ?? window)()?.attachedSheet ?? NSApp.windows.compactMap(\.attachedSheet).first,
                    let button = views(in: sheet.contentView).compactMap({ $0 as? NSButton }).first(where: { $0.title == arg }) {
                     button.performClick(nil)
                 } else {
                     NSLog("Snapshot: no sheet button %@", arg)
+                }
+            case "endsheet":
+                // Closes the sheet shown: the app does not quit under one.
+                let w = (replacement ?? window)()
+                if let m = workspace(w)?.saveAsModel {
+                    m.cancel()
+                } else if let w, let sheet = w.attachedSheet {
+                    w.endSheet(sheet)
                 }
             case "wait": break
             case "activate":
