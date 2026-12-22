@@ -29,6 +29,7 @@ targets:
       - path: Shared
       - path: AppShared
       - path: Resources/Oru.icon
+      - path: Resources/FileIcons
     dependencies:
       - target: ArcEngine
         embed: true
@@ -180,43 +181,152 @@ targets:
         # Alternate rank: the app is offered in "Open With" but never becomes
         # the default handler on its own (Settings › Formats does that, per format).
         CFBundleDocumentTypes:
+          # One entry for each icon (scripts/file-icons.py).
           - CFBundleTypeName: Archive
             CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: ZIP
             LSHandlerRank: Alternate
-            LSItemContentTypes:
-              - public.zip-archive
-              - org.7-zip.7-zip-archive
-              - com.rarlab.rar-archive
-              - public.tar-archive
-              - org.gnu.gnu-zip-archive
-              - org.gnu.gnu-zip-tar-archive
-              - public.bzip2-archive
-              - org.tukaani.xz-archive
-              - com.facebook.zst-archive
-              - moe.rion.oru.split-archive
-              - public.z-archive
-              - com.microsoft.cab
-              - public.cpio-archive
-              - com.apple.xar-archive
-              - org.7-zip.lha-archive
-              - org.7-zip.arj-archive
-              - org.debian.deb-archive
-              - com.redhat.rpm-archive
-              - com.google.br-archive
-              - com.google.tar-br-archive
-              - moe.rion.oru.lzma-archive
-              - moe.rion.oru.lzip-archive
-              - moe.rion.oru.lz4-archive
-              - moe.rion.oru.tar-z-archive
-              - moe.rion.oru.comic-archive
-              - com.sun.java-archive
-              - com.sun.web-application-archive
-              - com.android.package-archive
-              - com.macitbetter.cbz-archive
-              - com.macitbetter.cbr-archive
-              - public.iso-image
-              - com.apple.disk-image-udif
-              - public.archive
+            LSItemContentTypes: [public.zip-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: 7Z
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [org.7-zip.7-zip-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: RAR
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.rarlab.rar-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: TAR
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.tar-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: GZ
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [org.gnu.gnu-zip-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: TGZ
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [org.gnu.gnu-zip-tar-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: BZ2
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.bzip2-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: XZ
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [org.tukaani.xz-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: ZST
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.facebook.zst-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: BR
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.google.br-archive, com.google.tar-br-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: LZMA
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [moe.rion.oru.lzma-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: LZ
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [moe.rion.oru.lzip-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: LZ4
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [moe.rion.oru.lz4-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: Z
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.z-archive, moe.rion.oru.tar-z-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: CAB
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.microsoft.cab]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: CPIO
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.cpio-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: XAR
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.apple.xar-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: LZH
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [org.7-zip.lha-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: ARJ
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [org.7-zip.arj-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: DEB
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [org.debian.deb-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: RPM
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.redhat.rpm-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: JAR
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.sun.java-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: WAR
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.sun.web-application-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: APK
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.android.package-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: CBZ
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.macitbetter.cbz-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: CBR
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.macitbetter.cbr-archive]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: ISO
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.iso-image]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: DMG
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.apple.disk-image-udif]
+          - CFBundleTypeName: Archive
+            CFBundleTypeRole: Viewer
+            CFBundleTypeIconFile: Archive
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [moe.rion.oru.split-archive, moe.rion.oru.comic-archive, public.archive]
           - CFBundleTypeName: File
             CFBundleTypeRole: Viewer
             LSHandlerRank: None
