@@ -52,7 +52,7 @@ VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.pli
 
 # What notarization checks, checked here first with a clearer message.
 codesign --verify --deep --strict "$APP"
-for code in "$APP" "$APP"/Contents/PlugIns/*.appex "$APP"/Contents/XPCServices/*.xpc \
+for code in "$APP" "$APP"/Contents/PlugIns/*.appex "$APP"/Contents/Library/Spotlight/*.mdimporter "$APP"/Contents/XPCServices/*.xpc \
     "$APP"/Contents/Frameworks/Sparkle.framework/Versions/B/{XPCServices/*.xpc,Autoupdate,Updater.app,Sparkle} ${(f)"$(find "$APP" -name '*.dylib')"}; do
   info=$(codesign -dv --verbose=2 "$code" 2>&1)
   [[ $info == *"TeamIdentifier=$TEAM"* ]] || { print -u2 "$code: not signed by team $TEAM"; exit 1 }

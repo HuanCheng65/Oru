@@ -36,6 +36,11 @@ targets:
         embed: true
       - target: QuickLookExtension
         embed: true
+      - target: SpotlightImporter
+        embed: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Library/Spotlight
       - package: Sparkle
     info:
       path: Sources/App/Info.plist
@@ -371,6 +376,76 @@ targets:
         HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include
         LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/release
         OTHER_LDFLAGS: -larccore
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        DEAD_CODE_STRIPPING: YES
+    postBuildScripts:
+      - name: Embed 7-Zip library
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          FRAMEWORKS="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
+          mkdir -p "$FRAMEWORKS"
+          cp "$PROJECT_DIR/../vendor/7zip/lib/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
+          # Signed as the target is: ad hoc for local builds, the release
+          # identity with a secure timestamp for distribution (scripts/release.sh).
+          if [ "${EXPANDED_CODE_SIGN_IDENTITY:?}" = "-" ]; then
+            codesign --force --sign - "$FRAMEWORKS/lib7zarc.dylib"
+          else
+            codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime --timestamp "$FRAMEWORKS/lib7zarc.dylib"
+          fi
+
+  # Archives' file names for Spotlight, which runs this in its own sandboxed
+  # process. Carries its own copy of lib7zarc.dylib, as QuickLookExtension does.
+  SpotlightImporter:
+    type: bundle
+    platform: macOS
+    sources:
+      - path: SpotlightImporter
+    dependencies:
+      # Builds arccore and the 7-Zip library first.
+      - target: ArcEngine
+        embed: false
+        link: false
+      - sdk: CoreServices.framework
+    info:
+      path: SpotlightImporter/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: en
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "17"
+        LSMinimumSystemVersion: "26.0"
+        # Only formats that list their names without being decompressed:
+        # Spotlight reads every archive on the Mac.
+        CFBundleDocumentTypes:
+          - CFBundleTypeRole: MDImporter
+            LSItemContentTypes:
+              - org.7-zip.7-zip-archive
+              - com.rarlab.rar-archive
+              - org.7-zip.lha-archive
+              - org.7-zip.arj-archive
+              - com.microsoft.cab
+              - public.iso-image
+              - moe.rion.oru.split-archive
+        CFPlugInDynamicRegistration: "NO"
+        CFPlugInDynamicRegisterFunction: ""
+        CFPlugInUnloadFunction: ""
+        CFPlugInFactories:
+          A2B0D1C3-5E0B-4C39-9A62-0F6B7C1D8E54: OruImporterFactory
+        # The type is Spotlight's, kMDImporterTypeID.
+        CFPlugInTypes:
+          8B08C4BF-415B-11D8-B3F9-0003936726FC: [A2B0D1C3-5E0B-4C39-9A62-0F6B7C1D8E54]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: moe.rion.oru.spotlight
+        PRODUCT_NAME: Oru
+        WRAPPER_EXTENSION: mdimporter
+        CLANG_ENABLE_OBJC_ARC: YES
+        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/release
+        OTHER_LDFLAGS: -larccore -Wl,-exported_symbol,_OruImporterFactory
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
         ENABLE_HARDENED_RUNTIME: NO
