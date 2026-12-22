@@ -494,7 +494,7 @@ private struct ListRow: View {
         let selected = session.selection.contains(node.path)
         HStack(spacing: 10) {
             disclosure
-            Image(nsImage: Icons.forEntry(name: node.name, isDir: node.isDir))
+            Image(nsImage: session.icon(for: node))
                 .resizable()
                 .interpolation(.high)
                 .frame(width: 18, height: 18)

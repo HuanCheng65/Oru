@@ -29,7 +29,7 @@ enum DragOut {
         let items: [NSDraggingItem] = nodes(from: node, in: session).enumerated().compactMap { i, n in
             guard let writer = files.item(for: n, in: session) else { return nil }
             let item = NSDraggingItem(pasteboardWriter: writer)
-            let icon = Icons.forEntry(name: n.name, isDir: n.isDir)
+            let icon = session.icon(for: n)
             // Stacked a little, as Finder shows several files in a drag.
             let offset = CGFloat(min(i, 4)) * 4
             item.setDraggingFrame(NSRect(x: at.x - 20 + offset, y: at.y - 20 - offset, width: 40, height: 40), contents: icon)

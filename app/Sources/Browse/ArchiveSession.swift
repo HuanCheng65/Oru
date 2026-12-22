@@ -486,6 +486,10 @@ final class ArchiveSession: ObservableObject {
 
     var encoding: EncodingInfo? { current?.info.encoding }
 
+    func icon(for node: Node) -> NSImage {
+        current?.disk?.image?.icon(at: node.path) ?? Icons.forEntry(name: node.name, isDir: node.isDir)
+    }
+
     /// The selection, in the list's order. Looked up by path: scanning a
     /// folder of tens of thousands of files on every redraw shows.
     var selectedNodes: [Node] {

@@ -53,6 +53,9 @@ final class Thumbnails: ObservableObject {
         self.session = session
     }
 
+    /// What stands in for a node without a thumbnail.
+    func icon(for node: Node) -> NSImage { session.icon(for: node) }
+
     func image(for node: Node) -> NSImage? {
         guard node.isImage, let level = session.levelKey else { return nil }
         return cache.object(forKey: Self.key(level, node.path) as NSString)
@@ -253,7 +256,7 @@ struct EntryIcon: View {
                     .overlay(Rectangle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
                     .frame(width: size, height: size)
             } else {
-                Image(nsImage: Icons.forEntry(name: node.name, isDir: node.isDir))
+                Image(nsImage: thumbnails.icon(for: node))
                     .resizable()
                     .interpolation(.high)
                     .frame(width: size, height: size)

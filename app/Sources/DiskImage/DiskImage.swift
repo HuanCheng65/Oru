@@ -71,12 +71,23 @@ final class AttachedImage: @unchecked Sendable {
     private let item: Item
     private let lock = NSLock()
     private var ejected = false
+    /// By path in the image: the lists ask again on every redraw.
+    @MainActor private var icons: [String: NSImage] = [:]
 
     /// One attached image, as ejecting it needs it.
     private struct Item: Hashable {
         /// The whole disk: "disk8".
         let disk: String
         let folder: URL
+    }
+
+    /// The icon Finder shows for the item at `path`: an app's own, a link's
+    /// target's.
+    @MainActor func icon(at path: String) -> NSImage {
+        if let known = icons[path] { return known }
+        let icon = Icons.forFile(volume.appendingPathComponent(path))
+        icons[path] = icon
+        return icon
     }
 
     /// Attaches `url`. `agreed`: its license has been shown and agreed to;

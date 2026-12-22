@@ -235,7 +235,7 @@ struct ArchiveTable: NSViewRepresentable {
             switch id {
             case .name:
                 let cell = tableView.makeView(withIdentifier: column.identifier, owner: nil) as? NameCell ?? NameCell(id: column.identifier)
-                cell.show(node, location: session.isSearching ? location(node) : nil)
+                cell.show(node, icon: session.icon(for: node), location: session.isSearching ? location(node) : nil)
                 return cell
             case .size, .date:
                 let cell = tableView.makeView(withIdentifier: column.identifier, owner: nil) as? TextCell
@@ -507,8 +507,8 @@ private final class NameCell: NSTableCellView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func show(_ node: Node, location: String?) {
-        icon.image = Icons.forEntry(name: node.name, isDir: node.isDir)
+    func show(_ node: Node, icon image: NSImage, location: String?) {
+        icon.image = image
         name.stringValue = node.name
         place.stringValue = location ?? ""
         place.isHidden = location == nil

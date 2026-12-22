@@ -67,7 +67,7 @@ struct GalleryView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
             } else if nodes.count == 1 {
-                Image(nsImage: Icons.forEntry(name: nodes[0].name, isDir: nodes[0].isDir))
+                Image(nsImage: session.icon(for: nodes[0]))
                     .resizable()
                     .frame(width: 128, height: 128)
             } else if nodes.count > 1 {

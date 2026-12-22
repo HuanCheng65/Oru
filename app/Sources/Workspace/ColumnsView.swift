@@ -72,7 +72,7 @@ struct ColumnsView: View {
     private func row(_ node: Node, column: Int, onTrail: Bool) -> some View {
         let selected = session.selection.contains(node.path)
         return HStack(spacing: 6) {
-            Image(nsImage: Icons.forEntry(name: node.name, isDir: node.isDir))
+            Image(nsImage: session.icon(for: node))
                 .resizable()
                 .frame(width: 16, height: 16)
             if session.renaming == node.path {

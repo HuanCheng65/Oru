@@ -194,7 +194,7 @@ struct InspectorView: View {
             guard let l = session.current else { return Icons.forFile(session.archiveURL) }
             if !l.folder.isEmpty { return Icons.forEntry(name: l.folder, isDir: true) }
             return session.levels.count > 1 ? Icons.forEntry(name: l.title, isDir: false) : Icons.forFile(session.archiveURL)
-        case 1: return Icons.forEntry(name: nodes[0].name, isDir: nodes[0].isDir)
+        case 1: return session.icon(for: nodes[0])
         default: return NSImage(systemSymbolName: "square.stack", accessibilityDescription: nil)!
         }
     }
