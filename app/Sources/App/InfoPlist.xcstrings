@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Android package": {
+      "comment": "Kind of a .apk file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 安装包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Android 安裝套件"
+          }
+        }
+      }
+    },
     "Archive": {
       "comment": "Document type name (CFBundleTypeName) for archives",
       "localizations": {
@@ -14,6 +31,91 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "壓縮檔"
+          }
+        }
+      }
+    },
+    "ARJ archive": {
+      "comment": "Kind of a .arj file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ARJ 压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ARJ 壓縮檔"
+          }
+        }
+      }
+    },
+    "Brotli archive": {
+      "comment": "Kind of a .br or .tbr file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brotli 压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Brotli 壓縮檔"
+          }
+        }
+      }
+    },
+    "Comic book archive": {
+      "comment": "Kind of a .cbz, .cbr, .cb7 or .cbt file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "漫画压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "漫畫壓縮檔"
+          }
+        }
+      }
+    },
+    "Compressed tar archive": {
+      "comment": "Kind of a .taz file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩的 TAR 包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮的 TAR 檔"
+          }
+        }
+      }
+    },
+    "Debian package": {
+      "comment": "Kind of a .deb file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debian 软件包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Debian 套件"
           }
         }
       }
@@ -35,6 +137,74 @@
         }
       }
     },
+    "LZ4 archive": {
+      "comment": "Kind of a .lz4 or .tlz4 file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LZ4 压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "LZ4 壓縮檔"
+          }
+        }
+      }
+    },
+    "LZH archive": {
+      "comment": "Kind of a .lzh or .lha file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LZH 压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "LZH 壓縮檔"
+          }
+        }
+      }
+    },
+    "LZIP archive": {
+      "comment": "Kind of a .lz file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LZIP 压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "LZIP 壓縮檔"
+          }
+        }
+      }
+    },
+    "LZMA archive": {
+      "comment": "Kind of a .lzma or .tlz file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LZMA 压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "LZMA 壓縮檔"
+          }
+        }
+      }
+    },
     "RAR archive": {
       "comment": "Kind of a .rar file (UTTypeDescription)",
       "localizations": {
@@ -48,6 +218,23 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "RAR 壓縮檔"
+          }
+        }
+      }
+    },
+    "RPM package": {
+      "comment": "Kind of a .rpm file (UTTypeDescription)",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RPM 软件包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "RPM 套件"
           }
         }
       }

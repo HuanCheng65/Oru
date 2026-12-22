@@ -78,10 +78,11 @@ targets:
             NSPortName: Oru
             NSSendFileTypes: [public.archive, public.zip-archive, org.7-zip.7-zip-archive, com.rarlab.rar-archive, public.tar-archive, org.gnu.gnu-zip-archive, org.gnu.gnu-zip-tar-archive, public.bzip2-archive, org.tukaani.xz-archive, com.facebook.zst-archive, moe.rion.oru.split-archive, com.apple.disk-image-udif]
             NSRequiredContext: {}
-        # macOS knows zip, 7z, tar, gz, bz2 and xz itself. RAR and Zstandard
-        # it knows only when an app declares them, so they are imported here
-        # under the identifiers other archivers use; split archives (.001,
-        # the first part) have no common identifier, so Oru exports its own.
+        # macOS knows zip, 7z, tar, gz, bz2, xz, Z, cab, cpio, xar, iso and
+        # jar itself. Others it knows only when an app declares them: those
+        # are imported here under the identifiers other archivers use, and
+        # Oru exports its own for the formats that have no common one, such
+        # as split archives (.001, the first part).
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.rarlab.rar-archive
             UTTypeDescription: RAR archive
@@ -95,12 +96,82 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [zst, tzst]
               public.mime-type: [application/zstd]
+          - UTTypeIdentifier: org.7-zip.lha-archive
+            UTTypeDescription: LZH archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [lzh, lha]
+          - UTTypeIdentifier: org.7-zip.arj-archive
+            UTTypeDescription: ARJ archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [arj]
+          - UTTypeIdentifier: org.debian.deb-archive
+            UTTypeDescription: Debian package
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [deb]
+          - UTTypeIdentifier: com.redhat.rpm-archive
+            UTTypeDescription: RPM package
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [rpm]
+          - UTTypeIdentifier: com.google.br-archive
+            UTTypeDescription: Brotli archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [br]
+          - UTTypeIdentifier: com.google.tar-br-archive
+            UTTypeDescription: Brotli archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [tbr]
+          - UTTypeIdentifier: com.android.package-archive
+            UTTypeDescription: Android package
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [apk]
+          - UTTypeIdentifier: com.macitbetter.cbz-archive
+            UTTypeDescription: Comic book archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [cbz]
+          - UTTypeIdentifier: com.macitbetter.cbr-archive
+            UTTypeDescription: Comic book archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [cbr]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: moe.rion.oru.split-archive
             UTTypeDescription: Split archive
             UTTypeConformsTo: [public.data, public.archive]
             UTTypeTagSpecification:
               public.filename-extension: ["001"]
+          - UTTypeIdentifier: moe.rion.oru.lzma-archive
+            UTTypeDescription: LZMA archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [lzma, tlz]
+          - UTTypeIdentifier: moe.rion.oru.lzip-archive
+            UTTypeDescription: LZIP archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [lz]
+          - UTTypeIdentifier: moe.rion.oru.lz4-archive
+            UTTypeDescription: LZ4 archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [lz4, tlz4]
+          - UTTypeIdentifier: moe.rion.oru.tar-z-archive
+            UTTypeDescription: Compressed tar archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [taz]
+          - UTTypeIdentifier: moe.rion.oru.comic-archive
+            UTTypeDescription: Comic book archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [cb7, cbt]
         # Alternate rank: the app is offered in "Open With" but never becomes
         # the default handler on its own (Settings › Formats does that, per format).
         CFBundleDocumentTypes:
@@ -118,6 +189,27 @@ targets:
               - org.tukaani.xz-archive
               - com.facebook.zst-archive
               - moe.rion.oru.split-archive
+              - public.z-archive
+              - com.microsoft.cab
+              - public.cpio-archive
+              - com.apple.xar-archive
+              - org.7-zip.lha-archive
+              - org.7-zip.arj-archive
+              - org.debian.deb-archive
+              - com.redhat.rpm-archive
+              - com.google.br-archive
+              - com.google.tar-br-archive
+              - moe.rion.oru.lzma-archive
+              - moe.rion.oru.lzip-archive
+              - moe.rion.oru.lz4-archive
+              - moe.rion.oru.tar-z-archive
+              - moe.rion.oru.comic-archive
+              - com.sun.java-archive
+              - com.sun.web-application-archive
+              - com.android.package-archive
+              - com.macitbetter.cbz-archive
+              - com.macitbetter.cbr-archive
+              - public.iso-image
               - com.apple.disk-image-udif
               - public.archive
           - CFBundleTypeName: File
@@ -246,6 +338,27 @@ targets:
               - public.bzip2-archive
               - org.tukaani.xz-archive
               - com.facebook.zst-archive
+              - public.z-archive
+              - com.microsoft.cab
+              - public.cpio-archive
+              - com.apple.xar-archive
+              - org.7-zip.lha-archive
+              - org.7-zip.arj-archive
+              - org.debian.deb-archive
+              - com.redhat.rpm-archive
+              - com.google.br-archive
+              - com.google.tar-br-archive
+              - moe.rion.oru.lzma-archive
+              - moe.rion.oru.lzip-archive
+              - moe.rion.oru.lz4-archive
+              - moe.rion.oru.tar-z-archive
+              - moe.rion.oru.comic-archive
+              - com.sun.java-archive
+              - com.sun.web-application-archive
+              - com.android.package-archive
+              - com.macitbetter.cbz-archive
+              - com.macitbetter.cbr-archive
+              - public.iso-image
     entitlements:
       path: QuickLookExtension/QuickLookExtension.entitlements
       properties:

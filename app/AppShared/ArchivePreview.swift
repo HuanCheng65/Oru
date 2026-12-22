@@ -27,7 +27,8 @@ enum PreviewContent {
     /// its generic preview rather than one that may read gigabytes.
     static func streamCap(for url: URL) throws -> UInt64? {
         let name = url.lastPathComponent.lowercased()
-        let streamed = [".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tbz", ".tar.xz", ".txz", ".tar.zst", ".tzst"]
+        let streamed = [".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tbz", ".tar.xz", ".txz", ".tar.zst", ".tzst",
+                        ".tar.lzma", ".tar.lz", ".tlz", ".tar.lz4", ".tlz4", ".tar.br", ".tbr"]
         guard streamed.contains(where: name.hasSuffix) else { return nil }
         guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
             throw EngineError(.other, "no size for \(url.path)")

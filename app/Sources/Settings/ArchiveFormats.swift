@@ -17,8 +17,11 @@ struct ArchiveFormat: Identifiable {
     }
 }
 
-/// Which formats open in Oru when double-clicked. Only the user changes
-/// this: the app declares itself an alternate handler, never the default.
+/// Which formats open in Oru when double-clicked. Programs, comics and other
+/// files that are archives inside (.jar, .apk, .cbz) are not among them:
+/// they have apps of their own, and Oru opens them when asked to.
+/// Only the user changes this: the app declares itself an alternate handler,
+/// never the default.
 /// Taking a format records the app that opened it; giving it back restores
 /// that app, as macOS has no way to unset a default.
 enum ArchiveFormats {
@@ -31,6 +34,19 @@ enum ArchiveFormats {
         ArchiveFormat(id: "bzip2", name: "BZIP2", extensions: ["bz2", "tbz2"]),
         ArchiveFormat(id: "xz", name: "XZ", extensions: ["xz", "txz"]),
         ArchiveFormat(id: "zstd", name: "Zstandard", extensions: ["zst", "tzst"]),
+        ArchiveFormat(id: "lzma", name: "LZMA", extensions: ["lzma", "tlz"]),
+        ArchiveFormat(id: "lzip", name: "LZIP", extensions: ["lz"]),
+        ArchiveFormat(id: "lz4", name: "LZ4", extensions: ["lz4", "tlz4"]),
+        ArchiveFormat(id: "brotli", name: "Brotli", extensions: ["br", "tbr"]),
+        ArchiveFormat(id: "z", name: "Z", extensions: ["z", "taz"]),
+        ArchiveFormat(id: "cab", name: "CAB", extensions: ["cab"]),
+        ArchiveFormat(id: "lzh", name: "LZH", extensions: ["lzh", "lha"]),
+        ArchiveFormat(id: "arj", name: "ARJ", extensions: ["arj"]),
+        ArchiveFormat(id: "cpio", name: "CPIO", extensions: ["cpio"]),
+        ArchiveFormat(id: "xar", name: "XAR", extensions: ["xar"]),
+        ArchiveFormat(id: "deb", name: "DEB", extensions: ["deb"]),
+        ArchiveFormat(id: "rpm", name: "RPM", extensions: ["rpm"]),
+        ArchiveFormat(id: "iso", name: "ISO", extensions: ["iso"]),
         ArchiveFormat(id: "dmg", name: String(localized: "DMG Disk Image"), extensions: ["dmg"]),
         ArchiveFormat(id: "split", name: String(localized: "Split archive", comment: "A format in Settings › Formats: the first part (.001) of an archive split into parts"),
                       extensions: ["001"]),

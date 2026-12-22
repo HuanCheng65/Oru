@@ -4,7 +4,12 @@ import UniformTypeIdentifiers
 /// Which files the app treats as archives: what a double-click opens in the
 /// mini window and what Finder's right-click offers 解压 for.
 enum ArchiveFiles {
-    static let extensions: Set<String> = ["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst", "tbz2", "txz", "dmg"]
+    static let extensions: Set<String> = [
+        "zip", "7z", "rar", "tar", "dmg", "iso", "cab", "lzh", "lha", "arj", "cpio", "xar", "deb", "rpm", "ar",
+        "gz", "tgz", "bz2", "tbz2", "xz", "txz", "zst", "tzst", "lzma", "tlz", "lz", "lz4", "tlz4", "br", "tbr", "z", "taz",
+        // ZIP, 7z, RAR and tar under other names.
+        "jar", "war", "apk", "cbz", "cbr", "cb7", "cbt",
+    ]
 
     static func isArchive(_ url: URL) -> Bool {
         let name = url.lastPathComponent.lowercased()

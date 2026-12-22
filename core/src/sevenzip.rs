@@ -426,8 +426,10 @@ impl SevenBackend {
                 p = if p.len() + 1 == root.len() { String::new() } else { p.strip_prefix(root.as_str()).unwrap_or(&p).to_owned() };
             }
             // The volume's own folder, a file's extended attributes and the
-            // files that run the volume are not what it holds.
-            let shown = !(p.is_empty() && volume_root.is_some()) && it.alt_stream == 0 && !(disk_image && volume_plumbing(&p));
+            // files that run the volume are not what it holds; 7-Zip lists a
+            // xar's index as a file.
+            let shown = !(p.is_empty() && volume_root.is_some()) && it.alt_stream == 0 && !(disk_image && volume_plumbing(&p))
+                && !(backend.format == "xar" && p == "[TOC].xml");
             if p.is_empty() {
                 p = unnamed(path)?;
             }
