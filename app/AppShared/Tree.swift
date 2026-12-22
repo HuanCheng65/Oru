@@ -19,6 +19,8 @@ struct Node: Identifiable, Hashable {
     var source: URL? = nil
     /// Added or renamed by an edit not yet saved (未存储).
     var pending = false
+    /// A symbolic link, 替身 to the user.
+    var link = false
     var id: String { path }
 
     var ext: String { (name as NSString).pathExtension.lowercased() }
@@ -56,9 +58,10 @@ struct TreeItem: Hashable {
     var storedPath: String?
     var source: URL?
     var pending = false
+    var link: Bool
 
     init(path: String, isDir: Bool, size: UInt64?, mtime: Int64?, entryIndex: UInt32?,
-         storedPath: String?, source: URL? = nil, pending: Bool = false) {
+         storedPath: String?, source: URL? = nil, pending: Bool = false, link: Bool = false) {
         self.path = path
         self.isDir = isDir
         self.size = size
@@ -67,10 +70,11 @@ struct TreeItem: Hashable {
         self.storedPath = storedPath
         self.source = source
         self.pending = pending
+        self.link = link
     }
 
     init(_ e: ArcEntry) {
-        self.init(path: e.path, isDir: e.isDir, size: e.size, mtime: e.mtime, entryIndex: e.index, storedPath: e.path)
+        self.init(path: e.path, isDir: e.isDir, size: e.size, mtime: e.mtime, entryIndex: e.index, storedPath: e.path, link: e.link)
     }
 }
 
@@ -127,7 +131,7 @@ struct Tree {
             let name = (e.path as NSString).lastPathComponent
             folders[parent, default: [:]][name] = Node(path: e.path, name: name, isDir: false, size: e.size, mtime: e.mtime,
                                                        entryIndex: e.entryIndex, storedPath: e.storedPath,
-                                                       source: e.source, pending: e.pending)
+                                                       source: e.source, pending: e.pending, link: e.link)
         }
         for nodes in folders.values {
             for n in nodes.values { byPath[n.path] = n }

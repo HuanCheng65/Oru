@@ -16,6 +16,8 @@ pub struct Entry {
     /// Modification time, seconds since the Unix epoch, when the archive records one.
     pub mtime: Option<i64>,
     pub encrypted: bool,
+    /// A symbolic link; its size is then that of the target's path, or 0.
+    pub link: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

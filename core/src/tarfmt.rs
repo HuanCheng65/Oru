@@ -173,6 +173,7 @@ impl TarBackend {
                 packed_size: 0,
                 mtime: m.mtime,
                 encrypted: false,
+                link: m.kind == Kind::Symlink,
             })
             .filter(|e| !e.path.is_empty() && e.path != ".")
             .collect();

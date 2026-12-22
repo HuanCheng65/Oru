@@ -152,6 +152,7 @@ impl ZipBackend {
                 packed_size: m.packed,
                 mtime: m.mtime,
                 encrypted: m.encrypted,
+                link: m.is_symlink,
             })
             .collect();
         ArchiveInfo {

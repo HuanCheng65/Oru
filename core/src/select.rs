@@ -129,7 +129,7 @@ mod tests {
     use super::*;
 
     fn entry(index: u32, path: &str, is_dir: bool) -> Entry {
-        Entry { index, path: path.into(), is_dir, size: Some(1), packed_size: 1, mtime: None, encrypted: false }
+        Entry { index, path: path.into(), is_dir, size: Some(1), packed_size: 1, mtime: None, encrypted: false, link: false }
     }
 
     fn request(rename: bool) -> ExtractRequest {

@@ -13,6 +13,8 @@ struct ArcEntry: Decodable, Hashable {
     let packedSize: UInt64
     let mtime: Int64?
     let encrypted: Bool
+    /// A symbolic link.
+    let link: Bool
 }
 
 struct EncodingChoice: Decodable, Hashable, Identifiable {

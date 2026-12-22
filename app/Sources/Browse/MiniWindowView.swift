@@ -445,6 +445,7 @@ private func click(_ node: Node, in session: ArchiveSession) {
 
 @MainActor
 private func meta(_ node: Node, _ session: ArchiveSession) -> String {
+    if node.link { return String(localized: "Alias", comment: "A symbolic link in an archive, in place of its size") }
     if node.isDir {
         return Format.items(session.current?.tree.childCount(of: node.path) ?? 0)
     }

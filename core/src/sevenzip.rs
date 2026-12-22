@@ -453,6 +453,7 @@ impl SevenBackend {
                     packed_size: if it.pack_size_defined != 0 { it.pack_size } else { 0 },
                     mtime,
                     encrypted: it.encrypted != 0,
+                    link: !it.symlink.is_null() || mode.is_some_and(|m| m & S_IFMT == S_IFLNK),
                 });
             }
             backend.metas.push(Meta {
