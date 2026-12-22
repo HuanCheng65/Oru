@@ -1635,22 +1635,19 @@ final class ArchiveSession: ObservableObject {
     }
 
     private func installChecked(_ app: DiskApp) {
-        if let running = app.running {
-            if running == .current {
-                phase = .problem(Problem(title: String(localized: "\(app.name) is running"),
-                                         message: String(localized: "To update it, quit it and drag the new version to Applications in Finder."), detail: nil))
-            } else {
-                phase = .appRunning(app)
-            }
-        } else {
-            copy(app)
-        }
+        if app.running != nil { phase = .appRunning(app) } else { copy(app) }
     }
 
     /// 退出并安装: asks the running copy to quit, which may ask its user to
     /// save first; still running after a while, the question comes back.
     func quitAndInstall() {
         guard case .appRunning(let app) = phase else { return }
+        if app.running == .current {
+            // Put in place while this one runs, which keeps what it has
+            // loaded, so a failure can still be told here.
+            AppDelegate.shared.settleForQuit { [weak self] in self?.copy(app) }
+            return
+        }
         app.running?.terminate()
         phase = .installing(installStart)
         installAttempt += 1
@@ -1679,6 +1676,7 @@ final class ArchiveSession: ObservableObject {
         appInstall = job
         phase = .installing(installStart)
         let image = current?.disk?.image
+        let updatesSelf = app.running == .current
         Task.detached(priority: .userInitiated) {
             let r: Result<(needed: UInt64, free: UInt64)?, Error> = Result {
                 let short = try Self.shortfall([Need(folder: DiskApp.folder, bytes: try job.size())])
@@ -1692,6 +1690,9 @@ final class ArchiveSession: ObservableObject {
                 case .success(let short?):
                     self.phase = .problem(Problem(title: String(localized: "Can’t install \(Format.quoted(app.name))"),
                                                   message: Self.lowSpace(short), detail: nil))
+                case .success(nil) where updatesSelf:
+                    // Quitting ejects the image.
+                    AppDelegate.shared.restart(as: app.target)
                 case .success(nil):
                     self.ejectAfterInstalling(DiskApp(app.target))
                 case .failure(is CancellationError):

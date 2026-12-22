@@ -3262,6 +3262,22 @@
         }
       }
     },
+    "It quits, installs the new version and opens again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它会自动退出，装好新版本后重新打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "它會自動結束，裝好新版本後重新打開。"
+          }
+        }
+      }
+    },
     "Japanese (Shift_JIS)": {
       "localizations": {
         "zh-Hans": {
@@ -5874,22 +5890,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "密碼本裡已有這個密碼"
-          }
-        }
-      }
-    },
-    "To update it, quit it and drag the new version to Applications in Finder.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "要更新它，请先退出，再在访达中把新版本拖到“应用程序”。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "要更新它，請先結束，再在 Finder 中把新版本拖到「應用程式」。"
           }
         }
       }

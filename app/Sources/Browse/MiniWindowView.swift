@@ -87,7 +87,9 @@ struct MiniWindowView: View {
         case .appRunning(let app):
             MessageView(symbol: "macwindow", tint: .secondary,
                         title: String(localized: "\(app.name) is running"),
-                        message: String(localized: "It has to quit before the new version is installed. Unsaved changes may be lost."), detail: nil)
+                        message: app.running == .current
+                            ? String(localized: "It quits, installs the new version and opens again.")
+                            : String(localized: "It has to quit before the new version is installed. Unsaved changes may be lost."), detail: nil)
         case .installDenied(let app):
             MessageView(symbol: "lock", tint: .secondary,
                         title: String(localized: "macOS doesn’t allow Oru to replace \(Format.quoted(app.name))"),

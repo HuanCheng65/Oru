@@ -196,6 +196,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Clipboard.relinquish()
         Engine.end()
         AttachedImage.finish()
+        if let replacement { open(replacement) }
+    }
+
+    // MARK: Updating itself from a disk image or an archive
+
+    /// The new version of this app, put in its place: opened once this one ends.
+    private var replacement: URL?
+
+    /// Runs `then` once nothing open stands in the way of quitting: edits
+    /// are saved or dropped, one window at a time. The app does not quit
+    /// under a sheet, so one shown comes first.
+    func settleForQuit(then: @escaping () -> Void) {
+        if let asking = NSApp.windows.first(where: { $0.attachedSheet != nil }) {
+            asking.makeKeyAndOrderFront(nil)
+            NSSound.beep()
+            return
+        }
+        guard let edited = archiveWindows.compactMap({ $0 as? WorkspaceWindowController }).first(where: { $0.session.isEdited }) else { return then() }
+        edited.window?.makeKeyAndOrderFront(nil)
+        // On the next turn: the question just answered is still shown on this one.
+        edited.confirmEdits { [weak self] in DispatchQueue.main.async { self?.settleForQuit(then: then) } }
+    }
+
+    /// Quits, and opens the version that took this one's place.
+    func restart(as app: URL) {
+        replacement = app
+        NSApp.terminate(nil)
+    }
+
+    /// As a second copy, since this one has yet to end.
+    private func open(_ app: URL) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        p.arguments = ["-n", app.path]
+        #if DEBUG
+        // The snapshot harness brings nothing to the front.
+        if ProcessInfo.processInfo.environment["PZ_NO_LAUNCH"] != nil { p.arguments = ["-g", "-n", app.path] }
+        #endif
+        do {
+            try p.run()
+            p.waitUntilExit()
+        } catch {
+            return NSLog("Oru: the new version could not be opened: %@", String(describing: error))
+        }
+        if p.terminationStatus != 0 { NSLog("Oru: the new version could not be opened: open ended with %d", p.terminationStatus) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
