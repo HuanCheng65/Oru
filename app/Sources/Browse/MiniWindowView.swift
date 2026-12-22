@@ -51,7 +51,7 @@ struct MiniWindowView: View {
 
     private var standsAlone: Bool {
         switch session.phase {
-        case .problem, .license, .installed, .installedFonts, .tested, .extractedPartly, .choosingFonts: return true
+        case .problem, .license, .installed, .installedFonts, .tested, .extractedPartly, .choosingFonts, .salvaging, .salvaged: return true
         default: return false
         }
     }
@@ -106,6 +106,15 @@ struct MiniWindowView: View {
         case .installedFonts(let n):
             MessageView(symbol: "checkmark", tint: .secondary,
                         title: String(localized: "Installed \(n) fonts"), message: nil, detail: nil)
+        case .salvaging:
+            MessageView(symbol: "magnifyingglass", tint: .secondary, title: String(localized: "Looking for files…"), message: nil, detail: nil)
+        case .salvaged(let found, let lost):
+            VStack(alignment: .leading, spacing: 0) {
+                MessageView(symbol: "checkmark", tint: .secondary,
+                            title: String(localized: "Recovered \(found) files"),
+                            message: String(localized: "\(lost.count) files couldn’t be recovered."), detail: nil)
+                DamagedFiles(paths: lost)
+            }
         case .choosingFonts(let versions, let chosen):
             VStack(alignment: .leading, spacing: 0) {
                 MessageView(symbol: "doc.on.doc", tint: .secondary,
@@ -881,7 +890,7 @@ private struct Footer: View {
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 }
-            case .extracting(let p), .saving(let p), .testing(let p), .installing(let p):
+            case .extracting(let p), .saving(let p), .testing(let p), .installing(let p), .salvaging(let p):
                 if case .installing = session.phase {
                     Text("Installing…")
                         .font(.system(size: 12))
@@ -974,7 +983,14 @@ private struct Footer: View {
                 Button("Try Again") { session.retryEject() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-            case .problem, .tested, .extractedPartly:
+            case .problem(let p) where p.canSalvage:
+                Spacer()
+                Button { session.cancel() } label: { Text("OK").frame(minWidth: 36) }
+                    .keyboardShortcut(.cancelAction)
+                Button("Recover Files") { session.salvage() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .problem, .tested, .extractedPartly, .salvaged:
                 Spacer()
                 Button { session.cancel() } label: { Text("OK").frame(minWidth: 36) }
                     .buttonStyle(.borderedProminent)

@@ -30,6 +30,8 @@ final class ArchiveSession: ObservableObject {
         var fromBook = false
         /// Set when it is a disk image.
         var disk: OpenedDisk?
+        /// Holds what was found in a damaged archive (`salvage`).
+        var salvaged = false
         var folder: String = ""
     }
 
@@ -67,6 +69,8 @@ final class ArchiveSession: ObservableObject {
         /// The open archive died with the engine service: dismissing closes
         /// the window, since every action in it would fail the same way.
         var closesWindow = false
+        /// 找回文件 is offered.
+        var canSalvage = false
     }
 
     enum Phase: Equatable {
@@ -82,6 +86,10 @@ final class ArchiveSession: ObservableObject {
         case tested(TestResult, name: String)
         /// Extracted without these damaged files, from the archive of this name.
         case extractedPartly([String], name: String)
+        /// Looking for the files still whole in a damaged ZIP.
+        case salvaging(Double)
+        /// So many were found; those of the names given were not.
+        case salvaged(Int, lost: [String])
         /// A file of unknown size would leave less than `Engine.spaceFloor`
         /// free; the extraction waits for an answer. `progress` is where it stopped.
         case lowSpace(free: UInt64, progress: Double)
@@ -623,6 +631,7 @@ final class ArchiveSession: ObservableObject {
         let password: String?
         /// `password` came out of 密码本.
         var fromBook = false
+        var salvaged = false
     }
 
     /// Opens an archive with `password`, or when that is missing or wrong
@@ -756,7 +765,7 @@ final class ArchiveSession: ObservableObject {
         case .success(let opened):
             let info = opened.info
             let level = Level(url: url, identity: "", title: title, handle: opened.handle, info: info, tree: Tree(entries: info.entries),
-                              password: opened.password, fromBook: opened.fromBook, disk: opened.disk)
+                              password: opened.password, fromBook: opened.fromBook, disk: opened.disk, salvaged: opened.salvaged)
             // The book's opened it where the remembered one no longer did.
             if opened.fromBook, storedPassword != nil { forgetStored() }
             levels.append(level)
@@ -777,7 +786,7 @@ final class ArchiveSession: ObservableObject {
                 extractAll()
             } else if case .open = pending {
                 pending = nil
-            } else if levels.count == 1 && extractImmediately && info.encoding?.unsure != true {
+            } else if levels.count == 1 && extractImmediately && !opened.salvaged && info.encoding?.unsure != true {
                 extractAll()
             }
         case .failure(let needed as LicenseNeeded):
@@ -794,7 +803,9 @@ final class ArchiveSession: ObservableObject {
             if remembered { forgetStored() }
             phase = .password(wrong: !remembered)
         case .failure(let error):
-            phase = .problem(Self.problem(for: error, name: title, archive: self.archiveURL))
+            offerSalvage(of: url, name: title, after: error) { [weak self] r in
+                self?.didOpen(r, title: title, url: url, password: nil)
+            }
         }
     }
 
@@ -1015,7 +1026,7 @@ final class ArchiveSession: ObservableObject {
             let identity = origin.flatMap { i in parent.identity.map { $0 + "/\(i)" } }
             arrive(Level(url: url, pathInParent: node.path, key: Self.key(node.path, in: parent.key), origin: origin,
                          identity: identity, title: node.name, handle: opened.handle, info: info, tree: Tree(entries: info.entries),
-                         password: opened.password, fromBook: opened.fromBook, disk: opened.disk),
+                         password: opened.password, fromBook: opened.fromBook, disk: opened.disk, salvaged: opened.salvaged),
                    from: from)
         case .failure(let needed as LicenseNeeded):
             afterLicense = { [weak self] in self?.openNested(url, node: node, from: from, password: needed.password, agreed: true) }
@@ -1032,7 +1043,68 @@ final class ArchiveSession: ObservableObject {
                 saveReturn = nil
                 converting = nil
             }
-            phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
+            offerSalvage(of: url, name: node.name, after: e) { [weak self] r in
+                self?.didOpenNested(r, node: node, url: url, from: from, password: nil)
+            }
+        }
+    }
+
+    // MARK: - Finding files in a damaged ZIP
+
+    /// Starts 找回文件 for the archive that did not open.
+    private var salvageAfterProblem: (() -> Void)?
+
+    /// Shows why an archive did not open, with 找回文件 when it is a ZIP
+    /// that is damaged; `open` then takes what was found.
+    private func offerSalvage(of url: URL, name: String, after error: Error, open: @escaping (Result<Opened, Error>) -> Void) {
+        var problem = Self.problem(for: error, name: name, archive: archiveURL)
+        let damaged = switch (error as? EngineError)?.kind {
+        case .truncated, .unsupported, .other: true
+        default: false
+        }
+        problem.canSalvage = damaged && ArchiveFiles.zipExtensions.contains((name as NSString).pathExtension.lowercased())
+        salvageAfterProblem = problem.canSalvage ? { [weak self] in self?.salvage(url, name: name, open: open) } : nil
+        phase = .problem(problem)
+    }
+
+    /// 找回文件.
+    func salvage() {
+        guard case .problem(let p) = phase, p.canSalvage, let start = salvageAfterProblem else { return }
+        salvageAfterProblem = nil
+        start()
+    }
+
+    private func salvage(_ url: URL, name: String, open: @escaping (Result<Opened, Error>) -> Void) {
+        let sink = ProgressSink { [weak self] p in
+            Task { @MainActor in
+                guard let self, case .salvaging = self.phase else { return }
+                self.phase = .salvaging(p)
+            }
+        }
+        self.sink = sink
+        phase = .salvaging(0)
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Engine.salvage(url, sink: sink) }
+            sink.markFinished()
+            await MainActor.run {
+                self.sink = nil
+                switch r {
+                case .success((let handle, let found)):
+                    let files = found.info.entries.filter { !$0.isDir }.count
+                    guard files > 0 else {
+                        self.phase = .problem(Problem(title: String(localized: "No whole files were found in \(Format.quoted(name))"),
+                                                      message: nil, detail: nil))
+                        return
+                    }
+                    open(.success(Opened(handle: handle, info: found.info, disk: nil, password: nil, salvaged: true)))
+                    if !found.lost.isEmpty { self.phase = .salvaged(files, lost: found.lost) }
+                case .failure(let e as EngineError) where e.kind == .cancelled:
+                    // With nothing else to show the window has closed (see `cancel`).
+                    if !self.levels.isEmpty { self.phase = .browsing }
+                case .failure(let e):
+                    self.phase = .problem(Self.problem(for: e, name: name, archive: self.archiveURL))
+                }
+            }
         }
     }
 
@@ -1127,7 +1199,7 @@ final class ArchiveSession: ObservableObject {
         guard let l = current else { return }
         // "移到废纸篓" applies only when the opened archive was fully
         // extracted, as saved: never with edits not saved.
-        let wholeArchive = recipe.indices == nil && levels.count == 1
+        let wholeArchive = recipe.indices == nil && levels.count == 1 && !l.salvaged
         if needsPassword(recipe.indices) {
             pending = .extract(recipe, renameCaseCollisions: renameCaseCollisions, dest: chosen)
             phase = .password(wrong: false)
@@ -1233,10 +1305,11 @@ final class ArchiveSession: ObservableObject {
     // MARK: - Testing
 
     /// 测试压缩包 applies to the archive shown. A disk image is left out: its
-    /// files carry no checksums of their own to test them by.
+    /// files carry no checksums of their own to test them by, and so are
+    /// files found in a damaged archive, already tested.
     var canTest: Bool {
         guard case .browsing = phase, let l = current else { return false }
-        return l.disk == nil && !l.info.isDisc
+        return l.disk == nil && !l.info.isDisc && !l.salvaged
     }
 
     /// Checks the archive shown, as it is saved.
@@ -1421,6 +1494,8 @@ final class ArchiveSession: ObservableObject {
         switch phase {
         case .extracting, .saving, .testing:
             sink?.cancel()
+        case .salvaging:
+            if levels.isEmpty { close() } else { sink?.cancel() }
         case .lowSpace(_, let p):
             phase = .extracting(p)
             sink?.cancel()
@@ -1461,7 +1536,7 @@ final class ArchiveSession: ObservableObject {
                 installAttempt += 1
                 phase = .browsing
             }
-        case .appRunning, .installDenied, .tested, .choosingFonts:
+        case .appRunning, .installDenied, .tested, .choosingFonts, .salvaged:
             phase = .browsing
         case .extractedPartly:
             if let untold { tell(untold) }
@@ -3789,7 +3864,8 @@ final class ArchiveSession: ObservableObject {
     var canRelocate: Bool {
         guard case .browsing = phase, let root = levels.first else { return false }
         // A disk image is mounted from where it is.
-        return root.info.volumes == 1 && root.disk == nil
+        // One that is damaged would not open again at its new place.
+        return root.info.volumes == 1 && root.disk == nil && !root.salvaged
     }
 
     /// Renames or moves the archive file to `url`, which must not exist,

@@ -61,6 +61,14 @@ struct TestResult: Decodable, Equatable {
     var isGood: Bool { damaged.isEmpty && !stopped }
 }
 
+/// What could be found in a damaged archive.
+struct SalvageResult: Decodable {
+    /// Of an archive holding the files that are whole, maybe none.
+    let info: ArchiveInfo
+    /// Paths of files known of that are damaged or missing.
+    let lost: [String]
+}
+
 struct ExtractResult: Decodable {
     /// Paths of the damaged files left out.
     let damaged: [String]

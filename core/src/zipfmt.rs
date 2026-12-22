@@ -28,19 +28,43 @@ pub struct SharedFile {
     file: Arc<File>,
     pos: u64,
     len: u64,
+    /// Read after the file's own `len` bytes (see `salvage`).
+    tail: Arc<[u8]>,
 }
 
 impl SharedFile {
-    fn open(p: &Path) -> io::Result<Self> {
+    pub(crate) fn open(p: &Path) -> io::Result<Self> {
         let file = File::open(p)?;
         let len = file.metadata()?.len();
-        Ok(SharedFile { file: Arc::new(file), pos: 0, len })
+        Ok(SharedFile { file: Arc::new(file), pos: 0, len, tail: Arc::new([]) })
+    }
+
+    /// The length of the file itself.
+    pub(crate) fn len(&self) -> u64 {
+        self.len
+    }
+
+    /// The file as if it ended with `tail`.
+    pub(crate) fn with_tail(&self, tail: Vec<u8>) -> Self {
+        SharedFile { file: self.file.clone(), pos: 0, len: self.len, tail: tail.into() }
     }
 }
 
 impl Read for SharedFile {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.file.read_at(buf, self.pos)?;
+        let n = match self.pos.checked_sub(self.len) {
+            None => {
+                // What the file has gained since it was opened is not read.
+                let left = usize::try_from(self.len - self.pos).unwrap_or(usize::MAX).min(buf.len());
+                self.file.read_at(&mut buf[..left], self.pos)?
+            }
+            Some(at) => {
+                let rest = self.tail.get(usize::try_from(at).unwrap_or(usize::MAX)..).unwrap_or_default();
+                let n = rest.len().min(buf.len());
+                buf[..n].copy_from_slice(&rest[..n]);
+                n
+            }
+        };
         self.pos += n as u64;
         Ok(n)
     }
@@ -50,7 +74,7 @@ impl Seek for SharedFile {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         let new = match to {
             SeekFrom::Start(o) => o as i128,
-            SeekFrom::End(o) => self.len as i128 + o as i128,
+            SeekFrom::End(o) => (self.len + self.tail.len() as u64) as i128 + o as i128,
             SeekFrom::Current(o) => self.pos as i128 + o as i128,
         };
         if new < 0 {
@@ -81,6 +105,8 @@ pub struct ZipBackend {
     encoding: Option<EncodingInfo>,
     /// How the first encrypted file is encrypted; None when none is.
     encryption: Option<ZipEncryption>,
+    /// Made of what was found in a damaged file, which is left as it is.
+    salvaged: bool,
 }
 
 /// ZIP stores DOS local time; interpret it in the Mac's time zone, as Finder does.
@@ -98,7 +124,7 @@ fn dos_to_unix(dt: zip::DateTime) -> Option<i64> {
     (t != -1).then_some(t)
 }
 
-fn is_junk_name(raw: &[u8]) -> bool {
+pub(crate) fn is_junk_name(raw: &[u8]) -> bool {
     let s = String::from_utf8_lossy(raw);
     let s = s.trim_end_matches('/');
     s == "__MACOSX" || s.starts_with("__MACOSX/")
@@ -107,7 +133,15 @@ fn is_junk_name(raw: &[u8]) -> bool {
 
 impl ZipBackend {
     pub fn open(path: &Path) -> Result<Self> {
-        let file = SharedFile::open(path)?;
+        Self::read(path, SharedFile::open(path)?, false)
+    }
+
+    /// See `salvage`.
+    pub(crate) fn salvaged(path: &Path, file: SharedFile) -> Result<Self> {
+        Self::read(path, file, true)
+    }
+
+    fn read(path: &Path, file: SharedFile, salvaged: bool) -> Result<Self> {
         let mut archive = ZipArchive::new(file).map_err(open_error)?;
         let mut metas = Vec::with_capacity(archive.len());
         for i in 0..archive.len() {
@@ -132,7 +166,7 @@ impl ZipBackend {
             Some(i) if archive.get_aes_verification_key_and_salt(i)?.is_some() => Some(ZipEncryption::Aes256),
             Some(_) => Some(ZipEncryption::Standard),
         };
-        Ok(ZipBackend { path: path.to_owned(), archive, metas, encoding, encryption })
+        Ok(ZipBackend { path: path.to_owned(), archive, metas, encoding, encryption, salvaged })
     }
 
     /// Every stored name, in order, when two files have the very same one:
@@ -181,7 +215,7 @@ impl ZipBackend {
             total_size: Some(entries.iter().filter(|e| !e.is_dir).filter_map(|e| e.size).sum()),
             entries,
             encoding: self.encoding.clone(),
-            editable: true,
+            editable: !self.salvaged,
             volumes: 1,
             zip_encryption: self.encryption,
             names_encrypted: false,

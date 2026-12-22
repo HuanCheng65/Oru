@@ -47,6 +47,20 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
         }
     }
 
+    func salvage(path: String, operation: Int64, reply: @escaping (Int64, Data) -> Void) {
+        work.async {
+            let op = Unmanaged.passRetained(Operation(id: operation, server: self))
+            defer { op.release() }
+            self.start(operation)
+            var out: OpaquePointer?
+            let raw = path.withCString { arc_salvage($0, progressCallback, op.toOpaque(), &out) }
+            _ = self.finish(operation)
+            let envelope = Self.take(raw)
+            guard let out else { reply(0, envelope); return }
+            reply(self.register(Handle(out)), envelope)
+        }
+    }
+
     func setEncoding(handle: Int64, id: String, reply: @escaping (Data) -> Void) {
         work.async {
             guard let h = self.handle(handle) else { reply(Self.unknownHandle(handle)); return }

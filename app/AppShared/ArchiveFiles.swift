@@ -11,6 +11,9 @@ enum ArchiveFiles {
         "jar", "war", "apk", "cbz", "cbr", "cb7", "cbt",
     ]
 
+    /// Names that ZIP archives go by.
+    static let zipExtensions: Set<String> = ["zip", "jar", "war", "apk", "cbz"]
+
     static func isArchive(_ url: URL) -> Bool {
         let name = url.lastPathComponent.lowercased()
         if name.range(of: #"\.(part\d+\.rar|z\d\d|\d{3})$"#, options: .regularExpression) != nil { return true }

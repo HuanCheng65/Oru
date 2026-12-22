@@ -354,6 +354,25 @@ enum Engine {
         return (handle, info)
     }
 
+    /// Finds the files still whole in a damaged ZIP and opens them as an
+    /// archive; the file itself stays as it is.
+    static func salvage(_ url: URL, sink: ProgressSink) throws -> (ArchiveHandle, SalvageResult) {
+        let client = EngineClient.shared
+        var handle: ArchiveHandle?
+        let envelope = try client.operation(sink) { op in
+            let ((id, envelope), gen): ((Int64, Data), Int) = try client.call(nil) { proxy, reply in
+                proxy.salvage(path: url.path, operation: op) { reply(($0, $1)) }
+            }
+            // Owned first, so an error after this still closes it.
+            if id != 0 { handle = ArchiveHandle(id: id, generation: gen, image: nil) }
+            return envelope
+        }
+        guard let r = try decode(envelope, as: SalvageResult.self), let handle else {
+            throw EngineError(.other, "salvage returned no archive")
+        }
+        return (handle, r)
+    }
+
     /// The app is quitting: every archive is closed.
     static func end() { EngineClient.shared.end() }
 

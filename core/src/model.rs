@@ -105,6 +105,15 @@ pub struct ExtractRequest {
     pub skip_damaged: bool,
 }
 
+/// What could be found in a damaged archive.
+#[derive(Debug, Serialize)]
+pub struct SalvageResult {
+    /// Of an archive holding the files that are whole, maybe none.
+    pub info: ArchiveInfo,
+    /// Paths of files known of that are damaged or missing.
+    pub lost: Vec<String>,
+}
+
 #[derive(Debug, Default, Serialize)]
 pub struct ExtractResult {
     /// Paths of the files left out, their data being damaged.

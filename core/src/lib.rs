@@ -11,6 +11,7 @@ pub mod filter;
 mod gitindex;
 pub mod macmeta;
 pub mod model;
+pub mod salvage;
 pub mod select;
 pub mod sevenzip;
 pub mod sink;
@@ -27,7 +28,7 @@ use std::path::Path;
 
 use archive::Archive;
 use error::{ArcError, Result};
-use model::{CompressRequest, ExtractRequest, UpdateRequest, ScanRequest};
+use model::{CompressRequest, ExtractRequest, SalvageResult, UpdateRequest, ScanRequest};
 
 pub struct ArcHandle(Archive);
 
@@ -97,6 +98,27 @@ pub unsafe extern "C" fn arc_open(
         let info = a.info();
         unsafe { *out_handle = Box::into_raw(Box::new(ArcHandle(a))) };
         Ok(info)
+    })
+}
+
+/// Opens the files still whole in a damaged ZIP. Result: SalvageResult.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn arc_salvage(
+    path: *const c_char,
+    cb: ArcProgressFn,
+    ctx: *mut c_void,
+    out_handle: *mut *mut ArcHandle,
+) -> *mut c_char {
+    unsafe { *out_handle = std::ptr::null_mut() };
+    let ctx = Ctx(ctx);
+    guarded(|| {
+        let path = unsafe { str_arg(path) }?;
+        let ctx = &ctx;
+        let s = salvage::salvage(Path::new(path), &move |done, total| cb(ctx.0, done, total))?;
+        let a = Archive::Zip(s.zip);
+        let info = a.info();
+        unsafe { *out_handle = Box::into_raw(Box::new(ArcHandle(a))) };
+        Ok(SalvageResult { info, lost: s.lost })
     })
 }
 

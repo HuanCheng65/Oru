@@ -21,6 +21,11 @@ char *arc_load_sevenzip(const char *path);
 /* password may be NULL. On failure *out_handle is NULL. Result: ArchiveInfo. */
 char *arc_open(const char *path, const char *password, ArcHandle **out_handle);
 
+/* Opens the files still whole in a damaged ZIP, which is not changed: they
+ * are read as an archive of their own. On failure *out_handle is NULL.
+ * Result: SalvageResult. */
+char *arc_salvage(const char *path, ArcProgressFn cb, void *ctx, ArcHandle **out_handle);
+
 /* Re-read names with another encoding id. Result: ArchiveInfo. */
 char *arc_set_encoding(ArcHandle *h, const char *encoding_id);
 
