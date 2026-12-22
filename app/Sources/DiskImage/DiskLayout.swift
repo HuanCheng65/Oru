@@ -45,7 +45,7 @@ struct DiskLayout {
             default: break
             }
         }
-        guard let icons, let bounds = (window?["WindowBounds"] as? String).map(NSRectFromString), bounds.width > 0, bounds.height > 0 else {
+        guard let icons, let bounds = (window?["WindowBounds"] as? String).map(NSRectFromString), bounds.width > 0, bounds.height > 28 else {
             return nil
         }
         let number = { (key: String) in (icons[key] as? NSNumber).map { CGFloat($0.doubleValue) } }
@@ -55,20 +55,6 @@ struct DiskLayout {
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         let position = { (url: URL) in positions[url.lastPathComponent.precomposedStringWithCanonicalMapping] }
         guard files.contains(where: { position($0) != nil }) else { return nil }
-        // Files the maker gave no place go in rows below the designed window.
-        let cell = CGSize(width: max(iconSize, 100) + 20, height: iconSize + 60)
-        let columns = max(Int(bounds.width / cell.width), 1)
-        var unplaced = 0
-        let items = files.map { url in
-            let center = position(url) ?? {
-                defer { unplaced += 1 }
-                return CGPoint(x: (CGFloat(unplaced % columns) + 0.5) * cell.width,
-                               y: bounds.height + CGFloat(unplaced / columns) * cell.height + iconSize / 2 + 10)
-            }()
-            return Item(name: url.lastPathComponent, label: FileManager.default.displayName(atPath: url.path),
-                        icon: Icons.forFile(url), center: center)
-        }
-        let size = CGSize(width: bounds.width, height: bounds.height + CGFloat((unplaced + columns - 1) / columns) * cell.height)
         var picture: NSImage?
         var color: NSColor?
         switch icons["backgroundType"] as? Int {
@@ -87,6 +73,23 @@ struct DiskLayout {
             picture = image
         default: break
         }
+        // The bounds include the title bar, 22 or 28 points high depending on
+        // the macOS the maker used: a picture made to fill the window tells.
+        let height = picture.map(\.size.height).flatMap { (22...32).contains(bounds.height - $0) ? $0 : nil } ?? bounds.height - 28
+        // Files the maker gave no place go in rows below the designed window.
+        let cell = CGSize(width: max(iconSize, 100) + 20, height: iconSize + 60)
+        let columns = max(Int(bounds.width / cell.width), 1)
+        var unplaced = 0
+        let items = files.map { url in
+            let center = position(url) ?? {
+                defer { unplaced += 1 }
+                return CGPoint(x: (CGFloat(unplaced % columns) + 0.5) * cell.width,
+                               y: height + CGFloat(unplaced / columns) * cell.height + iconSize / 2 + 10)
+            }()
+            return Item(name: url.lastPathComponent, label: FileManager.default.displayName(atPath: url.path),
+                        icon: Icons.forFile(url), center: center)
+        }
+        let size = CGSize(width: bounds.width, height: height + CGFloat((unplaced + columns - 1) / columns) * cell.height)
         return DiskLayout(size: size, background: picture, color: color, iconSize: iconSize,
                           textSize: number("textSize") ?? 12, labelsBeside: icons["labelOnBottom"] as? Bool == false, items: items)
     }
