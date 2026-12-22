@@ -69,7 +69,15 @@ DMG="$OUT/Oru-$VERSION.dmg"
 mkdir -p "$OUT/dmg"
 ditto "$APP" "$OUT/dmg/Oru.app"
 ln -s /Applications "$OUT/dmg/Applications"
-hdiutil create -quiet -volname Oru -srcfolder "$OUT/dmg" -fs HFS+ -format UDZO -ov "$DMG"
+# Its window is laid out on a writable copy, then packed.
+hdiutil create -quiet -volname Oru -srcfolder "$OUT/dmg" -fs HFS+ -format UDRW "$OUT/layout.dmg"
+clang -fobjc-arc -framework AppKit -framework CoreServices scripts/dmg-window.m -o "$OUT/dmg-window"
+mkdir "$OUT/volume"
+hdiutil attach -quiet -nobrowse -mountpoint "$OUT/volume" "$OUT/layout.dmg"
+"$OUT/dmg-window" "$OUT/volume" Resources/DiskImage/background.svg
+hdiutil detach -quiet "$OUT/volume"
+hdiutil convert -quiet "$OUT/layout.dmg" -format UDZO -o "$DMG"
+rm -rf "$OUT/layout.dmg" "$OUT/dmg-window" "$OUT/volume"
 codesign --sign "$IDENTITY" --timestamp "$DMG"
 
 print "Notarizing (usually a few minutes)…"

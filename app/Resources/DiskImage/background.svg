@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 660 400">
+<defs>
+<linearGradient id="atl" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#ffffff"/>
+<stop offset="1" stop-color="#f4f7fd"/>
+</linearGradient>
+<linearGradient id="astl" gradientUnits="userSpaceOnUse" x1="294" y1="186" x2="262.8873016277919" y2="154.8873016277919">
+<stop offset="0%" stop-color="#1A346B" stop-opacity="0.2400"/>
+<stop offset="10%" stop-color="#1A346B" stop-opacity="0.1632"/>
+<stop offset="25%" stop-color="#1A346B" stop-opacity="0.0864"/>
+<stop offset="45%" stop-color="#1A346B" stop-opacity="0.0384"/>
+<stop offset="70%" stop-color="#1A346B" stop-opacity="0.0108"/>
+<stop offset="100%" stop-color="#1A346B" stop-opacity="0.0000"/>
+</linearGradient>
+<clipPath id="actl">
+<polygon points="294.00,186.00 -606.00,1086.00 -1506.00,-714.00 -570.00,-750.00 330.00,150.00" fill="#000" />
+</clipPath>
+<linearGradient id="atr" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#f3f7ff"/>
+<stop offset="1" stop-color="#e3ecfb"/>
+</linearGradient>
+<linearGradient id="astr" gradientUnits="userSpaceOnUse" x1="330" y1="150" x2="361.1126983722081" y2="118.88730162779191">
+<stop offset="0%" stop-color="#1A346B" stop-opacity="0.2400"/>
+<stop offset="10%" stop-color="#1A346B" stop-opacity="0.1632"/>
+<stop offset="25%" stop-color="#1A346B" stop-opacity="0.0864"/>
+<stop offset="45%" stop-color="#1A346B" stop-opacity="0.0384"/>
+<stop offset="70%" stop-color="#1A346B" stop-opacity="0.0108"/>
+<stop offset="100%" stop-color="#1A346B" stop-opacity="0.0000"/>
+</linearGradient>
+<clipPath id="actr">
+<polygon points="330.00,150.00 -570.00,-750.00 1230.00,-1650.00 1266.00,-714.00 366.00,186.00" fill="#000" />
+</clipPath>
+<linearGradient id="abr" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#e8effc"/>
+<stop offset="1" stop-color="#d6e2f8"/>
+</linearGradient>
+<linearGradient id="asbr" gradientUnits="userSpaceOnUse" x1="366" y1="186" x2="397.1126983722081" y2="217.1126983722081">
+<stop offset="0%" stop-color="#1A346B" stop-opacity="0.2400"/>
+<stop offset="10%" stop-color="#1A346B" stop-opacity="0.1632"/>
+<stop offset="25%" stop-color="#1A346B" stop-opacity="0.0864"/>
+<stop offset="45%" stop-color="#1A346B" stop-opacity="0.0384"/>
+<stop offset="70%" stop-color="#1A346B" stop-opacity="0.0108"/>
+<stop offset="100%" stop-color="#1A346B" stop-opacity="0.0000"/>
+</linearGradient>
+<clipPath id="acbr">
+<polygon points="366.00,186.00 1266.00,-714.00 2166.00,1086.00 1230.00,1122.00 330.00,222.00" fill="#000" />
+</clipPath>
+<linearGradient id="abl" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#f9fbff"/>
+<stop offset="1" stop-color="#e8effb"/>
+</linearGradient>
+<linearGradient id="asbl" gradientUnits="userSpaceOnUse" x1="330" y1="222" x2="298.8873016277919" y2="253.1126983722081">
+<stop offset="0%" stop-color="#1A346B" stop-opacity="0.2400"/>
+<stop offset="10%" stop-color="#1A346B" stop-opacity="0.1632"/>
+<stop offset="25%" stop-color="#1A346B" stop-opacity="0.0864"/>
+<stop offset="45%" stop-color="#1A346B" stop-opacity="0.0384"/>
+<stop offset="70%" stop-color="#1A346B" stop-opacity="0.0108"/>
+<stop offset="100%" stop-color="#1A346B" stop-opacity="0.0000"/>
+</linearGradient>
+<clipPath id="acbl">
+<polygon points="330.00,222.00 1230.00,1122.00 -570.00,2022.00 -606.00,1086.00 294.00,186.00" fill="#000" />
+</clipPath>
+<linearGradient id="ahole" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#232e49"/>
+<stop offset="1" stop-color="#0c101d"/>
+</linearGradient>
+<clipPath id="ah">
+<polygon points="294.00,186.00 330.00,150.00 366.00,186.00 330.00,222.00" fill="#000" />
+</clipPath>
+<linearGradient id="ah1" gradientUnits="userSpaceOnUse" x1="294" y1="186" x2="300.3639610306789" y2="192.36396103067892">
+<stop offset="0%" stop-color="#000" stop-opacity="0.6000"/>
+<stop offset="10%" stop-color="#000" stop-opacity="0.4080"/>
+<stop offset="25%" stop-color="#000" stop-opacity="0.2160"/>
+<stop offset="45%" stop-color="#000" stop-opacity="0.0960"/>
+<stop offset="70%" stop-color="#000" stop-opacity="0.0270"/>
+<stop offset="100%" stop-color="#000" stop-opacity="0.0000"/>
+</linearGradient>
+<linearGradient id="ah2" gradientUnits="userSpaceOnUse" x1="366" y1="186" x2="359.6360389693211" y2="192.36396103067892">
+<stop offset="0%" stop-color="#000" stop-opacity="0.4500"/>
+<stop offset="10%" stop-color="#000" stop-opacity="0.3060"/>
+<stop offset="25%" stop-color="#000" stop-opacity="0.1620"/>
+<stop offset="45%" stop-color="#000" stop-opacity="0.0720"/>
+<stop offset="70%" stop-color="#000" stop-opacity="0.0203"/>
+<stop offset="100%" stop-color="#000" stop-opacity="0.0000"/>
+</linearGradient>
+</defs>
+<g clip-path="url(#actl)">
+<polygon points="294.00,186.00 -606.00,1086.00 -1506.00,-714.00 -570.00,-750.00 330.00,150.00" fill="url(#atl)" />
+<polygon points="384.00,96.00 -606.00,1086.00 -637.11,1054.89 352.89,64.89" fill="url(#astl)" />
+</g>
+<g clip-path="url(#actr)">
+<polygon points="330.00,150.00 -570.00,-750.00 1230.00,-1650.00 1266.00,-714.00 366.00,186.00" fill="url(#atr)" />
+<polygon points="420.00,240.00 -570.00,-750.00 -538.89,-781.11 451.11,208.89" fill="url(#astr)" />
+</g>
+<g clip-path="url(#acbr)">
+<polygon points="366.00,186.00 1266.00,-714.00 2166.00,1086.00 1230.00,1122.00 330.00,222.00" fill="url(#abr)" />
+<polygon points="276.00,276.00 1266.00,-714.00 1297.11,-682.89 307.11,307.11" fill="url(#asbr)" />
+</g>
+<g clip-path="url(#acbl)">
+<polygon points="330.00,222.00 1230.00,1122.00 -570.00,2022.00 -606.00,1086.00 294.00,186.00" fill="url(#abl)" />
+<polygon points="240.00,132.00 1230.00,1122.00 1198.89,1153.11 208.89,163.11" fill="url(#asbl)" />
+</g>
+<path d="M294.5 186.5 l-900 900" stroke="#fff" stroke-opacity=".9" stroke-width="1"/>
+<path d="M330.5 150.2 l-900 -900" stroke="#fff" stroke-opacity=".9" stroke-width="1"/>
+<path d="M365.5 185.5 l900 -900" stroke="#fff" stroke-opacity=".9" stroke-width="1"/>
+<path d="M329.5 221.8 l900 900" stroke="#fff" stroke-opacity=".9" stroke-width="1"/>
+<polygon points="294.00,186.00 330.00,150.00 366.00,186.00 330.00,222.00" fill="url(#ahole)" />
+<g clip-path="url(#ah)">
+<polygon points="294.00,186.00 330.00,150.00 336.36,156.36 300.36,192.36" fill="url(#ah1)" />
+<polygon points="366.00,186.00 330.00,150.00 323.64,156.36 359.64,192.36" fill="url(#ah2)" />
+</g>
+<path d="M326.75 177.5 L335.25 186 L326.75 194.5" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
