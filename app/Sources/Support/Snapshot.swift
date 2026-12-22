@@ -454,6 +454,10 @@ enum Snapshot {
                     NSLog("Snapshot: no sheet button %@", arg)
                 }
             case "wait": break
+            case "activate":
+                // For pictures of the windows as they look in use.
+                NSApp.activate(ignoringOtherApps: true)
+                (replacement ?? window)()?.makeKeyAndOrderFront(nil)
             case "quit": NSApp.terminate(nil)
             default: NSLog("Snapshot: unknown step %@", step)
             }
