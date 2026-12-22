@@ -42,7 +42,7 @@ targets:
       properties:
         CFBundleDisplayName: Oru
         CFBundleShortVersionString: "0.1"
-        CFBundleVersion: "16"
+        CFBundleVersion: "17"
         # English, the source language, is also the fallback for languages
         # the app does not have. Its strings live in the code rather than in
         # a table, so the languages are declared here.
@@ -280,7 +280,7 @@ targets:
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         CFBundleShortVersionString: "0.1"
-        CFBundleVersion: "16"
+        CFBundleVersion: "17"
         LSMinimumSystemVersion: "26.0"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.FinderSync
@@ -320,7 +320,7 @@ targets:
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         CFBundleShortVersionString: "0.1"
-        CFBundleVersion: "16"
+        CFBundleVersion: "17"
         LSMinimumSystemVersion: "26.0"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.quicklook.preview
@@ -405,7 +405,7 @@ targets:
       properties:
         CFBundleDisplayName: ArcEngine
         CFBundleShortVersionString: "0.1"
-        CFBundleVersion: "16"
+        CFBundleVersion: "17"
         XPCService:
           ServiceType: Application
     settings:
