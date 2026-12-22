@@ -7,7 +7,8 @@
 //!   arc enc <archive> <encoding-id>
 //!   arc u <archive> <request.json> [password-to-open]   (prints UpdateResult;
 //!         ARC_CANCEL=1 cancels at the first progress report)
-//!   arc c <output> <source>... [--pw <password> [--aes]] [--7z [--encrypt-names] [--volume <bytes>]] [--level fast|normal|small] [--mac] [--cancel-midway]
+//!   arc c <output> <source>... [--7z | --format <name>] [--pw <password> [--aes]] [--encrypt-names]
+//!         [--volume <bytes>] [--level store|fast|normal|small] [--mac] [--exact-names] [--cancel-midway]
 //!
 //! ARC_7Z_LIB must point at lib7zarc.dylib (vendor/7zip/build-lib.sh).
 use std::path::Path;
@@ -81,7 +82,8 @@ fn main() {
             let mut sources = Vec::new();
             let mut pw = None;
             let mut aes = false;
-            let mut seven = false;
+            let mut format = ArchiveFormat::Zip;
+            let mut windows_names = true;
             let mut encrypt_names = false;
             let mut volume_size = None;
             let mut cancel_midway = false;
@@ -92,13 +94,19 @@ fn main() {
                 match s.as_str() {
                     "--pw" => pw = it.next().cloned(),
                     "--aes" => aes = true,
-                    "--7z" => seven = true,
+                    "--7z" => format = ArchiveFormat::SevenZ,
+                    "--format" => {
+                        let name = it.next().expect("--format needs a name");
+                        format = serde_json::from_value(name.as_str().into()).expect("format");
+                    }
+                    "--exact-names" => windows_names = false,
                     "--encrypt-names" => encrypt_names = true,
                     "--volume" => volume_size = Some(it.next().expect("--volume needs bytes").parse().expect("bytes")),
                     "--cancel-midway" => cancel_midway = true,
                     "--mac" => keep_mac_metadata = true,
                     "--level" => {
                         level = match it.next().expect("--level needs a value").as_str() {
+                            "store" => Level::Store,
                             "fast" => Level::Fast,
                             "normal" => Level::Normal,
                             "small" => Level::Small,
@@ -111,12 +119,13 @@ fn main() {
             let req = CompressRequest {
                 sources,
                 output: a[2].clone(),
-                format: if seven { ArchiveFormat::SevenZ } else { ArchiveFormat::Zip },
-                encryption: if seven {
-                    None
-                } else {
+                format,
+                encryption: if format == ArchiveFormat::Zip {
                     pw.as_ref().map(|_| if aes { ZipEncryption::Aes256 } else { ZipEncryption::Standard })
+                } else {
+                    None
                 },
+                windows_names,
                 password: pw,
                 encrypt_names,
                 volume_size,

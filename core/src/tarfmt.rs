@@ -1,6 +1,5 @@
 //! tar and compressed tar (gz, bz2, xz, lzma, lz, zst, lz4, br), streamed with the `tar` crate.
 //! Listing reads the whole stream once; extraction streams it again.
-use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
@@ -11,6 +10,7 @@ use crate::error::{ArcError, Result};
 use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, TestResult};
 use crate::select::{plan, Planned};
 use crate::sink::{ensure_space, safe_relative, whole_seconds, Progress, Sink};
+use crate::volumes::Parts;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Codec {
@@ -126,7 +126,7 @@ pub(crate) fn decoder<R: Read + 'static>(codec: Codec, r: R) -> io::Result<Box<d
 
 /// True when the (possibly compressed) stream starts with a tar header.
 pub fn is_tar(path: &Path, codec: Codec) -> Result<bool> {
-    let mut d = decoder(codec, File::open(path)?)?;
+    let mut d = decoder(codec, Parts::open(path))?;
     let mut head = vec![0u8; 512];
     let mut got = 0;
     while got < 512 {
@@ -178,7 +178,19 @@ fn map_read(e: io::Error) -> ArcError {
 
 impl TarBackend {
     pub fn open(path: &Path, codec: Codec) -> Result<Self> {
-        let mut ar = tar::Archive::new(decoder(codec, File::open(path)?)?);
+        let volumes = Parts::list(path).len();
+        Self::read(path, codec).map_err(|e| match e {
+            // Volumes that end too soon lack the next one.
+            ArcError::Truncated(_) if volumes > 1 || path.extension().is_some_and(|e| e == "001") => {
+                let next = Parts::volume(path, volumes + 1);
+                ArcError::MissingVolume(next.file_name().expect("has an extension").to_string_lossy().into_owned())
+            }
+            e => e,
+        })
+    }
+
+    fn read(path: &Path, codec: Codec) -> Result<Self> {
+        let mut ar = tar::Archive::new(decoder(codec, Parts::open(path))?);
         let mut metas = Vec::new();
         for e in ar.entries().map_err(map_read)? {
             let e = e.map_err(map_read)?;
@@ -238,7 +250,7 @@ impl TarBackend {
             entries,
             encoding: self.encoding.clone(),
             editable: false,
-            volumes: 1,
+            volumes: Parts::list(&self.path).len() as u32,
             zip_encryption: None,
             names_encrypted: false,
             comment: None,
@@ -251,18 +263,21 @@ impl TarBackend {
 
     pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {
         let info = self.info();
-        // tar keeps extended attributes in its own headers, not AppleDouble
-        // entries; those are not read yet.
-        let Planned { items, total, meta: _ } = plan(&info.entries, &crate::macmeta::Hidden::default(), req)?;
+        let names: Vec<(String, u32)> = self.metas.iter().enumerate()
+            .filter(|(_, m)| m.junk)
+            .map(|(i, m)| (encoding::decode_name(&m.raw, self.enc_id()).trim_start_matches("./").to_owned(), i as u32))
+            .collect();
+        let hidden = crate::macmeta::Hidden::find(names.iter().map(|(n, i)| (n.as_str(), *i)));
+        let Planned { items, total, meta } = plan(&info.entries, &hidden, req)?;
         let root = Path::new(&req.dest);
         ensure_space(root, total)?;
         let wanted: std::collections::HashMap<u32, PathBuf> = items.into_iter().collect();
         // Progress follows the compressed stream: the whole stream is read even
         // when only a few entries are wanted.
-        let stream_len = std::fs::metadata(&self.path)?.len();
+        let stream_len = Parts::size(&self.path)?;
         let progress = Progress::new(stream_len.max(1), cb);
         let sink = Sink::new(root, req.quarantine_from.as_deref())?;
-        let (counting, pos) = Counting::new(File::open(&self.path)?);
+        let (counting, pos) = Counting::new(Parts::open(&self.path));
         let mut ar = tar::Archive::new(decoder(self.codec, counting)?);
         let mut hardlinks = Vec::new();
         let id = self.enc_id().to_owned();
@@ -296,6 +311,7 @@ impl TarBackend {
         for (rel, target) in hardlinks {
             std::fs::hard_link(root.join(&target), root.join(&rel))?;
         }
+        crate::macmeta::restore(root, &meta)?;
         progress.finish()
     }
 
@@ -304,8 +320,8 @@ impl TarBackend {
     /// read, so only the first damaged file is known.
     pub fn test(&self, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<TestResult> {
         let files = self.metas.iter().filter(|m| m.kind == Kind::File && !m.junk).count() as u64;
-        let progress = Progress::new(std::fs::metadata(&self.path)?.len().max(1), cb);
-        let (counting, pos) = Counting::new(File::open(&self.path)?);
+        let progress = Progress::new(Parts::size(&self.path)?.max(1), cb);
+        let (counting, pos) = Counting::new(Parts::open(&self.path));
         let mut ar = tar::Archive::new(decoder(self.codec, counting)?);
         let mut buf = vec![0u8; 256 * 1024];
         // The outer error is a cancel, the inner one damage.

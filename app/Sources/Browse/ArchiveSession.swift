@@ -3162,6 +3162,7 @@ final class ArchiveSession: ObservableObject {
             encryption: plan.format == .zip && newPassword != nil ? plan.encryption : nil,
             encryptNames: plan.format == .sevenZ && newPassword != nil && plan.encryptNames,
             volumeSize: plan.volumeSize, level: plan.level, keepMacMetadata: plan.keepMacMetadata,
+            windowsNames: !plan.keepMacMetadata,
             // 7z has no place for it.
             comment: plan.format == .zip ? info.comment : nil)
         let original = archiveURL

@@ -10,7 +10,7 @@ use rayon::prelude::*;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::compress::{self, tempfile_in, write_items, Item, Zw};
+use crate::compress::{self, tempfile_in, write_items, Item};
 use crate::encoding;
 use crate::error::{ArcError, Result};
 use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, UpdateRequest, UpdateResult, ZipEncryption, TestResult};
@@ -384,7 +384,7 @@ impl ZipBackend {
         let progress = crate::sink::Progress::new(total.max(1), cb);
         let tmp = tempfile_in(&self.path)?;
         let file = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-        let mut zw: Zw = ZipWriter::new(io::BufWriter::with_capacity(1 << 20, file));
+        let mut zw: ZipWriter<io::BufWriter<fs::File>> = ZipWriter::new(io::BufWriter::with_capacity(1 << 20, file));
         let current = req.password.as_deref();
         let written = (|| -> Result<()> {
             zw.set_raw_comment(self.archive.comment().into())?;
@@ -394,7 +394,7 @@ impl ZipBackend {
                 match step {
                     Step::New(item) => run.push(item),
                     Step::Keep { index, path, is_dir, renamed } => {
-                        write_items(&mut zw, &run, opts, compress::NORMAL_ZIP_LEVEL, parallel, &progress)?;
+                        write_items(&mut zw, &run, opts, Some(compress::NORMAL_ZIP_LEVEL), parallel, &progress)?;
                         run.clear();
                         progress.check()?;
                         let packed = self.metas[index as usize].packed;
@@ -409,7 +409,7 @@ impl ZipBackend {
                         progress.add(packed)?;
                     }
                     Step::Copy { index, path } => {
-                        write_items(&mut zw, &run, opts, compress::NORMAL_ZIP_LEVEL, parallel, &progress)?;
+                        write_items(&mut zw, &run, opts, Some(compress::NORMAL_ZIP_LEVEL), parallel, &progress)?;
                         run.clear();
                         progress.check()?;
                         let packed = self.metas[index as usize].packed;
@@ -422,7 +422,7 @@ impl ZipBackend {
                     }
                 }
             }
-            write_items(&mut zw, &run, opts, compress::NORMAL_ZIP_LEVEL, parallel, &progress)?;
+            write_items(&mut zw, &run, opts, Some(compress::NORMAL_ZIP_LEVEL), parallel, &progress)?;
             let mut inner = zw.finish()?;
             inner.flush()?;
             inner.get_ref().sync_all()?;
@@ -442,7 +442,7 @@ impl ZipBackend {
 /// link, its target.
 #[allow(clippy::too_many_arguments)]
 fn rewrite<R: Read + Seek>(
-    zw: &mut Zw,
+    zw: &mut ZipWriter<io::BufWriter<fs::File>>,
     z: &mut ZipArchive<R>,
     index: u32,
     encrypted: bool,

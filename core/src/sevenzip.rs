@@ -13,6 +13,7 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::os::unix::ffi::OsStrExt;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::io::{Seek, Write};
 use std::sync::{Mutex, OnceLock};
 
 use crate::encoding;
@@ -23,6 +24,7 @@ use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, Protection,
 use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::sink::{ensure_space, FileOut, Progress, Sink, SpaceWatch};
+use crate::volumes::Output;
 
 // ---------------------------------------------------------------------------
 // The shim's C interface (vendor/7zip/shim/arc7.h)
@@ -635,7 +637,7 @@ impl SevenBackend {
                 }
                 let options = CreateOptions { level: crate::compress::NORMAL_7Z_LEVEL, encrypt_names: p.encrypt_names as i32 };
                 let cpw = p.password.as_deref().map(|p| CString::new(p).map_err(ArcError::other)).transpose()?;
-                write_out(Out::File { file, tmp }, cb, |callbacks, st| {
+                write_out(Output::File { file, tmp }, cb, |callbacks, st| {
                     // SAFETY: every pointer is valid for the call; see arc7.h.
                     unsafe {
                         (lib.create_7z)(
@@ -670,7 +672,7 @@ impl SevenBackend {
                 let options = CreateOptions { level: crate::compress::NORMAL_7Z_LEVEL, encrypt_names: self.names_encrypted as i32 };
                 let cpw = password.map(|p| CString::new(p).map_err(ArcError::other)).transpose()?;
                 let handle = self.handle;
-                write_out(Out::File { file, tmp }, cb, |callbacks, st| {
+                write_out(Output::File { file, tmp }, cb, |callbacks, st| {
                     // SAFETY: handle is open; every pointer is valid for the call.
                     unsafe {
                         (lib.update_7z)(
@@ -686,7 +688,7 @@ impl SevenBackend {
                 })?
             }
         };
-        let Out::File { file, tmp } = out else { unreachable!("written to a file") };
+        let Output::File { file, tmp } = out else { unreachable!("written to a file") };
         file.sync_all()?;
         Ok(tmp)
     }
@@ -1190,75 +1192,20 @@ pub struct NewItem {
 
 pub struct Create7z<'a> {
     pub password: Option<&'a str>,
-    /// 7-Zip's 1..9.
+    /// 7-Zip's 0 (only packed) to 9.
     pub level: i32,
     pub encrypt_names: bool,
     pub volume_size: Option<u64>,
 }
 
-/// Where the archive's bytes go: a temporary file renamed into place at
-/// the end, or volumes written under their final names.
-enum Out {
-    File { file: std::fs::File, tmp: PathBuf },
-    Volumes(crate::volumes::Volumes),
-}
-
-impl Out {
-    fn write(&mut self, data: &[u8]) -> std::io::Result<()> {
-        use std::io::Write;
-        match self {
-            Out::File { file, .. } => file.write_all(data),
-            Out::Volumes(v) => v.write_all(data),
-        }
-    }
-
-    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
-        use std::io::Seek;
-        match self {
-            Out::File { file, .. } => file.seek(to),
-            Out::Volumes(v) => v.seek(to),
-        }
-    }
-
-    fn set_size(&mut self, size: u64) -> std::io::Result<()> {
-        match self {
-            Out::File { file, .. } => file.set_len(size),
-            Out::Volumes(v) => v.set_size(size),
-        }
-    }
-
-    fn finish(self, output: &Path) -> Result<Vec<PathBuf>> {
-        match self {
-            Out::File { file, tmp } => {
-                file.sync_all()?;
-                drop(file);
-                std::fs::rename(&tmp, output)?;
-                Ok(vec![output.to_owned()])
-            }
-            Out::Volumes(v) => v.finish(),
-        }
-    }
-
-    fn discard(self) -> Result<()> {
-        match self {
-            Out::File { file, tmp } => {
-                drop(file);
-                std::fs::remove_file(&tmp)?;
-                Ok(())
-            }
-            Out::Volumes(v) => v.discard(),
-        }
-    }
-}
-
 struct CreateCtx<'a> {
-    out: Mutex<Option<Out>>,
+    out: Mutex<Option<Output>>,
     progress: Progress<'a>,
     failure: Mutex<Option<ArcError>>,
 }
 
 impl CreateCtx<'_> {
-    fn with_out<T>(&self, f: impl FnOnce(&mut Out) -> std::io::Result<T>) -> Result<T> {
+    fn with_out<T>(&self, f: impl FnOnce(&mut Output) -> std::io::Result<T>) -> Result<T> {
         let mut out = self.out.lock().expect("out lock");
         let out = out.as_mut().ok_or_else(|| ArcError::Other("7-Zip wrote after the archive was closed".into()))?;
         f(out).map_err(ArcError::from)
@@ -1297,7 +1244,7 @@ extern "C" fn on_create_progress(ctx: *mut c_void, done: u64, total: u64) -> i32
 extern "C" fn on_create_write(ctx: *mut c_void, data: *const u8, len: usize) -> i32 {
     // SAFETY: the shim passes a buffer of `len` bytes valid for this call.
     let slice = unsafe { std::slice::from_raw_parts(data, len) };
-    with_create_ctx(ctx, |c| c.with_out(|o| o.write(slice)))
+    with_create_ctx(ctx, |c| c.with_out(|o| o.write_all(slice)))
 }
 
 extern "C" fn on_create_seek(ctx: *mut c_void, offset: i64, origin: i32, new_position: *mut u64) -> i32 {
@@ -1332,14 +1279,7 @@ pub fn create_7z(
     // its buffer in place.
     let mut keep: Vec<CString> = Vec::new();
     let citems = items.iter().map(|it| c_item(&mut keep, it)).collect::<Result<Vec<_>>>()?;
-    let out = match opts.volume_size {
-        Some(size) => Out::Volumes(crate::volumes::Volumes::new(output, size)?),
-        None => {
-            let tmp = crate::compress::tempfile_in(output)?;
-            let file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&tmp)?;
-            Out::File { file, tmp }
-        }
-    };
+    let out = Output::create(output, opts.volume_size)?;
     let options = CreateOptions { level: opts.level, encrypt_names: opts.encrypt_names as i32 };
     let cpw = opts.password.map(|p| CString::new(p).map_err(|_| ArcError::Other("a name contains a NUL byte".into()))).transpose()?;
     let out = write_out(out, cb, |callbacks, st| {
@@ -1437,10 +1377,10 @@ pub(crate) fn walk_item(i: &WalkItem) -> NewItem {
 /// Runs one of the shim's writers into `out`. On any failure, cancel
 /// included, what was written is removed.
 fn write_out(
-    out: Out,
+    out: Output,
     cb: &(dyn Fn(u64, u64) -> bool + Sync),
     call: impl FnOnce(&CreateCallbacks, &mut Status) -> i32,
-) -> Result<Out> {
+) -> Result<Output> {
     let ctx = CreateCtx {
         out: Mutex::new(Some(out)),
         progress: Progress::new(PROGRESS_SCALE, cb),

@@ -112,6 +112,8 @@ pub enum ZipEncryption {
 #[derive(Debug, Deserialize, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
 pub enum Level {
+    /// Only packed, not compressed.
+    Store,
     Fast,
     Normal,
     Small,
@@ -123,6 +125,14 @@ pub enum ArchiveFormat {
     Zip,
     #[serde(rename = "7z")]
     SevenZ,
+    #[serde(rename = "tar")]
+    Tar,
+    #[serde(rename = "tar.gz")]
+    TarGz,
+    #[serde(rename = "tar.xz")]
+    TarXz,
+    #[serde(rename = "tar.zst")]
+    TarZst,
 }
 
 #[derive(Debug, Deserialize)]
@@ -138,14 +148,16 @@ pub struct CompressRequest {
     pub encryption: Option<ZipEncryption>,
     /// 7z only: encrypt the file list too, so names need the password.
     pub encrypt_names: bool,
-    /// 7z only: split into volumes of this many bytes.
+    /// Split into volumes of this many bytes.
     pub volume_size: Option<u64>,
     pub level: Level,
-    /// 7z only, for a Mac backup: extended attributes (Finder tags, colour
-    /// labels, custom icons…) are stored as AppleDouble entries under
-    /// `__MACOSX/`, names are kept exactly as they are rather than made
-    /// usable on Windows, and .DS_Store files are kept.
+    /// Extended attributes (Finder tags, colour labels, custom icons…) are
+    /// stored as AppleDouble entries, where Apple's own tools put them:
+    /// under `__MACOSX/`, in a tar beside each file. .DS_Store files are kept.
     pub keep_mac_metadata: bool,
+    /// Names Windows cannot use are changed; otherwise every name is kept
+    /// exactly as it is.
+    pub windows_names: bool,
     /// ZIP only: the archive's comment, written as UTF-8 (an archive saved
     /// in another format keeps the one it had).
     pub comment: Option<String>,

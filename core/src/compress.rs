@@ -1,11 +1,12 @@
-//! Creating ZIP files that open everywhere.
+//! Creating archives.
 //!
-//! Always applied: Finder/AppleDouble files are left out, names are NFC and
-//! use look-alike full-width characters where Windows forbids the ASCII ones,
-//! and data that is already compressed is stored rather than deflated.
+//! Always applied: AppleDouble files and system bookkeeping are left out,
+//! and a ZIP stores data that is already compressed rather than deflate it.
+//! Unless asked to keep names exactly, they are NFC and use look-alike
+//! full-width characters where Windows forbids the ASCII ones.
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -19,7 +20,9 @@ use crate::error::{ArcError, Result};
 use crate::macmeta;
 use crate::model::{ArchiveFormat, CompressRequest, CompressResult, Level, ZipEncryption};
 use crate::sevenzip::{self, Create7z, NewItem};
+use crate::tarwrite;
 use crate::sink::Progress;
+use crate::volumes::Output;
 
 /// Files larger than this are streamed one at a time; smaller ones are
 /// compressed in parallel in memory.
@@ -36,8 +39,8 @@ const STORED_EXT: &[&str] = &[
 
 /// Left out of every archive: AppleDouble files (their metadata is read
 /// from the files themselves) and volume bookkeeping. .DS_Store goes too,
-/// unless the archive is a Mac backup.
-fn is_junk(name: &str, keep_mac: bool) -> bool {
+/// unless the archive keeps Mac metadata.
+pub(crate) fn is_junk(name: &str, keep_mac: bool) -> bool {
     (name == ".DS_Store" && !keep_mac) || name.starts_with("._") || name == "__MACOSX"
         || name == ".Spotlight-V100" || name == ".Trashes" || name == ".fseventsd"
 }
@@ -98,7 +101,7 @@ fn dos_time(t: SystemTime) -> zip::DateTime {
 }
 
 /// An I/O error on a source, naming the file (the OS error alone does not).
-fn at(path: &Path) -> impl Fn(io::Error) -> ArcError + '_ {
+pub(crate) fn at(path: &Path) -> impl Fn(io::Error) -> ArcError + '_ {
     move |e| {
         let e = ArcError::from(e);
         match e {
@@ -113,16 +116,18 @@ pub(crate) struct Walk {
     pub(crate) renamed: Vec<(String, String)>,
     /// Lower-cased names already used: Windows and APFS ignore case.
     used: HashMap<String, String>,
-    /// A Mac backup (CompressRequest::keep_mac_metadata).
+    /// CompressRequest::keep_mac_metadata.
     keep_mac: bool,
-    /// For a Mac backup: each item's extended attributes, by archive name.
+    windows_names: bool,
+    /// With `keep_mac`: each item's extended attributes, by archive name.
     meta: Vec<(String, macmeta::Attrs)>,
 }
 
 impl Walk {
-    /// For anything but a Mac backup.
+    /// For what is added to an archive being edited.
     pub(crate) fn plain() -> Walk {
-        Walk { items: Vec::new(), renamed: Vec::new(), used: HashMap::new(), keep_mac: false, meta: Vec::new() }
+        Walk { items: Vec::new(), renamed: Vec::new(), used: HashMap::new(), keep_mac: false,
+               windows_names: true, meta: Vec::new() }
     }
 
     fn add(&mut self, fs_path: &Path, arc_parent: &str) -> Result<()> {
@@ -136,10 +141,9 @@ impl Walk {
         if is_junk(&orig, self.keep_mac) {
             return Ok(());
         }
-        // A backup restores names exactly; anything else must open on Windows.
-        let fixed = if self.keep_mac { orig.clone() } else { windows_safe(&orig) };
+        let fixed = if self.windows_names { windows_safe(&orig) } else { orig.clone() };
         let name = if arc_parent.is_empty() { fixed.clone() } else { format!("{arc_parent}/{fixed}") };
-        if fixed != orig.nfc().collect::<String>() {
+        if self.windows_names && fixed != orig.nfc().collect::<String>() {
             self.renamed.push((orig.clone(), fixed.clone()));
         }
         if let Some(prev) = self.used.insert(name.to_lowercase(), orig.clone()) {
@@ -205,19 +209,19 @@ fn worth_deflating(path: &Path, head: &[u8]) -> bool {
 pub(crate) const NORMAL_ZIP_LEVEL: i64 = 6;
 pub(crate) const NORMAL_7Z_LEVEL: i32 = 5;
 
-fn level(req: &CompressRequest) -> i64 {
+/// Deflate's level; None only packs.
+fn level(req: &CompressRequest) -> Option<i64> {
     match req.level {
-        Level::Fast => 1,
-        Level::Normal => NORMAL_ZIP_LEVEL,
-        Level::Small => 9,
+        Level::Store => None,
+        Level::Fast => Some(1),
+        Level::Normal => Some(NORMAL_ZIP_LEVEL),
+        Level::Small => Some(9),
     }
 }
 
 /// Options borrow the password, hence the lifetime.
 fn options<'a>(req: &'a CompressRequest) -> Result<FileOptions<'a, 'static, ()>> {
-    let base = SimpleFileOptions::default()
-        .compression_method(CompressionMethod::Deflated)
-        .compression_level(Some(level(req)));
+    let base = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     encrypted(base, req.password.as_deref(), req.encryption)
 }
 
@@ -248,12 +252,6 @@ fn validate(req: &CompressRequest) -> Result<()> {
             if req.encrypt_names {
                 return bad("ZIP cannot encrypt file names");
             }
-            if req.volume_size.is_some() {
-                return bad("ZIP volumes are not supported");
-            }
-            if req.keep_mac_metadata {
-                return bad("Mac backups are 7z");
-            }
         }
         ArchiveFormat::SevenZ => {
             if req.comment.is_some() {
@@ -265,10 +263,24 @@ fn validate(req: &CompressRequest) -> Result<()> {
             if req.encrypt_names && req.password.is_none() {
                 return bad("encrypting names needs a password");
             }
-            if req.volume_size == Some(0) {
-                return bad("volume size must be more than 0 bytes");
+        }
+        ArchiveFormat::Tar | ArchiveFormat::TarGz | ArchiveFormat::TarXz | ArchiveFormat::TarZst => {
+            if req.password.is_some() || req.encryption.is_some() || req.encrypt_names {
+                return bad("tar has no encryption");
+            }
+            if req.comment.is_some() {
+                return bad("tar has no comment");
+            }
+            match (req.format, req.level) {
+                (ArchiveFormat::Tar, Level::Store) | (ArchiveFormat::TarGz, _) => {}
+                (ArchiveFormat::Tar, _) => return bad("plain tar does not compress"),
+                (_, Level::Store) => return bad("xz and zstd always compress"),
+                _ => {}
             }
         }
+    }
+    if req.volume_size == Some(0) {
+        return bad("volume size must be more than 0 bytes");
     }
     Ok(())
 }
@@ -280,6 +292,7 @@ pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -
         renamed: Vec::new(),
         used: HashMap::new(),
         keep_mac: req.keep_mac_metadata,
+        windows_names: req.windows_names,
         meta: Vec::new(),
     };
     for s in &req.sources {
@@ -297,19 +310,23 @@ pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -
     }
     let total: u64 = walk.items.iter().map(|i| if let Item::File { size, .. } = i { *size } else { 0 }).sum();
     let progress = Progress::new(total.max(1), cb);
-    let opts = options(req)?;
-    let tmp = tempfile_in(out)?;
-    // The crate's parallel path cannot encrypt; encrypted archives are written
-    // one file at a time.
-    let parallel = req.password.is_none();
-    let result = write_all(&walk.items, opts, level(req), parallel, req.comment.as_deref(), &tmp, &progress);
+    let mut to = Output::create(out, req.volume_size)?;
+    let result = if req.format == ArchiveFormat::Zip {
+        write_zip(&mut to, req, &walk, &progress)
+    } else {
+        tarwrite::write(&mut to, req.format, req.level, &walk.items, &walk.meta, &progress)
+    };
     if let Err(e) = result {
-        fs::remove_file(&tmp)?;
+        to.discard()?;
         return Err(e);
     }
-    fs::rename(&tmp, out)?;
+    let outputs = to.finish(out)?;
     progress.finish()?;
-    Ok(CompressResult { renamed: walk.renamed, files, outputs: vec![req.output.clone()] })
+    Ok(CompressResult {
+        renamed: walk.renamed,
+        files,
+        outputs: outputs.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+    })
 }
 
 fn compress_7z(
@@ -322,6 +339,7 @@ fn compress_7z(
     const S_IFREG: u32 = 0o100000;
     let mut new_items: Vec<NewItem> = items.iter().map(sevenzip::walk_item).collect();
     let level = match req.level {
+        Level::Store => 0,
         Level::Fast => 1,
         Level::Normal => NORMAL_7Z_LEVEL,
         Level::Small => 9,
@@ -379,42 +397,39 @@ pub fn tempfile_in(out: &Path) -> Result<PathBuf> {
     Err(ArcError::Other("cannot pick a temporary file name".into()))
 }
 
-fn write_all<'a>(
-    items: &[Item],
-    opts: FileOptions<'a, 'static, ()>,
-    level: i64,
-    parallel: bool,
-    comment: Option<&str>,
-    tmp: &Path,
-    progress: &Progress,
-) -> Result<()> {
-    let f = File::create(tmp)?;
-    let mut zw = ZipWriter::new(io::BufWriter::with_capacity(1 << 20, f));
-    if let Some(c) = comment {
-        zw.set_comment(c)?;
+fn write_zip(out: &mut Output, req: &CompressRequest, walk: &Walk, progress: &Progress) -> Result<()> {
+    let opts = options(req)?;
+    let mut zw = ZipWriter::new(io::BufWriter::with_capacity(1 << 20, out));
+    if let Some(c) = &req.comment {
+        zw.set_comment(c.as_str())?;
     }
-    write_items(&mut zw, items, opts, level, parallel, progress)?;
-    let mut inner = zw.finish()?;
-    inner.flush()?;
-    inner.get_ref().sync_all()?;
+    // The crate's parallel path cannot encrypt; encrypted archives are written
+    // one file at a time.
+    write_items(&mut zw, &walk.items, opts, level(req), req.password.is_none(), progress)?;
+    let now = dos_time(SystemTime::now());
+    for (name, attrs) in &walk.meta {
+        let Some(bytes) = macmeta::encode(attrs)? else { continue };
+        progress.check()?;
+        zw.start_file(macmeta::companion_path(name), opts.unix_permissions(0o644).last_modified_time(now))?;
+        zw.write_all(&bytes)?;
+    }
+    zw.finish()?.flush()?;
     Ok(())
 }
 
 /// Adds `items` to `zw`, reading files as they go.
-pub(crate) type Zw = ZipWriter<io::BufWriter<File>>;
-
-pub(crate) fn write_items<'a>(
-    zw: &mut Zw,
+pub(crate) fn write_items<'a, W: Write + Seek + Send>(
+    zw: &mut ZipWriter<W>,
     items: &[Item],
     opts: FileOptions<'a, 'static, ()>,
-    level: i64,
+    level: Option<i64>,
     parallel: bool,
     progress: &Progress,
 ) -> Result<()> {
     let mut batch: Vec<(&str, FileOptions<'a, 'static, ()>, Vec<u8>)> = Vec::new();
     let mut batch_bytes = 0u64;
 
-    let flush = |zw: &mut Zw, batch: &mut Vec<(&str, FileOptions<'a, 'static, ()>, Vec<u8>)>| -> Result<()> {
+    let flush = |zw: &mut ZipWriter<W>, batch: &mut Vec<(&str, FileOptions<'a, 'static, ()>, Vec<u8>)>| -> Result<()> {
         if batch.is_empty() {
             return Ok(());
         }
@@ -437,10 +452,10 @@ pub(crate) fn write_items<'a>(
                 let mut src = File::open(path).map_err(at(path))?;
                 let mut head = vec![0u8; (*size).min(64 * 1024) as usize];
                 src.read_exact(&mut head)?;
-                let method = if worth_deflating(path, &head) { CompressionMethod::Deflated } else { CompressionMethod::Stored };
+                let method = if level.is_some() && worth_deflating(path, &head) { CompressionMethod::Deflated } else { CompressionMethod::Stored };
                 let o = opts
                     .compression_method(method)
-                    .compression_level(if method == CompressionMethod::Stored { None } else { Some(level) })
+                    .compression_level(if method == CompressionMethod::Stored { None } else { level })
                     .unix_permissions(*mode)
                     .last_modified_time(dos_time(*mtime))
                     .large_file(*size >= u32::MAX as u64 - (1 << 20));
@@ -488,5 +503,60 @@ mod tests {
         assert_eq!(windows_safe("draft."), "draft．");
         // macOS stores Finder's "/" as ":" on disk.
         assert_eq!(windows_safe("a:b"), "a：b");
+    }
+
+    fn request(source: &Path, output: &Path, format: &str, more: serde_json::Value) -> CompressRequest {
+        let mut r = serde_json::json!({
+            "sources": [source], "output": output, "format": format, "encrypt_names": false,
+            "level": if format == "tar" { "store" } else { "fast" },
+            "keep_mac_metadata": false, "windows_names": false,
+        });
+        r.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        serde_json::from_value(r).unwrap()
+    }
+
+    /// Everything Oru writes comes back as it was, whole or in volumes.
+    #[test]
+    fn every_format_round_trips() {
+        crate::sevenzip::tests::load_test_library();
+        let t = tempfile::tempdir().unwrap();
+        let source = t.path().join("资料");
+        fs::create_dir(&source).unwrap();
+        let text: String = (0..60_000).map(|n| format!("{n}\n")).collect();
+        let long = "n".repeat(150);
+        fs::write(source.join("a:b.txt"), &text).unwrap();
+        fs::write(source.join(&long), "long").unwrap();
+        fs::write(source.join("run.sh"), "x").unwrap();
+        fs::set_permissions(source.join("run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink("run.sh", source.join("link")).unwrap();
+        for format in ["zip", "7z", "tar", "tar.gz", "tar.xz", "tar.zst"] {
+            for volume in [None, Some(2_000u64)] {
+                let dir = tempfile::tempdir().unwrap();
+                let out = dir.path().join("a").with_extension(format);
+                let req = request(&source, &out, format, serde_json::json!({ "volume_size": volume, "keep_mac_metadata": true }));
+                let first = PathBuf::from(&compress(&req, &|_, _| true).unwrap().outputs[0]);
+                assert_eq!(first.extension().unwrap() == "001", volume.is_some(), "{format}");
+                let mut archive = crate::archive::Archive::open(&first, None).unwrap();
+                let to = dir.path().join("out");
+                fs::create_dir(&to).unwrap();
+                let req = serde_json::from_value(serde_json::json!({ "dest": to, "rename_case_collisions": false })).unwrap();
+                archive.extract(&req, &|_, _| true, &|_| true).unwrap();
+                let got = to.join("资料");
+                assert_eq!(fs::read_to_string(got.join("a:b.txt")).unwrap(), text, "{format}");
+                assert_eq!(fs::read_to_string(got.join(&long)).unwrap(), "long");
+                assert_eq!(fs::metadata(got.join("run.sh")).unwrap().permissions().mode() & 0o777, 0o755);
+                assert_eq!(fs::read_link(got.join("link")).unwrap(), Path::new("run.sh"));
+            }
+        }
+    }
+
+    #[test]
+    fn a_cancelled_tar_leaves_nothing() {
+        let t = tempfile::tempdir().unwrap();
+        let source = t.path().join("a.bin");
+        fs::write(&source, vec![7u8; 3 << 20]).unwrap();
+        let req = request(&source, &t.path().join("a.tar.gz"), "tar.gz", serde_json::json!({}));
+        assert!(matches!(compress(&req, &|done, _| done == 0), Err(ArcError::Cancelled)));
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 1);
     }
 }

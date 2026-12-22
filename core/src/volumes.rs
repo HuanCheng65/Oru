@@ -3,7 +3,7 @@
 //! Formats that seek back to rewrite a header (7z writes its start header
 //! last) need every volume writable until the end, so all stay open.
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use crate::error::{ArcError, Result};
@@ -140,10 +140,132 @@ impl Seek for Volumes {
     }
 }
 
+/// Reads a file, or from its first volume (`.001`) all of them as one stream.
+pub struct Parts {
+    paths: std::vec::IntoIter<PathBuf>,
+    current: Option<File>,
+}
+
+impl Parts {
+    /// The file, or the volumes up to the first one missing.
+    pub fn list(path: &Path) -> Vec<PathBuf> {
+        if path.extension().is_none_or(|e| e != "001") {
+            return vec![path.to_owned()];
+        }
+        (1..).map(|n| Self::volume(path, n)).take_while(|p| p.exists()).collect()
+    }
+
+    /// Volume `n` of the set `path` belongs to.
+    pub fn volume(path: &Path, n: usize) -> PathBuf {
+        path.with_extension(format!("{n:03}"))
+    }
+
+    pub fn open(path: &Path) -> Parts {
+        Parts { paths: Self::list(path).into_iter(), current: None }
+    }
+
+    /// Bytes in all of them.
+    pub fn size(path: &Path) -> io::Result<u64> {
+        Self::list(path).iter().map(|p| Ok(fs::metadata(p)?.len())).sum()
+    }
+}
+
+impl Read for Parts {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        loop {
+            if let Some(f) = &mut self.current {
+                let n = f.read(buf)?;
+                if n > 0 || buf.is_empty() {
+                    return Ok(n);
+                }
+            }
+            match self.paths.next() {
+                Some(p) => self.current = Some(File::open(p)?),
+                None => return Ok(0),
+            }
+        }
+    }
+}
+
+/// Where an archive's bytes go: a temporary file renamed into place at the
+/// end, or volumes written under their final names.
+pub enum Output {
+    File { file: File, tmp: PathBuf },
+    Volumes(Volumes),
+}
+
+impl Output {
+    pub fn create(output: &Path, volume_size: Option<u64>) -> Result<Output> {
+        Ok(match volume_size {
+            Some(size) => Output::Volumes(Volumes::new(output, size)?),
+            None => {
+                let tmp = crate::compress::tempfile_in(output)?;
+                let file = OpenOptions::new().read(true).write(true).create_new(true).open(&tmp)?;
+                Output::File { file, tmp }
+            }
+        })
+    }
+
+    pub fn set_size(&mut self, size: u64) -> io::Result<()> {
+        match self {
+            Output::File { file, .. } => file.set_len(size),
+            Output::Volumes(v) => v.set_size(size),
+        }
+    }
+
+    /// The files written.
+    pub fn finish(self, output: &Path) -> Result<Vec<PathBuf>> {
+        match self {
+            Output::File { file, tmp } => {
+                file.sync_all()?;
+                drop(file);
+                fs::rename(&tmp, output)?;
+                Ok(vec![output.to_owned()])
+            }
+            Output::Volumes(v) => v.finish(),
+        }
+    }
+
+    pub fn discard(self) -> Result<()> {
+        match self {
+            Output::File { file, tmp } => {
+                drop(file);
+                fs::remove_file(&tmp)?;
+                Ok(())
+            }
+            Output::Volumes(v) => v.discard(),
+        }
+    }
+}
+
+impl Write for Output {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        match self {
+            Output::File { file, .. } => file.write(data),
+            Output::Volumes(v) => v.write(data),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Output::File { file, .. } => file.flush(),
+            Output::Volumes(v) => v.flush(),
+        }
+    }
+}
+
+impl Seek for Output {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        match self {
+            Output::File { file, .. } => file.seek(to),
+            Output::Volumes(v) => v.seek(to),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
 
     fn joined(paths: &[PathBuf]) -> Vec<u8> {
         let mut all = Vec::new();

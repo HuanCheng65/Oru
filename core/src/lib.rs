@@ -14,6 +14,7 @@ pub mod sevenzip;
 pub mod sink;
 pub mod streamfmt;
 pub mod tarfmt;
+mod tarwrite;
 pub mod update;
 pub mod volumes;
 pub mod zipfmt;

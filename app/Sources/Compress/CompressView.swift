@@ -298,6 +298,7 @@ final class CompressModel: ObservableObject {
             volumeSize: splits ? UInt64(volumeMB) * 1_000_000 : nil,
             level: level,
             keepMacMetadata: preset == .backup && format == .sevenZ,
+            windowsNames: preset != .backup,
             comment: nil)
         let sink = ProgressSink { [weak self] p in
             Task { @MainActor in

@@ -129,9 +129,10 @@ struct CompressRequest: Encodable {
     /// 7z only: split into volumes of this many bytes.
     var volumeSize: UInt64?
     var level: Level
-    /// 7z only: a Mac backup, keeping extended attributes (Finder tags,
-    /// labels, icons), exact names and .DS_Store.
+    /// Keeps extended attributes (Finder tags, labels, icons) and .DS_Store.
     var keepMacMetadata: Bool
+    /// Changes names Windows cannot use; otherwise all are kept exactly.
+    var windowsNames: Bool
     /// ZIP only: the archive's comment (存储为… keeps the one it had).
     var comment: String?
 }

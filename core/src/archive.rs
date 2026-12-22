@@ -37,11 +37,17 @@ impl Archive {
     pub fn open(path: &Path, password: Option<&str>) -> Result<Archive> {
         let h = head(path)?;
         let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        // Byte-split volumes (.001) and multi-disk ZIPs: only 7-Zip joins them.
-        if name.ends_with(".001") {
+        // Byte-split volumes: a tar in them is read here in one step, 7-Zip
+        // joins the rest.
+        if let Some(whole) = name.strip_suffix(".001") {
+            let codec = Codec::sniff(&h, whole);
+            if tarfmt::is_tar(path, codec)? {
+                return Ok(Archive::Tar(TarBackend::open(path, codec)?));
+            }
             return Ok(Archive::Seven(SevenBackend::open(path, password)?));
         }
         if h.starts_with(b"PK\x03\x04") || h.starts_with(b"PK\x05\x06") || h.starts_with(b"PK\x07\x08") {
+            // Only 7-Zip joins these.
             if zipfmt::is_multi_disk(path) {
                 return Ok(Archive::Seven(SevenBackend::open(path, password)?));
             }
@@ -157,6 +163,7 @@ mod tests {
             let req = serde_json::from_value(serde_json::json!({
                 "sources": [dir.join("a.bin"), dir.join("b.bin")], "output": out, "format": format,
                 "encrypt_names": false, "level": "fast", "keep_mac_metadata": false,
+                "windows_names": true,
             }))
             .unwrap();
             crate::compress::compress(&req, &|_, _| true).unwrap();
