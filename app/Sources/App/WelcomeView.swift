@@ -129,7 +129,7 @@ struct WelcomeView: View {
     private func quickLookStatus(_ s: ExtensionStatus) -> String {
         guard s.quickLookOn else { return String(localized: "Off") }
         guard !s.otherArchivePreviews.isEmpty else { return String(localized: "On") }
-        return String(localized: "\(s.otherArchivePreviews.formatted(.list(type: .and))) also preview archives")
+        return String(localized: "Also provided by \(s.otherArchivePreviews.formatted(.list(type: .and)))")
     }
 
     private func systemSettingsButton(_ title: String) -> some View {

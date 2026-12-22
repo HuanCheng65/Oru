@@ -261,7 +261,7 @@ final class CompressModel: ObservableObject {
                     try FileManager.default.trashItem(at: url, resultingItemURL: nil)
                 }
             } catch {
-                phase = .problem(.init(title: String(localized: "Can’t Compress"), message: nil, detail: error.localizedDescription))
+                phase = .problem(.init(title: String(localized: "Can’t compress"), message: nil, detail: error.localizedDescription))
                 return
             }
             run(to: output)
@@ -285,7 +285,7 @@ final class CompressModel: ObservableObject {
         do {
             staging = try Placement.makeCompressStaging(for: out)
         } catch {
-            phase = .problem(.init(title: String(localized: "Can’t Compress"), message: nil, detail: error.localizedDescription))
+            phase = .problem(.init(title: String(localized: "Can’t compress"), message: nil, detail: error.localizedDescription))
             return
         }
         let req = CompressRequest(
@@ -359,19 +359,19 @@ final class CompressModel: ObservableObject {
 
     static func problem(for error: Error) -> ArchiveSession.Problem {
         guard let e = error as? EngineError else {
-            return .init(title: String(localized: "Can’t Compress"), message: nil, detail: String(describing: error))
+            return .init(title: String(localized: "Can’t compress"), message: nil, detail: String(describing: error))
         }
         let detail = [e.kind.rawValue, e.detail].compactMap { $0 }.joined(separator: ": ")
         switch e.kind {
         case .nameCollision:
-            return .init(title: String(localized: "Can’t Compress"), message: String(localized: "Two files would get the same name once made usable on Windows."), detail: detail)
+            return .init(title: String(localized: "Can’t compress"), message: String(localized: "Two files would have the same name after being renamed to work on Windows."), detail: detail)
         case .diskFull:
-            return .init(title: String(localized: "Can’t Compress"), message: String(localized: "There isn’t enough disk space."), detail: detail)
+            return .init(title: String(localized: "Can’t compress"), message: String(localized: "There isn’t enough disk space."), detail: detail)
         case .serviceLost:
             // The engine service ended mid-call; a fresh one starts on retry.
-            return .init(title: String(localized: "Can’t Compress"), message: String(localized: "Something went wrong while compressing. You can try again."), detail: detail)
+            return .init(title: String(localized: "Can’t compress"), message: String(localized: "Something went wrong while compressing. You can try again."), detail: detail)
         default:
-            return .init(title: String(localized: "Can’t Compress"), message: nil, detail: detail)
+            return .init(title: String(localized: "Can’t compress"), message: nil, detail: detail)
         }
     }
 

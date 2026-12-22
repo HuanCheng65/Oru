@@ -126,7 +126,7 @@ private struct FormatSettings: View {
                     Text(row.format.extensions.map { "." + $0 }.joined(separator: " "))
                         .foregroundStyle(.secondary)
                 }
-                TableColumn("Opens In") { row in
+                TableColumn("Opens With") { row in
                     // A row Oru wholly holds is already shown by its checkbox.
                     Text(row.handling.isOru ? "" : row.handling.apps.formatted(.list(type: .and)))
                         .foregroundStyle(.secondary)

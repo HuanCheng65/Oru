@@ -791,7 +791,7 @@ private struct Footer: View {
                 Spacer()
                 Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button("Extract with Numbers") { session.extractRenamingCaseCollisions() }
+                Button("Extract and Rename") { session.extractRenamingCaseCollisions() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .license:
