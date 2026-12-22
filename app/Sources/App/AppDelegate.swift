@@ -27,6 +27,8 @@ final class AppState: ObservableObject {
     @Published private(set) var canSave = false
     /// 设置密码… applies: the opened file is shown and can be edited.
     @Published private(set) var canSetPassword = false
+    /// 测试压缩包 applies, in either kind of window.
+    @Published private(set) var canTest = false
     /// 存储为… applies: any archive in a workspace.
     @Published private(set) var canSaveAs = false
     /// Edits are refused for the format alone: the editing commands stay
@@ -54,6 +56,8 @@ final class AppState: ObservableObject {
         if password != canSetPassword { canSetPassword = password }
         let saveAs = workspace && keySession?.canSaveAs == true
         if saveAs != canSaveAs { canSaveAs = saveAs }
+        let test = keySession?.canTest ?? false
+        if test != canTest { canTest = test }
         let explains = workspace && keySession?.explainsReadOnly == true
         if explains != explainsReadOnly { explainsReadOnly = explains }
         let count = keySession?.selection.count ?? 0

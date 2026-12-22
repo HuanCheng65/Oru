@@ -376,6 +376,20 @@ enum Engine {
         _ = try decode(envelope, as: Nothing.self)
     }
 
+    /// Reads the whole archive and writes nothing.
+    static func test(_ h: ArchiveHandle, password: String?, sink: ProgressSink) throws -> TestResult {
+        let client = EngineClient.shared
+        let envelope = try client.operation(sink) { op in
+            try client.call(h) { proxy, reply in
+                proxy.test(handle: h.id, password: password, operation: op, reply: reply)
+            }.0
+        }
+        guard let r = try decode(envelope, as: TestResult.self) else {
+            throw EngineError(.other, "test returned nothing")
+        }
+        return r
+    }
+
     static func update(_ h: ArchiveHandle, _ req: UpdateRequest, sink: ProgressSink) throws -> UpdateResult {
         let json = try encoder.encode(req)
         let client = EngineClient.shared

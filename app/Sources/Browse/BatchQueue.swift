@@ -125,7 +125,7 @@ final class BatchQueue: ObservableObject {
             end(id)
         case .license:
             hold(id, .license)
-        case .saving, .installing, .appRunning, .installDenied, .installed, .installedFonts, .ejectBusy:
+        case .saving, .testing, .tested, .installing, .appRunning, .installDenied, .installed, .installedFonts, .ejectBusy:
             preconditionFailure("a batch only extracts: \(phase)")
         }
     }

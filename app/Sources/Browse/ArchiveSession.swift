@@ -75,6 +75,9 @@ final class ArchiveSession: ObservableObject {
         case extracting(Double)
         /// Writing the edited archive; the progress of that.
         case saving(Double)
+        case testing(Double)
+        /// 测试 is done, for the archive of this name.
+        case tested(TestResult, name: String)
         /// A file of unknown size would leave less than `Engine.spaceFloor`
         /// free; the extraction waits for an answer. `progress` is where it stopped.
         case lowSpace(free: UInt64, progress: Double)
@@ -237,6 +240,8 @@ final class ArchiveSession: ObservableObject {
         case save(to: URL?)
         /// 存储为… made anew needs the password to read every file.
         case saveAs(SaveAsPlan)
+        /// 测试压缩包 reads every file.
+        case test
     }
 
     /// The password asked for now is for saving the edits.
@@ -258,6 +263,12 @@ final class ArchiveSession: ObservableObject {
     /// The password asked for is for installing.
     var isPasswordToInstall: Bool {
         if case .install = pending { return true }
+        return false
+    }
+
+    /// The password asked for is for testing.
+    var isPasswordToTest: Bool {
+        if case .test = pending { return true }
         return false
     }
 
@@ -1102,6 +1113,57 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
+    // MARK: - Testing
+
+    /// 测试压缩包 applies to the archive shown. A disk image is left out: its
+    /// files carry no checksums of their own to test them by.
+    var canTest: Bool {
+        guard case .browsing = phase, let l = current else { return false }
+        return l.disk == nil
+    }
+
+    /// Checks the archive shown, as it is saved.
+    func test() {
+        guard canTest, let l = current else { return }
+        if needsPassword(nil) {
+            pending = .test
+            phase = .password(wrong: false)
+            return
+        }
+        let sink = ProgressSink { [weak self] p in
+            Task { @MainActor in
+                guard let self, case .testing = self.phase else { return }
+                self.phase = .testing(p)
+            }
+        }
+        self.sink = sink
+        phase = .testing(0)
+        let (handle, password, name) = (l.handle, l.password, l.title)
+        thumbnails.hold()
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Engine.test(handle, password: password, sink: sink) }
+            sink.markFinished()
+            await MainActor.run { self.didTest(r, name: name) }
+        }
+    }
+
+    private func didTest(_ r: Result<TestResult, Error>, name: String) {
+        thumbnails.release()
+        sink = nil
+        switch r {
+        case .success(let result):
+            // A damaged file may also be one the password does not fit.
+            if levels.count == 1, result.isGood { rememberIfAsked(current?.password) }
+            phase = .tested(result, name: name)
+        case .failure(let e as EngineError) where e.kind == .cancelled:
+            phase = .browsing
+        case .failure(let e as EngineError) where e.kind == .wrongPassword || e.kind == .needPassword:
+            askPassword(after: e, for: .test)
+        case .failure(let e):
+            phase = .problem(Self.problem(for: e, name: name, archive: self.archiveURL))
+        }
+    }
+
     /// The password did not open the data, or there was none: asks for it,
     /// then goes on with `retry`.
     private func askPassword(after error: EngineError, for retry: Pending) {
@@ -1189,6 +1251,9 @@ final class ArchiveSession: ObservableObject {
         case .install:
             phase = .browsing
             install()
+        case .test:
+            phase = .browsing
+            test()
         case .save(let to):
             phase = .browsing
             save(to: to)
@@ -1212,7 +1277,7 @@ final class ArchiveSession: ObservableObject {
 
     func cancel() {
         switch phase {
-        case .extracting, .saving:
+        case .extracting, .saving, .testing:
             sink?.cancel()
         case .lowSpace(_, let p):
             phase = .extracting(p)
@@ -1254,7 +1319,7 @@ final class ArchiveSession: ObservableObject {
                 installAttempt += 1
                 phase = .browsing
             }
-        case .appRunning, .installDenied:
+        case .appRunning, .installDenied, .tested:
             phase = .browsing
         case .installed, .installedFonts:
             finishInstalling()

@@ -51,7 +51,7 @@ struct MiniWindowView: View {
 
     private var standsAlone: Bool {
         switch session.phase {
-        case .problem, .license, .installed, .installedFonts: return true
+        case .problem, .license, .installed, .installedFonts, .tested: return true
         default: return false
         }
     }
@@ -70,6 +70,8 @@ struct MiniWindowView: View {
         case .problem(let p):
             MessageView(symbol: "exclamationmark", tint: .orange,
                         title: p.title, message: p.message, detail: p.detail)
+        case .tested(let result, let name):
+            TestedView(result: result, name: name)
         case .lowSpace(let free, _):
             MessageView(symbol: "externaldrive.badge.exclamationmark", tint: .orange,
                         title: String(localized: "Your disk is almost full"),
@@ -102,7 +104,7 @@ struct MiniWindowView: View {
                             String(localized: "\(app.name) is installed. \(Format.quoted($0)) is using a file on the disk image; quit it, then eject again.")
                         } ?? String(localized: "\(app.name) is installed. Something is still using a file on the disk image."),
                         detail: nil)
-        case .browsing, .extracting, .saving, .installing:
+        case .browsing, .extracting, .saving, .testing, .installing:
             if !inSheet { Browser(session: session) }
         }
     }
@@ -177,7 +179,7 @@ private struct Header: View {
     private var showsBrowserControls: Bool {
         if inSheet { return false }
         switch session.phase {
-        case .browsing, .extracting, .saving, .installing: return session.current != nil
+        case .browsing, .extracting, .saving, .testing, .installing: return session.current != nil
         default: return false
         }
     }
@@ -430,7 +432,7 @@ private struct Browser: View {
 
     private var isExtracting: Bool {
         switch session.phase {
-        case .extracting, .saving, .lowSpace, .installing: return true
+        case .extracting, .saving, .testing, .lowSpace, .installing: return true
         default: return false
         }
     }
@@ -698,6 +700,49 @@ private struct MessageView: View {
     }
 }
 
+/// What 测试压缩包 found: the damaged files by name.
+private struct TestedView: View {
+    let result: TestResult
+    let name: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if result.isGood {
+                MessageView(symbol: "checkmark", tint: .secondary,
+                            title: String(localized: "No damage found in \(Format.quoted(name))"), message: nil, detail: nil)
+            } else {
+                MessageView(symbol: "exclamationmark", tint: .orange,
+                            title: String(localized: "\(Format.quoted(name)) is damaged"), message: message, detail: nil)
+            }
+            if !result.damaged.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(result.damaged.enumerated()), id: \.offset) { _, path in
+                            Text(verbatim: path)
+                                .font(.system(size: 12))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(path)
+                                .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+                        }
+                    }
+                    .textSelection(.enabled)
+                }
+                .frame(height: CGFloat(min(result.damaged.count, 8)) * Self.rowHeight)
+                .padding(EdgeInsets(top: 0, leading: 72, bottom: 14, trailing: 22))
+            }
+        }
+    }
+
+    private static let rowHeight: CGFloat = 20
+
+    private var message: String {
+        if result.damaged.isEmpty { return String(localized: "The damaged files can’t be identified.") }
+        if result.stopped { return String(localized: "Files after this one can’t be checked.") }
+        return String(localized: "\(result.damaged.count) damaged files")
+    }
+}
+
 // MARK: - Footer
 
 private struct Footer: View {
@@ -746,9 +791,13 @@ private struct Footer: View {
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 }
-            case .extracting(let p), .saving(let p), .installing(let p):
+            case .extracting(let p), .saving(let p), .testing(let p), .installing(let p):
                 if case .installing = session.phase {
                     Text("Installing…")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                } else if case .testing = session.phase {
+                    Text("Testing…")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -770,7 +819,7 @@ private struct Footer: View {
                 Spacer()
                 Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button(wrong ? String(localized: "Try Again") : session.isPasswordToOpen ? String(localized: "Open") : session.isPasswordForSave ? String(localized: "Save") : session.isPasswordToInstall ? String(localized: "Install") : String(localized: "Extract")) {
+                Button(wrong ? String(localized: "Try Again") : session.isPasswordToOpen ? String(localized: "Open") : session.isPasswordForSave ? String(localized: "Save") : session.isPasswordToInstall ? String(localized: "Install") : session.isPasswordToTest ? String(localized: "Test") : String(localized: "Extract")) {
                     NotificationCenter.default.post(name: .submitPassword, object: session)
                 }
                 .buttonStyle(.borderedProminent)
@@ -833,7 +882,7 @@ private struct Footer: View {
                 Button("Try Again") { session.retryEject() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-            case .problem:
+            case .problem, .tested:
                 Spacer()
                 Button { session.cancel() } label: { Text("OK").frame(minWidth: 36) }
                     .buttonStyle(.borderedProminent)

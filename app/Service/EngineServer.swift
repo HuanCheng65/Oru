@@ -74,6 +74,25 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
         }
     }
 
+    func test(handle: Int64, password: String?, operation: Int64, reply: @escaping (Data) -> Void) {
+        work.async {
+            guard let h = self.handle(handle) else { reply(Self.unknownHandle(handle)); return }
+            let op = Unmanaged.passRetained(Operation(id: operation, server: self))
+            defer { op.release() }
+            self.start(operation)
+            h.lock.lock()
+            let raw = if let password {
+                password.withCString { arc_test(h.ptr, $0, progressCallback, op.toOpaque()) }
+            } else {
+                arc_test(h.ptr, nil, progressCallback, op.toOpaque())
+            }
+            h.lock.unlock()
+            // Nothing was written, so a lost app leaves nothing behind.
+            _ = self.finish(operation)
+            reply(Self.take(raw))
+        }
+    }
+
     func compress(request: Data, operation: Int64, reply: @escaping (Data) -> Void) {
         work.async {
             let op = Unmanaged.passRetained(Operation(id: operation, server: self))

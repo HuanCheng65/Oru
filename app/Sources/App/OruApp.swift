@@ -65,6 +65,8 @@ struct EditCommands: Commands {
             Divider()
             Button("Set Password…") { state.keyWorkspace?.askPassword() }
                 .disabled(!state.canSetPassword)
+            Button("Test Archive") { state.keySession?.test() }
+                .disabled(!state.canTest)
         }
     }
 }

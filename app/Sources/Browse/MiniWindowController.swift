@@ -210,7 +210,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         guard pendingReveal != nil else { return }
         if !force {
             switch session.phase {
-            case .loading, .extracting, .saving, .installing: return
+            case .loading, .extracting, .saving, .testing, .installing: return
             default: break
             }
         }

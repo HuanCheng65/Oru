@@ -50,6 +50,17 @@ struct ArchiveInfo: Decodable {
     enum ZipEncryption: String, Decodable { case standard, aes256 }
 }
 
+/// What reading every file of an archive showed.
+struct TestResult: Decodable, Equatable {
+    let files: UInt64
+    /// Paths of the damaged files.
+    let damaged: [String]
+    /// Reading stopped at the last of `damaged`: what follows is not known.
+    let stopped: Bool
+
+    var isGood: Bool { damaged.isEmpty && !stopped }
+}
+
 struct UpdateResult: Decodable {
     /// The edited archive: a hidden file beside the original.
     let output: String

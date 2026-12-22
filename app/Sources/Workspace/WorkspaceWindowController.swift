@@ -285,7 +285,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     private var needsCard: Bool {
         switch session.phase {
-        case .password, .extracting, .saving, .lowSpace, .conflict, .caseCollision, .problem,
+        case .password, .extracting, .saving, .testing, .tested, .lowSpace, .conflict, .caseCollision, .problem,
              .license, .installing, .appRunning, .installDenied, .installed, .installedFonts, .ejectBusy: return true
         case .loading, .browsing: return false
         }

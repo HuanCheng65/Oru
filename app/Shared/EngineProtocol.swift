@@ -17,6 +17,7 @@ enum EngineService {
     /// `request` is the engine's ExtractRequest JSON. Progress arrives through
     /// EngineProgressProtocol under `operation` until the reply.
     func extract(handle: Int64, request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
+    func test(handle: Int64, password: String?, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
     func compress(request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
     /// `request` is the engine's UpdateRequest JSON. The edited archive is
     /// written beside the original, which the app then replaces with it.

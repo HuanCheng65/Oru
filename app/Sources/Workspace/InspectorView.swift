@@ -150,9 +150,9 @@ struct InspectorView: View {
             preview.show(single, in: session)
         }
         .onChange(of: session.phase) {
-            // An extraction waits for the preview's: give way to it.
+            // An extraction or a test waits for the preview's: give way to it.
             switch session.phase {
-            case .extracting, .lowSpace: preview.stop()
+            case .extracting, .testing, .lowSpace: preview.stop()
             default: break
             }
         }
