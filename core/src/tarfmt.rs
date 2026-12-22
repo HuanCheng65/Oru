@@ -1,8 +1,10 @@
-//! tar and compressed tar (gz, bz2, xz, zst), streamed with the `tar` crate.
+//! tar and compressed tar (gz, bz2, xz, lzma, lz, zst, lz4, br), streamed with the `tar` crate.
 //! Listing reads the whole stream once; extraction streams it again.
 use std::fs::File;
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
+
+use liblzma::stream::{Stream, CONCATENATED};
 
 use crate::encoding;
 use crate::error::{ArcError, Result};
@@ -17,10 +19,15 @@ pub enum Codec {
     Bzip2,
     Xz,
     Zstd,
+    Lzma,
+    Lzip,
+    Lz4,
+    Brotli,
 }
 
 impl Codec {
-    pub fn sniff(head: &[u8]) -> Codec {
+    /// `name` (lower-case) tells the formats that have no signature.
+    pub fn sniff(head: &[u8], name: &str) -> Codec {
         if head.starts_with(&[0x1f, 0x8b]) {
             Codec::Gzip
         } else if head.starts_with(b"BZh") {
@@ -29,6 +36,14 @@ impl Codec {
             Codec::Xz
         } else if head.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
             Codec::Zstd
+        } else if head.starts_with(b"LZIP") {
+            Codec::Lzip
+        } else if head.starts_with(&[0x04, 0x22, 0x4d, 0x18]) {
+            Codec::Lz4
+        } else if name.ends_with(".lzma") || name.ends_with(".tlz") {
+            Codec::Lzma
+        } else if name.ends_with(".br") || name.ends_with(".tbr") {
+            Codec::Brotli
         } else {
             Codec::None
         }
@@ -41,14 +56,35 @@ impl Codec {
             Codec::Bzip2 => "tar.bz2",
             Codec::Xz => "tar.xz",
             Codec::Zstd => "tar.zst",
+            Codec::Lzma => "tar.lzma",
+            Codec::Lzip => "tar.lz",
+            Codec::Lz4 => "tar.lz4",
+            Codec::Brotli => "tar.br",
         }
+    }
+
+    /// The format of a stream that is not a tar.
+    pub fn extension(self) -> &'static str {
+        self.name().trim_start_matches("tar.")
+    }
+
+    /// 7-Zip does not read a single file in this format either.
+    pub fn only_here(self) -> bool {
+        matches!(self, Codec::Lzip | Codec::Lz4 | Codec::Brotli)
     }
 }
 
 /// Counts compressed bytes consumed, for progress over the whole stream.
-struct Counting<R> {
+pub(crate) struct Counting<R> {
     inner: R,
     pos: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl<R> Counting<R> {
+    pub(crate) fn new(inner: R) -> (Self, std::sync::Arc<std::sync::atomic::AtomicU64>) {
+        let pos = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        (Counting { inner, pos: pos.clone() }, pos)
+    }
 }
 
 impl<R: Read> Read for Counting<R> {
@@ -59,13 +95,31 @@ impl<R: Read> Read for Counting<R> {
     }
 }
 
-fn decoder<R: Read + 'static>(codec: Codec, r: R) -> io::Result<Box<dyn Read>> {
+/// The decoder ends with a frame; a file can hold several, one after another.
+struct Lz4Frames<R: BufRead>(lz4_flex::frame::FrameDecoder<R>);
+
+impl<R: BufRead> Read for Lz4Frames<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        loop {
+            let n = self.0.read(buf)?;
+            if n > 0 || buf.is_empty() || self.0.get_mut().fill_buf()?.is_empty() {
+                return Ok(n);
+            }
+        }
+    }
+}
+
+pub(crate) fn decoder<R: Read + 'static>(codec: Codec, r: R) -> io::Result<Box<dyn Read>> {
     let r = BufReader::with_capacity(1 << 20, r);
     Ok(match codec {
         Codec::None => Box::new(r),
         Codec::Gzip => Box::new(flate2::read::MultiGzDecoder::new(r)),
         Codec::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(r)),
-        Codec::Xz => Box::new(xz2::read::XzDecoder::new_multi_decoder(r)),
+        Codec::Xz => Box::new(liblzma::read::XzDecoder::new_multi_decoder(r)),
+        Codec::Lzma => Box::new(liblzma::read::XzDecoder::new_stream(r, Stream::new_lzma_decoder(u64::MAX)?)),
+        Codec::Lzip => Box::new(liblzma::read::XzDecoder::new_stream(r, Stream::new_lzip_decoder(u64::MAX, CONCATENATED)?)),
+        Codec::Lz4 => Box::new(Lz4Frames(lz4_flex::frame::FrameDecoder::new(r))),
+        Codec::Brotli => Box::new(brotli_decompressor::Decompressor::new(r, 1 << 20)),
         Codec::Zstd => Box::new(zstd::stream::read::Decoder::with_buffer(r)?),
     })
 }
@@ -208,8 +262,7 @@ impl TarBackend {
         let stream_len = std::fs::metadata(&self.path)?.len();
         let progress = Progress::new(stream_len.max(1), cb);
         let sink = Sink::new(root, req.quarantine_from.as_deref())?;
-        let pos = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-        let counting = Counting { inner: File::open(&self.path)?, pos: pos.clone() };
+        let (counting, pos) = Counting::new(File::open(&self.path)?);
         let mut ar = tar::Archive::new(decoder(self.codec, counting)?);
         let mut hardlinks = Vec::new();
         let id = self.enc_id().to_owned();

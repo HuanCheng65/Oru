@@ -362,7 +362,7 @@ pub fn whole_seconds(secs: i64) -> FileTime {
     FileTime::from_unix_time(secs, 0)
 }
 
-fn read_error(e: io::Error) -> ArcError {
+pub(crate) fn read_error(e: io::Error) -> ArcError {
     if e.kind() == io::ErrorKind::UnexpectedEof {
         ArcError::Truncated(e.to_string())
     } else {
@@ -416,6 +416,47 @@ pub fn free_space(dir: &Path) -> Result<u64> {
         return Err(io::Error::last_os_error().into());
     }
     Ok(st.f_bavail as u64 * st.f_bsize as u64)
+}
+
+/// Free space is read again after this many bytes of unknown-size output.
+const SPACE_CHECK_EVERY: u64 = 64 << 20;
+
+/// Follows the files whose size the archive does not declare, which nothing
+/// checked before writing (see `ExtractRequest::space_floor`).
+pub(crate) struct SpaceWatch<'a> {
+    dest: &'a Path,
+    floor: Option<u64>,
+    /// `None`: reaching the floor ends the extraction with DiskFull.
+    ask: Option<&'a (dyn Fn(u64) -> bool + Sync)>,
+    /// Bytes written since free space was last read; whether the user was asked.
+    state: Mutex<(u64, bool)>,
+}
+
+impl<'a> SpaceWatch<'a> {
+    pub(crate) fn new(dest: &'a Path, floor: Option<u64>, ask: Option<&'a (dyn Fn(u64) -> bool + Sync)>) -> Self {
+        SpaceWatch { dest, floor, ask, state: Mutex::new((0, false)) }
+    }
+
+    pub(crate) fn wrote(&self, n: u64) -> Result<()> {
+        let Some(floor) = self.floor else { return Ok(()) };
+        let mut st = self.state.lock().expect("space lock");
+        // Asked once per extraction: after a yes, a full disk ends it with DiskFull.
+        if st.1 {
+            return Ok(());
+        }
+        st.0 += n;
+        if st.0 < SPACE_CHECK_EVERY {
+            return Ok(());
+        }
+        st.0 = 0;
+        let free = free_space(self.dest)?;
+        if free >= floor {
+            return Ok(());
+        }
+        let Some(ask) = self.ask else { return Err(ArcError::DiskFull) };
+        st.1 = true;
+        if ask(free) { Ok(()) } else { Err(ArcError::Cancelled) }
+    }
 }
 
 /// Apply the quarantine attribute to everything below `root` (for backends

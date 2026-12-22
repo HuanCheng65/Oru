@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::error::{ArcError, Result};
 use crate::model::{ArchiveInfo, ExtractRequest, UpdateRequest, UpdateResult};
 use crate::sevenzip::SevenBackend;
+use crate::streamfmt::StreamBackend;
 use crate::tarfmt::{self, Codec, TarBackend};
 use crate::zipfmt::{self, ZipBackend};
 
@@ -14,6 +15,7 @@ pub enum Archive {
     Zip(ZipBackend),
     Seven(SevenBackend),
     Tar(TarBackend),
+    Stream(StreamBackend),
 }
 
 fn head(path: &Path) -> Result<Vec<u8>> {
@@ -52,9 +54,12 @@ impl Archive {
         if h.len() >= 262 && &h[257..262] == b"ustar" {
             return Ok(Archive::Tar(TarBackend::open(path, Codec::None)?));
         }
-        let codec = Codec::sniff(&h);
+        let codec = Codec::sniff(&h, &name);
         if codec != Codec::None && tarfmt::is_tar(path, codec)? {
             return Ok(Archive::Tar(TarBackend::open(path, codec)?));
+        }
+        if codec.only_here() {
+            return Ok(Archive::Stream(StreamBackend::open(path, codec)?));
         }
         if h.is_empty() {
             return Err(ArcError::Truncated("empty file".into()));
@@ -68,6 +73,7 @@ impl Archive {
             Archive::Zip(z) => z.info(),
             Archive::Seven(s) => s.info(),
             Archive::Tar(t) => t.info(),
+            Archive::Stream(s) => s.info(),
         }
     }
 
@@ -76,12 +82,14 @@ impl Archive {
             Archive::Zip(z) => z.set_encoding(id),
             Archive::Tar(t) => t.set_encoding(id),
             Archive::Seven(s) => s.set_encoding(id),
+            Archive::Stream(_) => Err(ArcError::Other("a single compressed file stores no names".into())),
         }
     }
 
     /// `low_space` is asked, with the free bytes, whether to go on once a
     /// file of unknown size brings free space below `req.space_floor`. Only
-    /// 7-Zip's formats have such files: ZIP and tar record every size.
+    /// 7-Zip's formats and single compressed files have such: ZIP and tar
+    /// record every size.
     pub fn extract(
         &mut self,
         req: &ExtractRequest,
@@ -92,6 +100,7 @@ impl Archive {
             Archive::Zip(z) => z.extract(req, cb),
             Archive::Seven(s) => s.extract(req, cb, low_space),
             Archive::Tar(t) => t.extract(req, cb),
+            Archive::Stream(s) => s.extract(req, cb, low_space),
         }
     }
 
@@ -101,7 +110,7 @@ impl Archive {
         match self {
             Archive::Zip(z) => z.update(req, cb),
             Archive::Seven(s) => s.update(req, cb),
-            Archive::Tar(_) => Err(ArcError::Other("tar archives cannot be edited".into())),
+            Archive::Tar(_) | Archive::Stream(_) => Err(ArcError::Other("only ZIP and 7z archives can be edited".into())),
         }
     }
 }

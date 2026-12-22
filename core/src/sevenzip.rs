@@ -22,7 +22,7 @@ use crate::compress::Item as WalkItem;
 use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, Protection, UpdateRequest, UpdateResult};
 use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
-use crate::sink::{ensure_space, free_space, FileOut, Progress, Sink};
+use crate::sink::{ensure_space, FileOut, Progress, Sink, SpaceWatch};
 
 // ---------------------------------------------------------------------------
 // The shim's C interface (vendor/7zip/shim/arc7.h)
@@ -608,7 +608,7 @@ impl SevenBackend {
             // Only a cancel is passed on: progress is the update's.
             let cancel = |_, _| cb(0, 1);
             let progress = Progress::new(PROGRESS_SCALE, &cancel);
-            let space = SpaceWatch { dest: dir, floor: None, ask: None, state: Mutex::new((0, false)) };
+            let space = SpaceWatch::new(dir, None, None);
             self.decode(items, dir, password, None, &progress, space)?;
         }
         let tmp = crate::compress::tempfile_in(&self.path)?;
@@ -800,12 +800,7 @@ impl SevenBackend {
         // must decode (which includes solid-block data ahead of the wanted
         // entries), reported as a fraction.
         let progress = Progress::new(PROGRESS_SCALE, cb);
-        let space = SpaceWatch {
-            dest,
-            floor: req.space_floor,
-            ask: req.ask_low_space.then_some(low_space),
-            state: Mutex::new((0, false)),
-        };
+        let space = SpaceWatch::new(dest, req.space_floor, req.ask_low_space.then_some(low_space));
         self.decode(items, dest, password, req.quarantine_from.as_deref(), &progress, space)?;
         // Last: every entry, symlinks and hard links included, now exists.
         macmeta::restore(dest, &meta)?;
@@ -985,43 +980,6 @@ struct ExtractCtx<'a> {
     /// Entries created without their data (hard links); 7-Zip may skip
     /// end() for them.
     no_data: Mutex<HashSet<u32>>,
-}
-
-/// Free space is read again after this many bytes of unknown-size output.
-const SPACE_CHECK_EVERY: u64 = 64 << 20;
-
-/// Follows the files whose size the archive does not declare, which nothing
-/// checked before writing (see `ExtractRequest::space_floor`).
-struct SpaceWatch<'a> {
-    dest: &'a Path,
-    floor: Option<u64>,
-    /// `None`: reaching the floor ends the extraction with DiskFull.
-    ask: Option<&'a (dyn Fn(u64) -> bool + Sync)>,
-    /// Bytes written since free space was last read; whether the user was asked.
-    state: Mutex<(u64, bool)>,
-}
-
-impl SpaceWatch<'_> {
-    fn wrote(&self, n: u64) -> Result<()> {
-        let Some(floor) = self.floor else { return Ok(()) };
-        let mut st = self.state.lock().expect("space lock");
-        // Asked once per extraction: after a yes, a full disk ends it with DiskFull.
-        if st.1 {
-            return Ok(());
-        }
-        st.0 += n;
-        if st.0 < SPACE_CHECK_EVERY {
-            return Ok(());
-        }
-        st.0 = 0;
-        let free = free_space(self.dest)?;
-        if free >= floor {
-            return Ok(());
-        }
-        let Some(ask) = self.ask else { return Err(ArcError::DiskFull) };
-        st.1 = true;
-        if ask(free) { Ok(()) } else { Err(ArcError::Cancelled) }
-    }
 }
 
 /// begin() answers that the caller creates the entry without its data.

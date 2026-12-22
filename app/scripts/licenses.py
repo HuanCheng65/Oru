@@ -21,11 +21,21 @@ ALLOWED = ["MIT", "Apache-2.0", "BSD-3-Clause", "BSD-2-Clause", "0BSD", "ISC", "
 # C libraries that Rust packages compile into the engine, with their own
 # license files inside those packages.
 BUNDLED_C = {
-    "zstd-sys": ("Zstandard", lambda v: v.split("+zstd.")[1], "BSD-3-Clause", ["zstd/LICENSE"]),
-    "lzma-sys": ("XZ Utils (liblzma)", lambda v: "5.2", "Public domain", ["xz-5.2/COPYING"]),
+    "zstd-sys": ("Zstandard", lambda v, d: v.split("+zstd.")[1], "BSD-3-Clause", ["zstd/LICENSE"]),
+    "liblzma-sys": ("XZ Utils (liblzma)", lambda v, d: xz_version(d), "0BSD", ["xz/COPYING.0BSD"]),
 }
 
+# Packages published without their license file, and the package from the
+# same repository that has it.
+LICENSE_IN = {"alloc-stdlib": "alloc-no-stdlib"}
+
 LICENSE_FILES = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE)", re.IGNORECASE)
+
+
+def xz_version(directory):
+    header = (directory / "xz/src/liblzma/api/lzma/version.h").read_text()
+    return ".".join(re.search(rf"^#define LZMA_VERSION_{part} (\d+)$", header, re.M).group(1)
+                    for part in ("MAJOR", "MINOR", "PATCH"))
 
 
 def choose(expr):
@@ -81,11 +91,16 @@ for pid in shipped:
     if not p["license"]:
         raise SystemExit(f"{p['name']}: no license declared")
     directory = Path(p["manifest_path"]).parent
+    holder = p
+    if p["name"] in LICENSE_IN:
+        holder = next(q for q in packages.values() if q["name"] == LICENSE_IN[p["name"]])
+        if (holder["repository"], holder["license"]) != (p["repository"], p["license"]):
+            raise SystemExit(f"{p['name']}: {holder['name']} is no longer from the same repository and license")
     entries.append({"name": p["name"], "version": p["version"], "license": p["license"],
-                    "text": texts(directory, choose(p["license"]))})
+                    "text": texts(Path(holder["manifest_path"]).parent, choose(p["license"]))})
     if p["name"] in BUNDLED_C:
         name, version, lic, files = BUNDLED_C[p["name"]]
-        entries.append({"name": name, "version": version(p["version"]), "license": lic,
+        entries.append({"name": name, "version": version(p["version"], directory), "license": lic,
                         "text": "\n\n".join((directory / f).read_text() for f in files)})
 
 seven = (root / "vendor/7zip/build-lib.sh").read_text()

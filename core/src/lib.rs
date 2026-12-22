@@ -12,6 +12,7 @@ pub mod model;
 pub mod select;
 pub mod sevenzip;
 pub mod sink;
+pub mod streamfmt;
 pub mod tarfmt;
 pub mod update;
 pub mod volumes;
