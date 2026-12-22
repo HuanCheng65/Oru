@@ -68,6 +68,47 @@ struct UpdateResult: Decodable {
     let renamed: [[String]]
 }
 
+/// What compressing would leave out, and what there is to leave out.
+struct ScanResult: Decodable, Equatable {
+    /// Files compressed, their size, and the size with those left out.
+    let files: UInt64
+    let size: UInt64
+    let totalSize: UInt64
+    let excluded: [ExcludedItem]
+    /// Sensitive files that are compressed.
+    let sensitive: [SensitiveFile]
+    let hasGitIgnored: Bool
+    let hasVersionControl: Bool
+    /// Names of folders of downloaded or generated files found.
+    let generated: [String]
+}
+
+/// An item left out; a folder with all it holds.
+struct ExcludedItem: Decodable, Equatable, Identifiable {
+    enum Rule: String, Decodable {
+        case git, name, sensitive
+        case versionControl = "version_control"
+    }
+
+    let path: String
+    let isDir: Bool
+    let size: UInt64
+    let by: Rule
+    var id: String { path }
+}
+
+struct SensitiveFile: Decodable, Equatable, Identifiable {
+    enum Kind: String, Decodable {
+        case environment, certificate, passwords, credentials, terraform
+        case sshKey = "ssh_key"
+    }
+
+    let path: String
+    let size: UInt64
+    let kind: Kind
+    var id: String { path }
+}
+
 struct CompressResult: Decodable {
     let files: UInt64
     /// The files written: the archive, or its volumes in order.

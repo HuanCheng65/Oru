@@ -165,12 +165,33 @@ enum Snapshot {
                 }
             case "cancel": session?.cancel(); compress?.cancel()
             case "submit": compress?.submit()
-            case "password": compress?.usePassword = true; compress?.password = "secret"
+            case "password": compress?.options.usePassword = true; compress?.password = "secret"
             case "more": compress?.showMore = true
-            case "7z": compress?.format = .sevenZ
-            case "backup": compress?.preset = .backup
-            case "encnames": compress?.encryptNames = true
-            case "split": compress?.split = true; compress?.volumeMB = Int(arg) ?? 0
+            case "format":
+                guard let f = CompressRequest.Format(rawValue: arg) else { preconditionFailure("format \(arg)") }
+                compress?.options.format = f
+            case "preset":
+                guard let p = PresetStore.shared.preset(arg) else { preconditionFailure("preset \(arg)") }
+                compress?.choose(p)
+            case "preseteditor":
+                // The popover's content in a window of its own.
+                NSWindow(contentViewController: NSHostingController(rootView: PresetEditor(title: String(localized: "New Preset"), name: arg, symbol: "star") { _, _ in }))
+                    .makeKeyAndOrderFront(nil)
+            case "savepreset": compress?.saveAsPreset(name: arg, symbol: "leaf")
+            case "encnames": compress?.options.encryptNames = true
+            case "split": compress?.options.split = true; compress?.options.volumeSize = Int(arg) ?? 0
+            case "separately": compress?.separately = true
+            case "testafter": compress?.testAfter = true
+            case "trash": compress?.trashOriginals = true
+            case "excludepage": compress?.page = .exclude
+            case "sensitivepage": compress?.showSensitive()
+            case "exgit": compress?.options.excludeGitIgnored = true
+            case "exvcs": compress?.options.excludeVersionControl = true
+            case "exsecrets": compress?.options.sensitiveFiles = .exclude
+            case "exname": compress?.options.excludedNames.append(arg)
+            case "putback":
+                if let m = compress, let item = m.leftOut.first(where: { m.shownPath($0.path) == arg }) { m.setPutBack(item, true) }
+            case "mainpage": compress?.page = .main
             case "keepbothc": compress?.resolveConflict(.keepBoth)
             case "cfolder": compress?.folder = URL(fileURLWithPath: arg)
             case "encoding": session?.setEncoding(arg)
@@ -207,7 +228,8 @@ enum Snapshot {
                 let w = NSWindow(contentViewController: NSHostingController(rootView: LicensesView()))
                 w.makeKeyAndOrderFront(nil)
             case "settings":
-                // The SwiftUI Settings scene is reached through its menu item (⌘,).
+                // settings[:tab]. The scene is reached through its menu item (⌘,).
+                if !arg.isEmpty { UserDefaults.standard.set(arg, forKey: "settingsTab") }
                 if let menu = NSApp.mainMenu?.items.first?.submenu,
                    let i = menu.items.firstIndex(where: { $0.keyEquivalent == "," }) {
                     menu.performActionForItem(at: i)
@@ -386,7 +408,7 @@ enum Snapshot {
                     m.name = url.deletingPathExtension().lastPathComponent
                     if parts.count > 1 {
                         guard let f = CompressRequest.Format(rawValue: parts[1]) else { preconditionFailure("saveas format \(parts[1])") }
-                        m.format = f
+                        m.options.format = f
                     }
                     m.submit()
                 }
@@ -397,19 +419,23 @@ enum Snapshot {
                 guard let m = workspace((replacement ?? window)())?.saveAsModel else { break }
                 let kv = arg.split(separator: "=", maxSplits: 1).map(String.init)
                 switch kv[0] {
-                case "format": m.format = kv[1] == "7z" ? .sevenZ : .zip
-                case "preset": m.preset = kv[1] == "backup" ? .backup : .standard
-                case "level": m.level = kv[1] == "small" ? .small : kv[1] == "fast" ? .fast : .normal
+                case "format":
+                    guard let f = CompressRequest.Format(rawValue: kv[1]) else { preconditionFailure("saset format \(kv[1])") }
+                    m.options.format = f
+                case "preset":
+                    guard let p = PresetStore.shared.preset(kv[1]) else { preconditionFailure("saset preset \(kv[1])") }
+                    m.choose(p)
+                case "level": m.options.level = kv[1] == "small" ? .small : kv[1] == "fast" ? .fast : .normal
                 case "pw":
                     switch kv[1] {
-                    case "off": m.usePassword = false
-                    case "keep": m.usePassword = true; m.password = ""
-                    default: m.usePassword = true; m.password = kv[1]
+                    case "off": m.options.usePassword = false
+                    case "keep": m.options.usePassword = true; m.password = ""
+                    default: m.options.usePassword = true; m.password = kv[1]
                     }
                 case "split":
                     guard let mb = Int(kv[1]) else { preconditionFailure("saset split \(kv[1])") }
-                    m.split = true
-                    m.volumeMB = mb
+                    m.options.split = true
+                    m.options.volumeSize = mb
                 case "name": m.name = kv[1]
                 case "folder": m.folder = URL(fileURLWithPath: kv[1])
                 default: preconditionFailure("saset \(kv[0])")

@@ -93,6 +93,19 @@ final class EngineServer: NSObject, EngineServiceProtocol, @unchecked Sendable {
         }
     }
 
+    func scan(request: Data, operation: Int64, reply: @escaping (Data) -> Void) {
+        work.async {
+            let op = Unmanaged.passRetained(Operation(id: operation, server: self))
+            defer { op.release() }
+            self.start(operation)
+            let raw = String(decoding: request, as: UTF8.self).withCString {
+                arc_scan($0, progressCallback, op.toOpaque())
+            }
+            _ = self.finish(operation)
+            reply(Self.take(raw))
+        }
+    }
+
     func compress(request: Data, operation: Int64, reply: @escaping (Data) -> Void) {
         work.async {
             let op = Unmanaged.passRetained(Operation(id: operation, server: self))

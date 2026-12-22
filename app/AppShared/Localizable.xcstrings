@@ -196,6 +196,22 @@
         }
       }
     },
+    "%@ → %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ → %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%1$@ → %2$@"
+          }
+        }
+      }
+    },
     "%lld archives": {
       "localizations": {
         "en": {
@@ -502,6 +518,40 @@
         }
       }
     },
+    "%lld presets": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld preset"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld presets"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%lld 個"
+          }
+        }
+      }
+    },
     "%llu bytes": {
       "localizations": {
         "en": {
@@ -549,38 +599,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "、"
-          }
-        }
-      }
-    },
-    ".7z": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ".7z"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": ".7z"
-          }
-        }
-      }
-    },
-    ".zip": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ".zip"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": ".zip"
           }
         }
       }
@@ -695,6 +713,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "全部檔案"
+          }
+        }
+      }
+    },
+    "All files are excluded": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有文件都已排除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "所有檔案都已排除"
           }
         }
       }
@@ -940,6 +974,38 @@
         }
       }
     },
+    "Can’t read the files to compress": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取要压缩的文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "無法讀取要壓縮的檔案"
+          }
+        }
+      }
+    },
+    "Certificate or private key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "证书和私钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "憑證和私密金鑰"
+          }
+        }
+      }
+    },
     "Change": {
       "localizations": {
         "zh-Hans": {
@@ -1154,6 +1220,22 @@
         }
       }
     },
+    "Change file names Windows doesn’t support": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调整 Windows 不支持的文件名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "調整 Windows 不支援的檔名"
+          }
+        }
+      }
+    },
     "Change the Password for %@": {
       "localizations": {
         "zh-Hans": {
@@ -1298,6 +1380,29 @@
         }
       }
     },
+    "Close page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "完成"
+          }
+        }
+      },
+      "extractionState": "extracted_with_value"
+    },
     "Collapse": {
       "localizations": {
         "zh-Hans": {
@@ -1392,6 +1497,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "壓縮 %@"
+          }
+        }
+      }
+    },
+    "Compress each item separately": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每项单独压缩"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "每個項目分別壓縮"
           }
         }
       }
@@ -1540,18 +1661,18 @@
         }
       }
     },
-    "Default": {
+    "Default preset": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "默认"
+            "value": "默认预设"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "預設"
+            "value": "預設的預設組合"
           }
         }
       }
@@ -1568,6 +1689,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "刪除"
+          }
+        }
+      }
+    },
+    "Delete the preset %@?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除预设%@？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "刪除預設組合%@？"
+          }
+        }
+      }
+    },
+    "Delete…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "刪除⋯"
           }
         }
       }
@@ -1781,6 +1934,38 @@
         }
       }
     },
+    "Each item’s own name": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用各项原来的名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "使用各項目原本的名稱"
+          }
+        }
+      }
+    },
+    "Edit Preset": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑预设"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "編輯預設組合"
+          }
+        }
+      }
+    },
     "Edited": {
       "comment": "Window subtitle while an archive has edits not yet saved",
       "localizations": {
@@ -1794,6 +1979,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "已編輯"
+          }
+        }
+      }
+    },
+    "Edit…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "編輯⋯"
           }
         }
       }
@@ -1890,6 +2091,70 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "輸入%@的密碼"
+          }
+        }
+      }
+    },
+    "Environment variables": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "环境变量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "環境變數"
+          }
+        }
+      }
+    },
+    "Exclude": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "排除"
+          }
+        }
+      }
+    },
+    "Exclude Files": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排除文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "排除檔案"
+          }
+        }
+      }
+    },
+    "excludes %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排除 %lld 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "排除 %lld 項"
           }
         }
       }
@@ -2270,6 +2535,38 @@
         }
       }
     },
+    "Files ignored by Git": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git 忽略的文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Git 忽略的檔案"
+          }
+        }
+      }
+    },
+    "Files not compressed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不压缩的文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "不壓縮的檔案"
+          }
+        }
+      }
+    },
     "Finder": {
       "localizations": {
         "zh-Hans": {
@@ -2511,6 +2808,38 @@
         }
       }
     },
+    "in parts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分卷"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "分割"
+          }
+        }
+      }
+    },
+    "Include": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "包含"
+          }
+        }
+      }
+    },
     "Incorrect password": {
       "localizations": {
         "zh-Hans": {
@@ -2657,6 +2986,22 @@
         }
       }
     },
+    "It didn’t pass the test and was not kept. The original files are unchanged.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩包未通过测试，没有保留。原文件没有改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "壓縮檔未通過測試，沒有保留。原始檔案沒有更動。"
+          }
+        }
+      }
+    },
     "It has to quit before the new version is installed. Unsaved changes may be lost.": {
       "localizations": {
         "zh-Hans": {
@@ -2721,6 +3066,22 @@
         }
       }
     },
+    "Keep Mac info": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留 Mac 信息"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "保留 Mac 資訊"
+          }
+        }
+      }
+    },
     "Keep the current password": {
       "localizations": {
         "zh-Hans": {
@@ -2737,18 +3098,34 @@
         }
       }
     },
-    "Keeps Mac info, smaller": {
+    "Keeps Mac info": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "保留 Mac 信息，体积更小"
+            "value": "保留 Mac 信息"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "保留 Mac 資訊，檔案更小"
+            "value": "保留 Mac 資訊"
+          }
+        }
+      }
+    },
+    "Keeps permissions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留权限和文件名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "保留權限和檔名"
           }
         }
       }
@@ -2929,6 +3306,22 @@
         }
       }
     },
+    "May contain sensitive files": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可能包含敏感文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "可能包含敏感檔案"
+          }
+        }
+      }
+    },
     "MB": {
       "localizations": {
         "zh-Hans": {
@@ -2973,6 +3366,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "缺少分割檔%@"
+          }
+        }
+      }
+    },
+    "Modified": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已修改"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "已修改"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "更多"
           }
         }
       }
@@ -3025,18 +3450,18 @@
         }
       }
     },
-    "Move originals to the Trash afterwards": {
+    "Move originals to the Trash": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "压缩后将原文件移到废纸篓"
+            "value": "把原文件移到废纸篓"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "壓縮後將原始檔案丟到垃圾桶"
+            "value": "將原始檔案丟到垃圾桶"
           }
         }
       }
@@ -3058,6 +3483,22 @@
       }
     },
     "Name": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "名稱"
+          }
+        }
+      }
+    },
+    "Names": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
@@ -3149,6 +3590,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "新密碼"
+          }
+        }
+      }
+    },
+    "New Preset": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新预设"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "新增預設組合"
           }
         }
       }
@@ -3346,6 +3803,22 @@
         }
       }
     },
+    "Only the selected files are compressed.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只压缩选中的文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "只壓縮所選的檔案。"
+          }
+        }
+      }
+    },
     "Open": {
       "localizations": {
         "zh-Hans": {
@@ -3506,22 +3979,6 @@
         }
       }
     },
-    "Opens anywhere": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通用，谁都能打开"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "通用，誰都能打開"
-          }
-        }
-      }
-    },
     "Opens With": {
       "localizations": {
         "zh-Hans": {
@@ -3667,6 +4124,22 @@
         }
       }
     },
+    "Pack only": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅打包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "僅打包"
+          }
+        }
+      }
+    },
     "Part size": {
       "localizations": {
         "zh-Hans": {
@@ -3699,6 +4172,22 @@
         }
       }
     },
+    "password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "有密碼"
+          }
+        }
+      }
+    },
     "Passwords": {
       "localizations": {
         "zh-Hans": {
@@ -3711,6 +4200,45 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "密碼"
+          }
+        }
+      }
+    },
+    "preset.separator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "，"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "，"
+          }
+        }
+      },
+      "extractionState": "extracted_with_value"
+    },
+    "Presets": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "預設組合"
           }
         }
       }
@@ -3763,6 +4291,22 @@
         }
       }
     },
+    "Recent Locations": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近使用的位置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "最近使用的位置"
+          }
+        }
+      }
+    },
     "Remember password": {
       "localizations": {
         "zh-Hans": {
@@ -3791,6 +4335,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "記住的密碼"
+          }
+        }
+      }
+    },
+    "Remind": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "提醒"
           }
         }
       }
@@ -3957,6 +4517,22 @@
         }
       }
     },
+    "Restore": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "回復"
+          }
+        }
+      }
+    },
     "Revert to Saved": {
       "localizations": {
         "zh-Hans": {
@@ -4021,6 +4597,22 @@
         }
       }
     },
+    "Save as Preset…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存为预设…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "儲存為預設組合⋯"
+          }
+        }
+      }
+    },
     "Save As…": {
       "localizations": {
         "zh-Hans": {
@@ -4081,6 +4673,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "全選"
+          }
+        }
+      }
+    },
+    "Sensitive files": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "敏感檔案"
+          }
+        }
+      }
+    },
+    "Server": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "伺服器"
           }
         }
       }
@@ -4181,6 +4805,22 @@
         }
       }
     },
+    "Show": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "檢視"
+          }
+        }
+      }
+    },
     "Show All": {
       "localizations": {
         "zh-Hans": {
@@ -4241,6 +4881,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "收合"
+          }
+        }
+      }
+    },
+    "Sign-in credentials": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录凭证"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "登入憑證"
           }
         }
       }
@@ -4407,18 +5063,34 @@
         }
       }
     },
-    "Split into parts of up to": {
+    "Split into parts": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "分卷，每卷不超过"
+            "value": "分卷"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "分割，每個檔案不超過"
+            "value": "分割壓縮"
+          }
+        }
+      }
+    },
+    "SSH private key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH 私钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "SSH 私密金鑰"
           }
         }
       }
@@ -4471,6 +5143,38 @@
         }
       }
     },
+    "TAR doesn’t support passwords": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TAR 不支持密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "TAR 不支援密碼"
+          }
+        }
+      }
+    },
+    "Terraform state": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terraform 状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Terraform 狀態"
+          }
+        }
+      }
+    },
     "Test": {
       "localizations": {
         "zh-Hans": {
@@ -4499,6 +5203,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "測試壓縮檔"
+          }
+        }
+      }
+    },
+    "Test the archive afterwards": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成后测试压缩包"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "完成後測試壓縮檔"
           }
         }
       }
@@ -4847,6 +5567,38 @@
         }
       }
     },
+    "Unit": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单位"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "單位"
+          }
+        }
+      }
+    },
+    "Universal": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "通用"
+          }
+        }
+      }
+    },
     "Update": {
       "localizations": {
         "zh-Hans": {
@@ -4965,6 +5717,22 @@
         }
       }
     },
+    "Version control folders": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本控制文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "版本控制檔案夾"
+          }
+        }
+      }
+    },
     "Waiting": {
       "localizations": {
         "zh-Hans": {
@@ -5057,6 +5825,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "儲存後，壓縮檔裡的全部檔案都以新密碼加密。"
+          }
+        }
+      }
+    },
+    "Works on Windows": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows 上也能打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在 Windows 上也能打開"
           }
         }
       }

@@ -115,9 +115,23 @@ struct ExtractRequest: Encodable {
 }
 
 struct CompressRequest: Encodable {
-    enum Format: String, Encodable { case zip, sevenZ = "7z" }
-    enum Encryption: String, Encodable { case standard, aes256 = "aes256" }
-    enum Level: String, Encodable { case fast, normal, small }
+    enum Format: String, Codable {
+        case zip, tar
+        case sevenZ = "7z", tarGz = "tar.gz", tarXz = "tar.xz", tarZst = "tar.zst"
+    }
+    enum Encryption: String, Codable { case standard, aes256 = "aes256" }
+    /// `store` only packs.
+    enum Level: String, Codable { case store, fast, normal, small }
+    /// What to leave out.
+    struct Filter: Encodable, Equatable {
+        var gitIgnored = false
+        var versionControl = false
+        var sensitive = false
+        /// Patterns as in a .gitignore, for each folder compressed.
+        var names: [String] = []
+        /// Items compressed whole whatever the rest says, by their full paths.
+        var keep: [String] = []
+    }
     var sources: [String]
     var output: String
     var format: Format
@@ -126,15 +140,22 @@ struct CompressRequest: Encodable {
     var encryption: Encryption?
     /// 7z only.
     var encryptNames: Bool
-    /// 7z only: split into volumes of this many bytes.
+    /// Split into volumes of this many bytes.
     var volumeSize: UInt64?
     var level: Level
     /// Keeps extended attributes (Finder tags, labels, icons) and .DS_Store.
     var keepMacMetadata: Bool
     /// Changes names Windows cannot use; otherwise all are kept exactly.
     var windowsNames: Bool
+    var filter = Filter()
     /// ZIP only: the archive's comment (存储为… keeps the one it had).
     var comment: String?
+}
+
+struct ScanRequest: Encodable {
+    var sources: [String]
+    var filter: CompressRequest.Filter
+    var keepMacMetadata: Bool
 }
 
 struct UpdateRequest: Encodable {
@@ -401,6 +422,20 @@ enum Engine {
         }
         guard let r = try decode(envelope, as: UpdateResult.self) else {
             throw EngineError(.other, "update returned nothing")
+        }
+        return r
+    }
+
+    static func scan(_ req: ScanRequest, sink: ProgressSink) throws -> ScanResult {
+        let json = try encoder.encode(req)
+        let client = EngineClient.shared
+        let envelope = try client.operation(sink) { op in
+            try client.call(nil) { proxy, reply in
+                proxy.scan(request: json, operation: op, reply: reply)
+            }.0
+        }
+        guard let r = try decode(envelope, as: ScanResult.self) else {
+            throw EngineError(.other, "scan returned nothing")
         }
         return r
     }

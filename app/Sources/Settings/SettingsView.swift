@@ -18,6 +18,9 @@ struct SettingsView: View {
             ExtractionSettings()
                 .tabItem { Label("Extraction", systemImage: "archivebox") }
                 .tag("extraction")
+            CompressionSettings()
+                .tabItem { Label("Compression", systemImage: "archivebox.fill") }
+                .tag("compression")
         }
         .frame(width: 560)
     }
@@ -273,5 +276,59 @@ private struct ExtractionSettings: View {
             customFolder = url.path
             destination = Preferences.Destination.custom.rawValue
         }
+    }
+}
+
+// MARK: - Compression
+
+private struct CompressionSettings: View {
+    @ObservedObject private var store = PresetStore.shared
+    @State private var editing: CompressPreset?
+    @State private var deleting: CompressPreset?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Form {
+                Picker("Default preset", selection: $store.defaultID) {
+                    ForEach(store.presets) { Text($0.name).tag($0.id) }
+                }
+            }
+            .fixedSize()
+            List {
+                ForEach(store.presets) { row($0) }
+                    .onMove { store.move(from: $0, to: $1) }
+            }
+            .listStyle(.bordered(alternatesRowBackgrounds: false))
+            .frame(height: 250)
+        }
+        .padding(20)
+        .sheet(item: $editing) { p in
+            PresetEditor(title: String(localized: "Edit Preset"), name: p.name, symbol: p.symbol) { name, symbol in
+                store.change(p.id) {
+                    $0.name = name
+                    $0.symbol = symbol
+                }
+            }
+        }
+        .confirmationDialog(deleting.map { String(localized: "Delete the preset \(Format.quoted($0.name))?") } ?? "",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { p in
+            Button("Delete", role: .destructive) { store.remove(p.id) }
+        }
+    }
+
+    private func row(_ p: CompressPreset) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: p.symbol).foregroundStyle(.secondary).frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.name)
+                Text(p.summary).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !p.isBuiltIn {
+                Button("Edit…") { editing = p }
+                Button("Delete…") { deleting = p }
+            }
+        }
+        .padding(.vertical, 4)
     }
 }

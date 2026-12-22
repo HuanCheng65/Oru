@@ -462,10 +462,15 @@ final class ArchiveSession: ObservableObject {
     var subtitle: String {
         guard let root = levels.first else { return fileSize.map(Format.size) ?? "" }
         let total = levels.count == 1 ? totalSize : root.info.totalSize
+        guard let total else { return countText }
+        return Format.joined(countText, Format.size(total))
+    }
+
+    /// How many files, or fonts, the opened file holds.
+    var countText: String {
+        guard let root = levels.first else { return "" }
         let fonts = root.tree.fontPackage.count
-        let count = fonts > 0 ? Format.fonts(fonts) : Format.files(root.tree.fileCount)
-        guard let total else { return count }
-        return Format.joined(count, Format.size(total))
+        return fonts > 0 ? Format.fonts(fonts) : Format.files(root.tree.fileCount)
     }
 
     /// Sum of the file sizes of the archive shown, edits included; nil
@@ -2999,6 +3004,7 @@ final class ArchiveSession: ObservableObject {
         var encryptNames: Bool
         var volumeSize: UInt64?
         var keepMacMetadata: Bool
+        var windowsNames: Bool
         /// The archive's own format and settings: what it holds is carried
         /// over as stored, not compressed anew.
         var keepsData: Bool
@@ -3009,9 +3015,9 @@ final class ArchiveSession: ObservableObject {
     var canSaveAs: Bool { isBrowsingNow && !levels.isEmpty }
 
     /// The format the opened file is written in as it is: its own, when
-    /// this app can write it.
+    /// this app can edit it, or a whole tar, which is only ever copied.
     var ownFormat: CompressRequest.Format? {
-        guard let root = levels.first, root.info.editable else { return nil }
+        guard let root = levels.first, root.info.editable || root.info.format.hasPrefix("tar") && root.info.volumes <= 1 else { return nil }
         return CompressRequest.Format(rawValue: root.info.format)
     }
 
@@ -3162,8 +3168,8 @@ final class ArchiveSession: ObservableObject {
             encryption: plan.format == .zip && newPassword != nil ? plan.encryption : nil,
             encryptNames: plan.format == .sevenZ && newPassword != nil && plan.encryptNames,
             volumeSize: plan.volumeSize, level: plan.level, keepMacMetadata: plan.keepMacMetadata,
-            windowsNames: !plan.keepMacMetadata,
-            // 7z has no place for it.
+            windowsNames: plan.windowsNames,
+            // Only ZIP has a place for it.
             comment: plan.format == .zip ? info.comment : nil)
         let original = archiveURL
         phase = .saving(0)

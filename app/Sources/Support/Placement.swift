@@ -68,8 +68,13 @@ enum Placement {
     /// candidate rules out (the first volume of a split archive).
     static func uniqueTarget(_ url: URL, alsoTaken: (URL) -> Bool = { _ in false }) -> URL {
         let dir = url.deletingLastPathComponent()
-        let ext = url.pathExtension
-        let stem = ext.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
+        var ext = url.pathExtension
+        var stem = ext.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
+        // "a 2.tar.gz", not "a.tar 2.gz".
+        if stem.hasSuffix(".tar") {
+            stem = String(stem.dropLast(4))
+            ext = "tar." + ext
+        }
         var n = 2
         while true {
             let name = ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"
