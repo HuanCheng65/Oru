@@ -16,10 +16,14 @@ enum DiskImage {
         return try handle.read(upToCount: 8) == Data("encrcdsa".utf8)
     }
 
-    /// Runs `diskutil` with `input` on its standard input.
     fileprivate static func diskutil(_ arguments: [String], input: Data = Data()) throws -> (status: Int32, out: Data, err: String) {
+        try run("/usr/sbin/diskutil", arguments, input: input)
+    }
+
+    /// Runs a tool of the system's with `input` on its standard input.
+    static func run(_ tool: String, _ arguments: [String], input: Data = Data()) throws -> (status: Int32, out: Data, err: String) {
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil")
+        p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = arguments
         let (stdin, stdout, stderr) = (Pipe(), Pipe(), Pipe())
         p.standardInput = stdin
@@ -42,6 +46,9 @@ enum DiskImage {
 struct LicenseNeeded: Error {
     let license: DiskLicense
 }
+
+/// The system asked for the license to be agreed to, and it was not.
+struct LicenseNotAgreed: Error {}
 
 /// Something still uses a file on the image, so it stays.
 struct ImageBusy: Error {
@@ -73,7 +80,7 @@ final class AttachedImage: @unchecked Sendable {
     }
 
     /// Attaches `url`. `agreed`: its license has been shown and agreed to;
-    /// without that a licensed one throws `LicenseNeeded`.
+    /// without that a licensed one throws `LicenseNotAgreed`.
     init(_ url: URL, password: String? = nil, agreed: Bool = false) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: TempFiles.root, withIntermediateDirectories: true)
@@ -91,11 +98,8 @@ final class AttachedImage: @unchecked Sendable {
             Self.remove(folder)
             // diskutil has one exit status for every failure and says which in words.
             if r.err.contains("Incorrect passphrase") { throw EngineError(.wrongPassword, r.err) }
-            // Not agreed to: it has printed the license, then the error.
-            if !agreed, r.err.contains("canceled"), let end = r.err.range(of: "Error:", options: .backwards)?.lowerBound {
-                let text = r.err[..<end].trimmingCharacters(in: .whitespacesAndNewlines)
-                throw LicenseNeeded(license: DiskLicense(text: NSAttributedString(string: text)))
-            }
+            // Not agreed to: it has printed the license and called itself off.
+            if !agreed, r.err.contains("canceled") { throw LicenseNotAgreed() }
             throw EngineError(.other, "diskutil image attach: \(r.err)")
         }
         // Its license comes before the list it prints.

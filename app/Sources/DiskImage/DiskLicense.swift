@@ -14,13 +14,13 @@ struct DiskLicense: Equatable {
         let data: Data
         enum CodingKeys: String, CodingKey { case id = "ID", data = "Data" }
     }
+    private struct Fork: Decodable {
+        let languages: [Resource]?
+        let plain: [Resource]?
+        let rich: [Resource]?
+        enum CodingKeys: String, CodingKey { case languages = "LPic", plain = "TEXT", rich = "RTF " }
+    }
     private struct Properties: Decodable {
-        struct Fork: Decodable {
-            let languages: [Resource]?
-            let plain: [Resource]?
-            let rich: [Resource]?
-            enum CodingKeys: String, CodingKey { case languages = "LPic", plain = "TEXT", rich = "RTF " }
-        }
         let fork: Fork
         enum CodingKeys: String, CodingKey { case fork = "resource-fork" }
     }
@@ -46,7 +46,18 @@ struct DiskLicense: Equatable {
         guard let xml = try handle.read(upToCount: Int(length)) else {
             throw EngineError(.truncated, "the image's property list cannot be read")
         }
-        let fork = try PropertyListDecoder().decode(Properties.self, from: xml).fork
+        return try license(in: PropertyListDecoder().decode(Properties.self, from: xml).fork)
+    }
+
+    /// The license of an encrypted image, whose property list is encrypted
+    /// with the rest: only the system's own tool reads it.
+    static func read(_ url: URL, password: String) throws -> DiskLicense? {
+        let r = try DiskImage.run("/usr/bin/hdiutil", ["udifderez", "-xml", "-stdinpass", url.path], input: Data(password.utf8))
+        guard r.status == 0 else { throw EngineError(.other, "hdiutil udifderez: \(r.err)") }
+        return try license(in: PropertyListDecoder().decode(Fork.self, from: r.out))
+    }
+
+    private static func license(in fork: Fork) throws -> DiskLicense? {
         guard let list = fork.languages?.first else { return nil }
 
         // The default language, a count, then for each language its code,

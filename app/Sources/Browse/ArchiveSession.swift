@@ -88,7 +88,7 @@ final class ArchiveSession: ObservableObject {
         case installing(Double)
         /// The copy to be replaced is running.
         case appRunning(DiskApp)
-        /// Replacing the installed copy takes more than this app may do.
+        /// macOS keeps this app from changing other apps (隐私与安全性 › App 管理).
         case installDenied(DiskApp)
         /// Installed. `ejected`: and the disk image is ejected.
         case installed(DiskApp, ejected: Bool)
@@ -255,6 +255,12 @@ final class ArchiveSession: ObservableObject {
     var canRememberPassword: Bool {
         if case .openNested = pending { return false }
         return levels.count <= 1
+    }
+
+    /// The app is copied; putting it in place and ejecting are not called off.
+    var isPlacingApp: Bool {
+        if case .installing(let p) = phase { return p >= 1 }
+        return false
     }
 
     /// The archive the password asked for is of: it may be one inside the opened file.
@@ -545,7 +551,15 @@ final class ArchiveSession: ObservableObject {
         }
         if try DiskImage.isEncrypted(url) {
             guard let password else { throw EngineError(.needPassword) }
-            let image = try AttachedImage(url, password: password, agreed: agreed)
+            let image: AttachedImage
+            do {
+                image = try AttachedImage(url, password: password, agreed: agreed)
+            } catch is LicenseNotAgreed {
+                guard let license = try DiskLicense.read(url, password: password) else {
+                    throw EngineError(.other, "the system asks to agree to a license that the image does not have")
+                }
+                throw LicenseNeeded(license: license)
+            }
             let (h, info) = try Engine.open(url, password: nil, image: image)
             return Opened(handle: h, info: info, disk: try OpenedDisk(image))
         }
@@ -554,8 +568,6 @@ final class ArchiveSession: ObservableObject {
         guard mount else { return Opened(handle: h, info: info, disk: OpenedDisk()) }
         do {
             return Opened(handle: h, info: info, disk: try OpenedDisk(AttachedImage(url, agreed: agreed)))
-        } catch let e as LicenseNeeded {
-            throw e
         } catch {
             // The engine reads what the system will not mount: it can be
             // looked at and extracted, and installing says why it cannot be done.
@@ -1346,8 +1358,6 @@ final class ArchiveSession: ObservableObject {
             } else {
                 phase = .appRunning(app)
             }
-        } else if app.needsAdministrator {
-            phase = .installDenied(app)
         } else {
             copy(app)
         }
@@ -1412,11 +1422,11 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
+    /// App 管理 stops the change with EPERM; missing file permissions are EACCES.
     nonisolated private static func isDenied(_ error: Error) -> Bool {
         var e: NSError? = error as NSError
         while let now = e {
-            if now.domain == NSPOSIXErrorDomain, now.code == EPERM || now.code == EACCES { return true }
-            if now.domain == NSCocoaErrorDomain, now.code == NSFileWriteNoPermissionError { return true }
+            if now.domain == NSPOSIXErrorDomain { return now.code == EPERM }
             e = now.userInfo[NSUnderlyingErrorKey] as? NSError
         }
         return false
@@ -1481,14 +1491,11 @@ final class ArchiveSession: ObservableObject {
         launch(package, with: installer)
     }
 
-    /// The app, in Finder on the mounted image, to be dragged to 应用程序 by hand.
-    func showAppOnImage() {
-        guard case .installDenied(let app) = phase else { return }
+    /// 打开系统设置, at App 管理.
+    func openAppManagement() {
+        guard case .installDenied = phase else { return }
         phase = .browsing
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["PZ_NO_LAUNCH"] != nil { return }
-        #endif
-        NSWorkspace.shared.activateFileViewerSelecting([app.url])
+        launch(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")!)
     }
 
     private func launch(_ url: URL, with app: URL? = nil) {

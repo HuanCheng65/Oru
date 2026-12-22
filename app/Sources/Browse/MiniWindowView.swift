@@ -88,8 +88,8 @@ struct MiniWindowView: View {
                         message: String(localized: "It has to quit before the new version is installed. Unsaved changes may be lost."), detail: nil)
         case .installDenied(let app):
             MessageView(symbol: "lock", tint: .secondary,
-                        title: String(localized: "Replacing \(Format.quoted(app.name)) needs permission"),
-                        message: String(localized: "In Finder, drag it to Applications, and macOS will ask you to allow it."), detail: nil)
+                        title: String(localized: "macOS doesn’t allow Oru to replace \(Format.quoted(app.name))"),
+                        message: String(localized: "Allow Oru in System Settings › Privacy & Security › App Management, then install again."), detail: nil)
         case .installed(let app, let ejected):
             InstalledView(app: app, ejected: ejected ? session.current?.title : nil)
         case .ejectBusy(let app, let holder):
@@ -756,6 +756,7 @@ private struct Footer: View {
                     .padding(.trailing, 6)
                 Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
+                    .disabled(session.isPlacingApp)
             case .password(let wrong):
                 // Remembered for the opened file only, not for an archive inside it.
                 if session.canRememberPassword {
@@ -807,7 +808,7 @@ private struct Footer: View {
                 Spacer()
                 Button("Cancel") { session.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button("Show in Finder") { session.showAppOnImage() }
+                Button("Open System Settings") { session.openAppManagement() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .installed:

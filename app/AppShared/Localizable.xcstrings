@@ -631,6 +631,22 @@
         }
       }
     },
+    "Allow Oru in System Settings › Privacy & Security › App Management, then install again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“系统设置 › 隐私与安全性 › App 管理”中允许 Oru，再重新安装。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "在「系統設定 › 隱私權與安全性 › App 管理」中允許 Oru，再重新安裝。"
+          }
+        }
+      }
+    },
     "App": {
       "localizations": {
         "zh-Hans": {
@@ -2313,22 +2329,6 @@
         }
       }
     },
-    "In Finder, drag it to Applications, and macOS will ask you to allow it.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在访达中把它拖到“应用程序”，系统会请你允许。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "在 Finder 中把它拖到「應用程式」，系統會請你允許。"
-          }
-        }
-      }
-    },
     "Incorrect password": {
       "localizations": {
         "zh-Hans": {
@@ -2645,6 +2645,22 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "系統無法打開這個磁碟映像檔。"
+          }
+        }
+      }
+    },
+    "macOS doesn’t allow Oru to replace %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统不允许 Oru 替换%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "系統不允許 Oru 取代%@"
           }
         }
       }
@@ -3098,6 +3114,22 @@
         }
       }
     },
+    "Open System Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开系统设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "打開系統設定"
+          }
+        }
+      }
+    },
     "Open System Settings…": {
       "localizations": {
         "zh-Hans": {
@@ -3238,6 +3270,38 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "打開⋯"
+          }
+        }
+      }
+    },
+    "Oru needs an administrator’s permission to install %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oru 需要管理员授权才能安装%@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Oru 需要管理員授權才能安裝%@。"
+          }
+        }
+      }
+    },
+    "Oru needs an administrator’s permission to replace %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oru 需要管理员授权才能替换%@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Oru 需要管理員授權才能取代%@。"
           }
         }
       }
@@ -3575,22 +3639,6 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "將取代「應用程式」中的 %@ 版"
-          }
-        }
-      }
-    },
-    "Replacing %@ needs permission": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "替换%@需要授权"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "取代%@需要授權"
           }
         }
       }

@@ -128,11 +128,18 @@ final class AppInstall: @unchecked Sendable {
     func run() throws {
         defer { lock.withLock { finished = true } }
         let target = app.target
-        let staged = DiskApp.folder.appendingPathComponent(".\(target.lastPathComponent).\(UUID().uuidString.prefix(8)).installing", isDirectory: true)
+        // Copied as the user even when an administrator puts it in place:
+        // in a temporary folder when theirs cannot take it.
+        let writable = access(DiskApp.folder.path, W_OK) == 0
+        let staged = (writable ? DiskApp.folder : TempFiles.newFolder())
+            .appendingPathComponent(".\(target.lastPathComponent).\(UUID().uuidString.prefix(8)).installing", isDirectory: true)
+        defer { if !writable { Placement.discard(staged.deletingLastPathComponent()) } }
         do {
             try copy(to: staged)
             if isCancelled { throw CancellationError() }
-            if Placement.exists(target) {
+            if app.needsAdministrator {
+                try placeAsAdministrator(staged)
+            } else if Placement.exists(target) {
                 _ = try FileManager.default.replaceItemAt(target, withItemAt: staged, options: .usingNewMetadataOnly)
             } else {
                 try FileManager.default.moveItem(at: staged, to: target)
@@ -144,6 +151,42 @@ final class AppInstall: @unchecked Sendable {
         // Known to the system at once, so it can be opened from here.
         let status = LSRegisterURL(target as CFURL, true)
         if status != noErr { NSLog("Oru: %@ could not be registered: %d", target.path, status) }
+    }
+
+    /// Puts `staged` in place with an administrator's permission, which the
+    /// system asks for in a window of its own; not given, it is a cancel.
+    private func placeAsAdministrator(_ staged: URL) throws {
+        // From here only that window can call it off.
+        onProgress(1)
+        let quoted = { (url: URL) in "'" + url.path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let (new, target) = (quoted(staged), quoted(app.target))
+        let old = quoted(DiskApp.folder.appendingPathComponent(".\(app.target.lastPathComponent).\(UUID().uuidString.prefix(8)).old"))
+        // The old copy steps aside and comes back if the new one cannot take its place.
+        let command = """
+            if [ -e \(target) ] || [ -L \(target) ]; then /bin/mv \(target) \(old) || exit 1; fi
+            if ! /bin/mv \(new) \(target); then [ ! -e \(old) ] || /bin/mv \(old) \(target); exit 1; fi
+            /bin/rm -rf \(old) 2>&1 || true
+            """
+        let prompt = Placement.exists(app.target)
+            ? String(localized: "Oru needs an administrator’s permission to replace \(Format.quoted(app.name)).")
+            : String(localized: "Oru needs an administrator’s permission to install \(Format.quoted(app.name)).")
+        var privileges = " with administrator privileges"
+        #if DEBUG
+        // The snapshot harness cannot answer the system's window.
+        if ProcessInfo.processInfo.environment["PZ_NO_ADMIN"] != nil { privileges = "" }
+        #endif
+        let r = try DiskImage.run("/usr/bin/osascript", [
+            "-e", "on run argv", "-e", "do shell script (item 1 of argv) with prompt (item 2 of argv)" + privileges, "-e", "end run",
+            command, prompt,
+        ])
+        guard r.status == 0 else {
+            if r.err.contains("(-128)") { throw CancellationError() }
+            // Administrators too are stopped by App 管理, in these words.
+            if r.err.contains("Operation not permitted") { throw POSIXError(.EPERM) }
+            throw EngineError(.other, "placing \(app.target.path) as an administrator: \(r.err)")
+        }
+        let left = String(decoding: r.out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !left.isEmpty { NSLog("Oru: the replaced copy could not be removed: %@", left) }
     }
 
     /// copyfile(3) keeps everything an app has: links, permissions,
