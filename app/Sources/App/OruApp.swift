@@ -11,6 +11,7 @@ struct OruApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About Oru") { delegate.showAbout() }
+                CheckForUpdatesButton(updates: Updates.shared)
             }
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { delegate.showOpenPanel() }
@@ -101,5 +102,14 @@ struct EncodingCommand: Commands {
             }
             .disabled(!state.canChangeEncoding)
         }
+    }
+}
+
+private struct CheckForUpdatesButton: View {
+    @ObservedObject var updates: Updates
+
+    var body: some View {
+        Button("Check for Updates…") { updates.check() }
+            .disabled(!updates.canCheck)
     }
 }

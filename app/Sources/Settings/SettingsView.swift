@@ -31,6 +31,7 @@ private let becameActive = NotificationCenter.default.publisher(for: NSApplicati
 private struct GeneralSettings: View {
     @AppStorage(Preferences.doubleClickKey) private var doubleClick = Preferences.DoubleClick.miniWindow.rawValue
     @State private var status: Result<ExtensionStatus, Error>?
+    @ObservedObject private var updates = Updates.shared
 
     var body: some View {
         Form {
@@ -39,6 +40,9 @@ private struct GeneralSettings: View {
                     Text("Open the mini window").tag(Preferences.DoubleClick.miniWindow.rawValue)
                     Text("Extract right away").tag(Preferences.DoubleClick.extract.rawValue)
                 }
+            }
+            Section {
+                Toggle("Automatically check for updates", isOn: $updates.automatic)
             }
             Section {
                 switch status {

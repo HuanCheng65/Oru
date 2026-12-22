@@ -16,6 +16,10 @@ settings:
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     MACOSX_DEPLOYMENT_TARGET: "26.0"
     ARCHS: arm64
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.0
 targets:
   Oru:
     type: application
@@ -32,6 +36,7 @@ targets:
         embed: true
       - target: QuickLookExtension
         embed: true
+      - package: Sparkle
     info:
       path: Sources/App/Info.plist
       properties:
@@ -46,6 +51,12 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         LSMinimumSystemVersion: "26.0"
         NSHumanReadableCopyright: "© 2026 Astral Studio"
+        # Updates (Sparkle). Each GitHub release carries the feed. The private
+        # half of the key is in the keychain of the Mac that makes releases,
+        # under the account moe.rion.oru.
+        SUFeedURL: https://github.com/HuanCheng65/Oru/releases/latest/download/appcast.xml
+        SUPublicEDKey: 4327JcPAvA8kNND1qBeZo1mIRwAfiF4SkJkBVAuDhFw=
+        SUEnableAutomaticChecks: true
         CFBundleURLTypes:
           - CFBundleURLName: moe.rion.oru.request
             CFBundleURLSchemes: [oru]
@@ -142,12 +153,25 @@ targets:
           else
             codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime --timestamp "$FRAMEWORKS/lib7zarc.dylib"
           fi
+      # Xcode signs the framework it embeds but not the helpers inside it.
+      - name: Sign Sparkle's helpers
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          [ "${EXPANDED_CODE_SIGN_IDENTITY:?}" = "-" ] && exit 0
+          SPARKLE="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/Sparkle.framework"
+          for code in XPCServices/Installer.xpc XPCServices/Downloader.xpc Autoupdate Updater.app; do
+            codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime --timestamp \
+              --preserve-metadata=entitlements "$SPARKLE/Versions/B/$code"
+          done
+          codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime --timestamp "$SPARKLE"
       - name: Third-party licenses
         basedOnDependencyAnalysis: false
         script: |
           set -euo pipefail
           /usr/bin/python3 -I "$PROJECT_DIR/scripts/licenses.py" "$PROJECT_DIR/.." \
-            "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/ThirdPartyLicenses.json" "$HOME/.cargo/bin/cargo"
+            "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/ThirdPartyLicenses.json" "$HOME/.cargo/bin/cargo" \
+            "$BUILD_DIR/../../SourcePackages/artifacts/sparkle/Sparkle"
 
   # Finder's right-click menu. Sandboxed, as Finder requires of its
   # extensions; it only forwards commands to the app (AppShared/Request).

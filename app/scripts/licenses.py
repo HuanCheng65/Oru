@@ -1,17 +1,17 @@
 """Writes the third-party license list the About window shows.
 
-Usage: python3 -I licenses.py <repository root> <output .json> <cargo>
+Usage: python3 -I licenses.py <repository root> <output .json> <cargo> <Sparkle folder>
 
 Every Rust package the engine ships on Apple silicon (normal dependencies,
 not build tools or macros), the C libraries those packages compile in,
-and 7-Zip. Each entry carries the license text read from the package
+7-Zip and Sparkle. Each entry carries the license text read from the package
 itself. A package without a license file, or under a license outside
 ALLOWED, stops the build: the list is never incomplete or wrong in silence.
 """
-import json, re, subprocess, sys
+import json, plistlib, re, subprocess, sys
 from pathlib import Path
 
-root, out, cargo = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+root, out, cargo, sparkle = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4])
 
 # Licenses the app may ship under. One of an "A OR B" choice is taken in
 # this order of preference; "A AND B" needs both.
@@ -96,6 +96,12 @@ entries.append({
     "text": (root / "vendor/7zip/License.txt").read_text(errors="strict"),
     # LGPL: the library's source, ours included (shim/, built into it).
     "source": f"https://github.com/ip7z/7zip/releases/download/{version}/{tarball}",
+})
+
+framework = sparkle / "Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework/Versions/B/Resources/Info.plist"
+entries.append({
+    "name": "Sparkle", "version": plistlib.loads(framework.read_bytes())["CFBundleShortVersionString"],
+    "license": "MIT", "text": (sparkle / "LICENSE").read_text(errors="strict"),
 })
 
 entries.sort(key=lambda e: e["name"].lower())

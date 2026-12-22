@@ -12,8 +12,12 @@
 #        xcrun notarytool store-credentials oru-notary --apple-id <Apple ID> --team-id <team ID>
 #      It asks for an app-specific password (account.apple.com ›
 #      Sign-In and Security › App-Specific Passwords).
+#   3. The key updates are signed with, in the keychain under the account
+#      "moe.rion.oru" (made once with Sparkle's generate_keys; its public
+#      half is SUPublicEDKey in project.yml).
 #
-# Usage: scripts/release.sh   → build/release/Oru-<version>.dmg
+# Usage: scripts/release.sh   → build/release/Oru-<version>.dmg and appcast.xml,
+# the feed installed copies read. Both go into the GitHub release v<version>.
 set -euo pipefail
 setopt extended_glob
 cd "${0:A:h}/.."
@@ -45,7 +49,8 @@ VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.pli
 
 # What notarization checks, checked here first with a clearer message.
 codesign --verify --deep --strict "$APP"
-for code in "$APP" "$APP"/Contents/PlugIns/*.appex "$APP"/Contents/XPCServices/*.xpc ${(f)"$(find "$APP" -name '*.dylib')"}; do
+for code in "$APP" "$APP"/Contents/PlugIns/*.appex "$APP"/Contents/XPCServices/*.xpc \
+    "$APP"/Contents/Frameworks/Sparkle.framework/Versions/B/{XPCServices/*.xpc,Autoupdate,Updater.app,Sparkle} ${(f)"$(find "$APP" -name '*.dylib')"}; do
   info=$(codesign -dv --verbose=2 "$code" 2>&1)
   [[ $info == *"TeamIdentifier=$TEAM"* ]] || { print -u2 "$code: not signed by team $TEAM"; exit 1 }
   [[ $info == *"Timestamp="* ]] || { print -u2 "$code: no secure timestamp"; exit 1 }
@@ -75,9 +80,20 @@ if [[ $outcome != Accepted ]]; then
 fi
 xcrun stapler staple -q "$DMG"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+
+# The feed is made in a folder of its own: every archive beside it would be
+# taken for a release. It opens the image to read the version, and signs it.
+SPARKLE="$OUT/DD/SourcePackages/artifacts/sparkle/Sparkle/bin"
+mkdir "$OUT/feed"
+ditto "$DMG" "$OUT/feed/${DMG:t}"
+"$SPARKLE/generate_appcast" --account moe.rion.oru --maximum-deltas 0 \
+  --download-url-prefix "https://github.com/HuanCheng65/Oru/releases/download/v$VERSION/" \
+  -o "$OUT/appcast.xml" "$OUT/feed"
+grep -q 'sparkle:edSignature=' "$OUT/appcast.xml" || { print -u2 "the update in $OUT/appcast.xml is not signed"; exit 1 }
+
 # The build registered its copies of Oru with Launch Services; left in
 # place they would show up beside the installed app (Open With, Login
 # Items & Extensions). Only the disk image is kept.
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP"
-rm -rf "${OUT:?}/DD" "${OUT:?}/dmg"
-print "Ready: $DMG"
+rm -rf "${OUT:?}/DD" "${OUT:?}/dmg" "${OUT:?}/feed"
+print "Ready: $DMG and $OUT/appcast.xml"

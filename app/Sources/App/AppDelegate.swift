@@ -104,9 +104,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             startServing()
             return
         }
-        // Launched from the Dock or Finder without a file.
+        // By now a launch for a request or with files has said so.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            guard let self, !self.launchedWithFiles, self.archiveWindows.isEmpty, self.compressWindows.isEmpty else { return }
+            guard let self else { return }
+            if !self.servingOnly { Updates.shared.start() }
+            // Launched from the Dock or Finder without a file.
+            guard !self.launchedWithFiles, self.archiveWindows.isEmpty, self.compressWindows.isEmpty else { return }
             self.showWelcome()
         }
     }
@@ -133,6 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard servingOnly else { return }
         servingOnly = false
         NSApp.setActivationPolicy(.regular)
+        Updates.shared.start()
     }
 
     /// Quit once the last request is done, as no Dock icon is there to
