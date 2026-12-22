@@ -24,7 +24,7 @@ char *arc_open(const char *path, const char *password, ArcHandle **out_handle);
 /* Re-read names with another encoding id. Result: ArchiveInfo. */
 char *arc_set_encoding(ArcHandle *h, const char *encoding_id);
 
-/* request_json: ExtractRequest. Result: null. */
+/* request_json: ExtractRequest. Result: ExtractResult. */
 char *arc_extract(ArcHandle *h, const char *request_json, ArcProgressFn cb, ArcLowSpaceFn low_space, void *ctx);
 
 /* Reads everything the archive holds and writes nothing. password may be

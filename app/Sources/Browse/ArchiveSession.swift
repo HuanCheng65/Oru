@@ -80,6 +80,8 @@ final class ArchiveSession: ObservableObject {
         case testing(Double)
         /// 测试 is done, for the archive of this name.
         case tested(TestResult, name: String)
+        /// Extracted without these damaged files, from the archive of this name.
+        case extractedPartly([String], name: String)
         /// A file of unknown size would leave less than `Engine.spaceFloor`
         /// free; the extraction waits for an answer. `progress` is where it stopped.
         case lowSpace(free: UInt64, progress: Double)
@@ -315,6 +317,11 @@ final class ArchiveSession: ObservableObject {
     private var placement: Placement.Pending?
     /// Set when the finished extraction should move the archive to the Trash.
     private var trashAfter = false
+    /// The damaged files the extraction being placed left out, and the name
+    /// of the archive they are in.
+    private var leftOut: (paths: [String], name: String)?
+    /// What was extracted without them, not shown in Finder yet.
+    private var untold: URL?
     /// Hidden folder of the extraction in progress or awaiting placement.
     private var activeStaging: URL?
     private let extractImmediately: Bool
@@ -1158,30 +1165,33 @@ final class ArchiveSession: ObservableObject {
         Task.detached(priority: .userInitiated) {
             let r = Result {
                 try Self.produce(recipe, handle: handle, password: password, quarantineFrom: quarantine,
-                                 renameCaseCollisions: renameCaseCollisions, into: staging, sink: sink)
+                                 renameCaseCollisions: renameCaseCollisions, skipDamaged: true, into: staging, sink: sink)
             }
             // Clean up here, off the main thread: when the app is quitting the
             // main queue may not run this task's continuation.
             if case .failure = r { Placement.discard(staging) }
             sink.markFinished()
             await MainActor.run {
-                self.didExtract(r, staging: staging, dest: dest, nameSource: nameSource,
+                self.didExtract(r, staging: staging, dest: dest, nameSource: nameSource, name: name,
                                 retry: .extract(recipe, renameCaseCollisions: renameCaseCollisions, dest: chosen),
                                 wholeArchive: wholeArchive)
             }
         }
     }
 
-    private func didExtract(_ r: Result<Void, Error>, staging: URL, dest: URL, nameSource: URL,
+    private func didExtract(_ r: Result<[String], Error>, staging: URL, dest: URL, nameSource: URL, name: String,
                             retry: Pending, wholeArchive: Bool) {
         Notifier.shared.extractionEnded()
         thumbnails.release()
-        trashAfter = wholeArchive && Preferences.afterExtract == .trash
         sink = nil
         switch r {
-        case .success:
-            // Extraction proves the password the data needed.
-            if levels.count == 1 { rememberIfAsked(current?.password) }
+        case .success(let damaged):
+            // What was left out is only in the archive.
+            trashAfter = wholeArchive && damaged.isEmpty && Preferences.afterExtract == .trash
+            leftOut = damaged.isEmpty ? nil : (damaged, name)
+            // Extraction proves the password the data needed; a damaged file
+            // may also be one it does not fit.
+            if levels.count == 1, damaged.isEmpty { rememberIfAsked(current?.password) }
             do {
                 let plan = try Placement.plan(staging: staging, archive: nameSource, dest: dest)
                 if Placement.exists(plan.target) {
@@ -1299,12 +1309,14 @@ final class ArchiveSession: ObservableObject {
     }
 
     private func finish(_ result: URL) {
-        if let onExtracted {
-            onExtracted(result)
-        } else {
-            Notifier.shared.extracted([result], title: String(localized: "Extracted \(Format.quoted(displayName))",
-                                                              comment: "Notification title when an extraction finished while the user was in another app"))
+        if let leftOut {
+            self.leftOut = nil
+            // Told of once this is read: Finder would come up over it.
+            if let onExtracted { onExtracted(result) } else { untold = result }
+            phase = .extractedPartly(leftOut.paths, name: leftOut.name)
+            return
         }
+        tell(result)
         if trashAfter {
             do {
                 try FileManager.default.trashItem(at: archiveURL, resultingItemURL: nil)
@@ -1317,6 +1329,25 @@ final class ArchiveSession: ObservableObject {
             close()
             return
         }
+        leave()
+    }
+
+    private func tell(_ result: URL) {
+        if let onExtracted {
+            onExtracted(result)
+        } else {
+            Notifier.shared.extracted([result], title: String(localized: "Extracted \(Format.quoted(displayName))",
+                                                              comment: "Notification title when an extraction finished while the user was in another app"))
+        }
+    }
+
+    /// Under what was extracted without its damaged files.
+    static func leftOutText(_ count: Int) -> String {
+        String(localized: "\(count) damaged files were left out. The rest was extracted.")
+    }
+
+    /// An extraction is over: closes a window opened for it.
+    private func leave() {
         if let p = pendingProblem {
             pendingProblem = nil
             phase = .problem(p)
@@ -1429,6 +1460,10 @@ final class ArchiveSession: ObservableObject {
             }
         case .appRunning, .installDenied, .tested:
             phase = .browsing
+        case .extractedPartly:
+            if let untold { tell(untold) }
+            untold = nil
+            leave()
         case .installed, .installedFonts:
             finishInstalling()
         case .loading, .browsing, .ejectBusy:
@@ -2092,14 +2127,15 @@ final class ArchiveSession: ObservableObject {
     }
 
     /// Writes what `recipe` describes into `dir`, an existing empty folder.
+    /// With `skipDamaged`, returns the damaged files left out.
+    @discardableResult
     nonisolated static func produce(_ recipe: Recipe, handle: ArchiveHandle, password: String?, quarantineFrom: String?,
-                                    renameCaseCollisions: Bool, into dir: URL, sink: ProgressSink) throws {
+                                    renameCaseCollisions: Bool, skipDamaged: Bool = false, into dir: URL, sink: ProgressSink) throws -> [String] {
         guard let steps = recipe.steps else {
             let req = ExtractRequest(indices: recipe.indices, dest: dir.path, stripPrefix: recipe.strip,
                                      password: password, quarantineFrom: quarantineFrom,
-                                     renameCaseCollisions: renameCaseCollisions)
-            try Engine.extract(handle, req, sink: sink)
-            return
+                                     renameCaseCollisions: renameCaseCollisions, skipDamaged: skipDamaged)
+            return try Engine.extract(handle, req, sink: sink)
         }
         let fm = FileManager.default
         // On the destination's volume, so the moves below are renames.
@@ -2112,16 +2148,19 @@ final class ArchiveSession: ObservableObject {
                 NSLog("Oru: could not remove %@: %@", scratch.path, error.localizedDescription)
             }
         }
+        var damaged: [String] = []
         if let indices = recipe.indices, !indices.isEmpty {
             let req = ExtractRequest(indices: indices, dest: scratch.path, stripPrefix: "",
                                      password: password, quarantineFrom: quarantineFrom,
-                                     renameCaseCollisions: renameCaseCollisions)
-            try Engine.extract(handle, req, sink: sink)
+                                     renameCaseCollisions: renameCaseCollisions, skipDamaged: skipDamaged)
+            damaged = try Engine.extract(handle, req, sink: sink)
         }
         for step in steps {
             switch step {
             case .folder(let to):
                 try fm.createDirectory(at: dir.appendingPathComponent(to), withIntermediateDirectories: true)
+            case .entry(let stored, _) where damaged.contains(stored):
+                break
             case .entry(let stored, let to):
                 let target = dir.appendingPathComponent(to)
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -2132,6 +2171,7 @@ final class ArchiveSession: ObservableObject {
                 try fm.copyItem(at: source, to: target)
             }
         }
+        return damaged
     }
 
     // MARK: - Editing

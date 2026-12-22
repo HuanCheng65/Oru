@@ -1,5 +1,6 @@
 //! ZIP backend on the `zip` crate: raw names, own encoding handling,
 //! parallel extraction through `Sink`.
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::FileExt;
@@ -14,11 +15,11 @@ use crate::archive::{fit_sample, FIT_BYTES};
 use crate::compress::{self, tempfile_in, write_items, Item};
 use crate::encoding;
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, UpdateRequest, UpdateResult, ZipEncryption, TestResult};
+use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, ExtractResult, UpdateRequest, UpdateResult, ZipEncryption, TestResult};
 use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::macmeta;
-use crate::sink::{ensure_space, whole_seconds, Progress, Sink};
+use crate::sink::{ensure_space, read_error, whole_seconds, Progress, Sink};
 
 /// A cheaply clonable positioned reader: clones share one file descriptor
 /// and read with `pread`, so every worker thread can hold its own cursor.
@@ -205,7 +206,7 @@ impl ZipBackend {
         encoding::choose(&mut self.encoding, id)
     }
 
-    pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {
+    pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<ExtractResult> {
         let info = self.info();
         let id = self.enc_id();
         let names: Vec<(String, u32)> = self.metas.iter().enumerate()
@@ -233,28 +234,65 @@ impl ZipBackend {
         // Large files first so the slowest work starts earliest.
         let mut rest = rest;
         rest.sort_by_key(|(i, _)| std::cmp::Reverse(metas[*i as usize].size));
-        rest.par_iter()
+        // The outer error ends the extraction, the inner one is one file's
+        // damage.
+        let written = rest
+            .par_iter()
             .map_init(
                 || archive.clone(),
-                |z, (i, rel)| -> Result<()> {
+                |z, (i, rel)| -> Result<Result<()>> {
                     let m = &metas[*i as usize];
-                    let mut f = match password {
-                        Some(pw) if m.encrypted => z.by_index_decrypt(*i as usize, pw.as_bytes())?,
-                        _ => z.by_index(*i as usize)?,
+                    let opened = match password {
+                        Some(pw) if m.encrypted => z.by_index_decrypt(*i as usize, pw.as_bytes()),
+                        _ => z.by_index(*i as usize),
+                    };
+                    let mut f = match opened.map_err(ArcError::from) {
+                        Err(e) if req.skip_damaged && e.is_damage() => return Ok(Err(e)),
+                        f => f?,
                     };
                     if m.is_symlink {
-                        let mut target = String::new();
-                        f.read_to_string(&mut target).map_err(ArcError::other)?;
-                        return sink.symlink(rel, target);
+                        let mut target = Vec::new();
+                        return match f.read_to_end(&mut target).map_err(read_error) {
+                            Err(e) if req.skip_damaged && e.is_damage() => Ok(Err(e)),
+                            r => {
+                                r?;
+                                sink.symlink(rel, String::from_utf8(target).map_err(ArcError::other)?).map(Ok)
+                            }
+                        };
                     }
-                    sink.file(rel, &mut f, m.size, m.mode, m.mtime.map(whole_seconds), &progress)
+                    match sink.file(rel, &mut f, m.size, m.mode, m.mtime.map(whole_seconds), &progress) {
+                        Err(e) if req.skip_damaged && e.is_damage() => {
+                            sink.remove(rel)?;
+                            Ok(Err(e))
+                        }
+                        r => r.map(Ok),
+                    }
                 },
             )
-            .collect::<Result<Vec<()>>>()?;
+            .collect::<Result<Vec<Result<()>>>>()?;
+        let mut damaged = Vec::new();
+        let mut absent = HashSet::new();
+        let mut first = None;
+        for ((i, rel), r) in rest.iter().zip(written) {
+            if let Err(e) = r {
+                damaged.push(*i);
+                absent.insert(rel.clone());
+                first.get_or_insert(e);
+            }
+        }
+        // With no file extracted there is nothing to go on with.
+        if let Some(e) = first
+            && rest.iter().all(|(i, rel)| metas[*i as usize].junk || absent.contains(rel))
+        {
+            return Err(e);
+        }
+        damaged.sort_unstable();
+        let damaged = damaged.into_iter().map(|i| encoding::decode_name(&metas[i as usize].raw, self.enc_id())).collect();
         // After finish: symlinks are made there, and may carry metadata too.
         sink.finish()?;
-        macmeta::restore(root, &meta)?;
-        progress.finish()
+        macmeta::restore(root, &meta, &absent)?;
+        progress.finish()?;
+        Ok(ExtractResult { damaged })
     }
 
     /// Reads every entry, hidden ones too, and writes none of them.
@@ -279,7 +317,7 @@ impl ZipBackend {
                     .and_then(|mut f| sink.file(Path::new(""), &mut f, m.size, None, None, &progress));
                     match read {
                         Ok(()) => Ok(None),
-                        Err(ArcError::Other(_) | ArcError::Truncated(_)) => Ok(Some(i)),
+                        Err(ArcError::Other(_) | ArcError::Damaged(_) | ArcError::Truncated(_)) => Ok(Some(i)),
                         Err(e) => Err(e),
                     }
                 },
@@ -308,7 +346,7 @@ impl ZipBackend {
             Ok(_) => Ok(true),
             // A wrong password that passes the header's check decrypts to
             // data that reads as damaged.
-            Err(ArcError::WrongPassword | ArcError::Other(_) | ArcError::Truncated(_)) => Ok(false),
+            Err(ArcError::WrongPassword | ArcError::Other(_) | ArcError::Damaged(_) | ArcError::Truncated(_)) => Ok(false),
             Err(e) => Err(e),
         }
     }

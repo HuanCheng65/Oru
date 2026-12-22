@@ -18,7 +18,7 @@ final class BatchQueue: ObservableObject {
         case extracted
         /// Needs the user; its session is kept, ready for a mini window.
         case held(Hold)
-        /// Could not be extracted; the message says why.
+        /// Could not be extracted, or not all of it; the message says why.
         case failed(String)
     }
 
@@ -122,6 +122,9 @@ final class BatchQueue: ObservableObject {
             hold(id, .caseCollision)
         case .problem(let p):
             set(id, .failed(p.message ?? p.title))
+            end(id)
+        case .extractedPartly(let damaged, _):
+            set(id, .failed(ArchiveSession.leftOutText(damaged.count)))
             end(id)
         case .license:
             hold(id, .license)

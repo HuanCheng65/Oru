@@ -233,6 +233,11 @@ impl Sink {
         Ok(FileOut { sink: self, f, path, rel: rel.to_owned(), size, written: 0, mode, mtime })
     }
 
+    /// Takes away the partial file a damaged entry left at `rel`.
+    pub fn remove(&self, rel: &Path) -> Result<()> {
+        Ok(fs::remove_file(self.root.join(rel))?)
+    }
+
     /// Record a symlink; it is created by `finish` after every regular file.
     /// A link to /Applications, which installer disk images carry for
     /// dragging the app onto, is not part of what they hold: left out.
@@ -301,12 +306,17 @@ impl FileOut<'_> {
         // whose headers understate the real size.
         if let Some(size) = self.size {
             if self.written > size {
-                return Err(ArcError::Other(format!(
+                return Err(ArcError::Damaged(format!(
                     "{}: more data than the declared {size} bytes", self.rel.display())));
             }
         }
         self.f.write_all(data)?;
         Ok(())
+    }
+
+    /// Takes away the file: its entry turned out damaged.
+    pub fn discard(self) -> Result<()> {
+        if self.sink.discard { Ok(()) } else { self.sink.remove(&self.rel) }
     }
 
     pub fn finish(self) -> Result<()> {
@@ -390,8 +400,11 @@ pub fn whole_seconds(secs: i64) -> FileTime {
 pub(crate) fn read_error(e: io::Error) -> ArcError {
     if e.kind() == io::ErrorKind::UnexpectedEof {
         ArcError::Truncated(e.to_string())
+    } else if e.raw_os_error().is_some() {
+        // The disk, not the data on it.
+        e.into()
     } else {
-        ArcError::Other(e.to_string())
+        ArcError::Damaged(e.to_string())
     }
 }
 
@@ -514,6 +527,6 @@ mod tests {
         let progress = Progress::new(data.len() as u64, &cb);
         let sink = Sink::new(dir.path(), None).expect("sink");
         let r = sink.file(Path::new("big.bin"), &mut data.as_slice(), OVERLAP_MIN, None, None, &progress);
-        assert!(matches!(r, Err(ArcError::Other(m)) if m.contains("more data than the declared")));
+        assert!(matches!(r, Err(ArcError::Damaged(m)) if m.contains("more data than the declared")));
     }
 }

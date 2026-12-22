@@ -157,6 +157,7 @@ mod tests {
             rename_case_collisions: rename,
             space_floor: None,
             ask_low_space: false,
+            skip_damaged: false,
         }
     }
 

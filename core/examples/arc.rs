@@ -52,10 +52,11 @@ fn main() {
                 rename_case_collisions: false,
                 space_floor: std::env::var("ARC_SPACE_FLOOR").ok().map(|v| v.parse().expect("ARC_SPACE_FLOOR: bytes")),
                 ask_low_space: std::env::var("ARC_LOW_SPACE").is_ok(),
+                skip_damaged: std::env::var("ARC_SKIP_DAMAGED").is_ok(),
             };
             let t = std::time::Instant::now();
-            ar.extract(&req, &progress, &low_space)?;
-            Ok(format!("\nextracted in {:.3}s", t.elapsed().as_secs_f64()))
+            let r = ar.extract(&req, &progress, &low_space)?;
+            Ok(format!("\nextracted in {:.3}s, damaged: {:?}", t.elapsed().as_secs_f64(), r.damaged))
         }),
         // Selective extraction, as 解压所选 and drag-out do it.
         "xs" => Archive::open(Path::new(&a[2]), a.get(6).map(|s| s.as_str())).and_then(|mut ar| {
@@ -68,9 +69,10 @@ fn main() {
                 rename_case_collisions: false,
                 space_floor: std::env::var("ARC_SPACE_FLOOR").ok().map(|v| v.parse().expect("ARC_SPACE_FLOOR: bytes")),
                 ask_low_space: std::env::var("ARC_LOW_SPACE").is_ok(),
+                skip_damaged: std::env::var("ARC_SKIP_DAMAGED").is_ok(),
             };
-            ar.extract(&req, &progress, &low_space)?;
-            Ok("extracted".to_owned())
+            let r = ar.extract(&req, &progress, &low_space)?;
+            Ok(format!("extracted, damaged: {:?}", r.damaged))
         }),
         "u" => Archive::open(Path::new(&a[2]), a.get(4).map(|s| s.as_str())).and_then(|mut ar| {
             let json = std::fs::read_to_string(&a[3]).expect("read the request");

@@ -6476,6 +6476,40 @@
           }
         }
       }
+    },
+    "%lld damaged files were left out. The rest was extracted.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld damaged file was left out. The rest was extracted."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld damaged files were left out. The rest was extracted."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个文件已损坏，其余都已解压。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個檔案已損毀，其餘都已解壓縮。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -51,7 +51,7 @@ struct MiniWindowView: View {
 
     private var standsAlone: Bool {
         switch session.phase {
-        case .problem, .license, .installed, .installedFonts, .tested: return true
+        case .problem, .license, .installed, .installedFonts, .tested, .extractedPartly: return true
         default: return false
         }
     }
@@ -72,6 +72,13 @@ struct MiniWindowView: View {
                         title: p.title, message: p.message, detail: p.detail)
         case .tested(let result, let name):
             TestedView(result: result, name: name)
+        case .extractedPartly(let damaged, let name):
+            VStack(alignment: .leading, spacing: 0) {
+                MessageView(symbol: "exclamationmark", tint: .orange,
+                            title: String(localized: "\(Format.quoted(name)) is damaged"),
+                            message: ArchiveSession.leftOutText(damaged.count), detail: nil)
+                DamagedFiles(paths: damaged)
+            }
         case .lowSpace(let free, _):
             MessageView(symbol: "externaldrive.badge.exclamationmark", tint: .orange,
                         title: String(localized: "Your disk is almost full"),
@@ -710,6 +717,32 @@ private struct MessageView: View {
     }
 }
 
+/// Damaged files by name, under the message about them.
+private struct DamagedFiles: View {
+    let paths: [String]
+
+    var body: some View {
+        ScrollView {
+            // One line each; there may be thousands.
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
+                    Text(verbatim: path)
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(path)
+                        .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+                }
+            }
+            .textSelection(.enabled)
+        }
+        .frame(height: CGFloat(min(paths.count, 8)) * Self.rowHeight)
+        .padding(EdgeInsets(top: 0, leading: 72, bottom: 14, trailing: 22))
+    }
+
+    private static let rowHeight: CGFloat = 20
+}
+
 /// What 测试压缩包 found: the damaged files by name.
 private struct TestedView: View {
     let result: TestResult
@@ -724,27 +757,9 @@ private struct TestedView: View {
                 MessageView(symbol: "exclamationmark", tint: .orange,
                             title: String(localized: "\(Format.quoted(name)) is damaged"), message: message, detail: nil)
             }
-            if !result.damaged.isEmpty {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(result.damaged.enumerated()), id: \.offset) { _, path in
-                            Text(verbatim: path)
-                                .font(.system(size: 12))
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .help(path)
-                                .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
-                        }
-                    }
-                    .textSelection(.enabled)
-                }
-                .frame(height: CGFloat(min(result.damaged.count, 8)) * Self.rowHeight)
-                .padding(EdgeInsets(top: 0, leading: 72, bottom: 14, trailing: 22))
-            }
+            if !result.damaged.isEmpty { DamagedFiles(paths: result.damaged) }
         }
     }
-
-    private static let rowHeight: CGFloat = 20
 
     private var message: String {
         if result.damaged.isEmpty { return String(localized: "The damaged files can’t be identified.") }
@@ -891,7 +906,7 @@ private struct Footer: View {
                 Button("Try Again") { session.retryEject() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-            case .problem, .tested:
+            case .problem, .tested, .extractedPartly:
                 Spacer()
                 Button { session.cancel() } label: { Text("OK").frame(minWidth: 36) }
                     .buttonStyle(.borderedProminent)

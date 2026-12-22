@@ -22,7 +22,7 @@ use crate::encoding;
 use crate::macmeta;
 use crate::error::{ArcError, Result};
 use crate::compress::Item as WalkItem;
-use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, Protection, UpdateRequest, UpdateResult, TestResult};
+use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, ExtractResult, Protection, UpdateRequest, UpdateResult, TestResult};
 use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::sink::{ensure_space, FileOut, Progress, Sink, SpaceWatch};
@@ -615,7 +615,7 @@ impl SevenBackend {
             let cancel = |_, _| cb(0, 1);
             let progress = Progress::new(PROGRESS_SCALE, &cancel);
             let space = SpaceWatch::new(dir, None, None);
-            self.decode(items, dir, Sink::new(dir, None)?, password, &progress, space, None, None)?;
+            self.decode(items, dir, Sink::new(dir, None)?, password, &progress, space, Damage::Fail, None)?;
         }
         let tmp = crate::compress::tempfile_in(&self.path)?;
         let file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&tmp)?;
@@ -780,6 +780,7 @@ impl SevenBackend {
             rename_case_collisions: true,
             space_floor: None,
             ask_low_space: false,
+            skip_damaged: false,
         };
         let result = self.extract(&req, &|_, _| true, &|_| false);
         // The extraction's own error comes first.
@@ -799,7 +800,7 @@ impl SevenBackend {
         let mut result = TestResult { files: 1, damaged: Vec::new(), stopped: false };
         let nowhere = Path::new("");
         let read = self.decode(vec![(sample, PathBuf::from("sample"))], nowhere, Sink::discard(), Some(pw), &progress,
-                               SpaceWatch::new(nowhere, None, None), Some(&mut result), Some(FIT_BYTES));
+                               SpaceWatch::new(nowhere, None, None), Damage::Report(&mut result), Some(FIT_BYTES));
         match read {
             // Cancelled: stopped at the limit with nothing wrong so far.
             Ok(()) | Err(ArcError::Cancelled) => Ok(true),
@@ -813,7 +814,7 @@ impl SevenBackend {
         req: &ExtractRequest,
         cb: &(dyn Fn(u64, u64) -> bool + Sync),
         low_space: &(dyn Fn(u64) -> bool + Sync),
-    ) -> Result<()> {
+    ) -> Result<ExtractResult> {
         let hidden = macmeta::Hidden::find(self.metas.iter().enumerate().map(|(i, m)| (m.path.as_str(), i as u32)));
         let Planned { items, total, meta } = plan(&self.entries, &hidden, req)?;
         let dest = Path::new(&req.dest);
@@ -827,10 +828,13 @@ impl SevenBackend {
         let progress = Progress::new(PROGRESS_SCALE, cb);
         let space = SpaceWatch::new(dest, req.space_floor, req.ask_low_space.then_some(low_space));
         let sink = Sink::new(dest, req.quarantine_from.as_deref())?;
-        self.decode(items, dest, sink, password, &progress, space, None, None)?;
+        let mut damaged = Vec::new();
+        let paths: HashMap<u32, PathBuf> = items.iter().cloned().collect();
+        self.decode(items, dest, sink, password, &progress, space, if req.skip_damaged { Damage::Skip(&mut damaged) } else { Damage::Fail }, None)?;
         // Last: every entry, symlinks and hard links included, now exists.
-        macmeta::restore(dest, &meta)?;
-        progress.finish()
+        macmeta::restore(dest, &meta, &damaged.iter().map(|i| paths[i].clone()).collect())?;
+        progress.finish()?;
+        Ok(ExtractResult { damaged: damaged.iter().map(|i| self.metas[*i as usize].path.clone()).collect() })
     }
 
     /// Writes each entry of `items` at its path under `dest`, as stored:
@@ -844,13 +848,15 @@ impl SevenBackend {
         password: Option<&str>,
         progress: &Progress,
         space: SpaceWatch,
-        testing: Option<&mut TestResult>,
+        on_damage: Damage,
         limit: Option<u64>,
     ) -> Result<()> {
         let lib = lib()?;
         if password.is_none() && items.iter().any(|(i, _)| self.metas[*i as usize].encrypted) {
             return Err(ArcError::NeedPassword);
         }
+        let mut asked: Vec<u32> = items.iter().map(|(i, _)| *i).collect();
+        asked.sort_unstable();
         let mut wanted: HashMap<u32, PathBuf> = items.into_iter().collect();
         // A hard link's data lives in its target entry. When the target was
         // not requested, it is decoded anyway and written under the link's
@@ -916,13 +922,34 @@ impl SevenBackend {
         if let Some(e) = ctx.failure.lock().expect("failure lock").take() {
             return Err(e);
         }
-        if let Some(result) = testing {
-            return self.classify_test(&st, password.is_some(), &ctx, indices.len(), result);
+        let skip = match on_damage {
+            Damage::Report(result) => return self.classify_test(&st, password.is_some(), &ctx, indices.len(), result),
+            Damage::Skip(damaged) => Some(damaged),
+            Damage::Fail => None,
+        };
+        let whole = self.classify_extract(&st, password.is_some(), &ctx);
+        let ExtractCtx { done, hardlinks, link_targets, item_errors, .. } = ctx;
+        let done: HashSet<u32> = done.into_inner().expect("done lock").into_iter().collect();
+        let errors = item_errors.into_inner().expect("item errors lock");
+        let only_damage = !errors.is_empty()
+            && errors.iter().all(|(_, op)| matches!(*op, OP_DATA_ERROR | OP_CRC_ERROR | OP_UNAVAILABLE | OP_UNEXPECTED_END));
+        let mut absent = HashSet::new();
+        match (whole, skip) {
+            // Damage to single entries, told by the entries themselves. After
+            // it 7-Zip may give up on the rest, which is then left out too.
+            (Err(e), Some(damaged)) if !matches!(e, ArcError::NeedPassword | ArcError::WrongPassword) && only_damage => {
+                // A hard link is as good as the entry holding its data.
+                damaged.extend(asked.iter().filter(|i| !done.contains(i) || link_targets.get(i).is_some_and(|t| !done.contains(t))));
+                let file = |i: &&u32| !self.metas[**i as usize].is_dir && !macmeta::is_junk(&self.metas[**i as usize].path);
+                if asked.iter().filter(file).count() == damaged.iter().filter(file).count() {
+                    // With no file extracted there is nothing to go on with.
+                    return Err(e);
+                }
+                absent.extend(damaged.iter().copied());
+            }
+            (whole, _) => whole?,
         }
-        self.classify_extract(&st, password.is_some(), &ctx)?;
-        let ExtractCtx { done, hardlinks, .. } = ctx;
-        let done = done.into_inner().expect("done lock");
-        if done.len() != indices.len() {
+        if absent.is_empty() && done.len() != indices.len() {
             let missing: Vec<&str> = indices
                 .iter()
                 .filter(|i| !done.contains(i))
@@ -936,7 +963,10 @@ impl SevenBackend {
         }
         sink.finish()?;
         // Hard links point at files written above; both ends are inside dest.
-        for (rel, target) in hardlinks.into_inner().expect("hardlink lock") {
+        for (index, rel, target) in hardlinks.into_inner().expect("hardlink lock") {
+            if absent.contains(&index) {
+                continue;
+            }
             std::fs::hard_link(dest.join(&target), dest.join(&rel))?;
         }
         Ok(())
@@ -951,7 +981,7 @@ impl SevenBackend {
         let mut result = TestResult { files, damaged: Vec::new(), stopped: false };
         let nowhere = Path::new("");
         self.decode(items, nowhere, Sink::discard(), password.or(self.password.as_deref()), &progress,
-                    SpaceWatch::new(nowhere, None, None), Some(&mut result), None)?;
+                    SpaceWatch::new(nowhere, None, None), Damage::Report(&mut result), None)?;
         progress.finish()?;
         Ok(result)
     }
@@ -988,11 +1018,17 @@ impl SevenBackend {
             return Err(ArcError::Other(describe(st)));
         }
         let errors = ctx.item_errors.lock().expect("item errors lock");
+        // One encrypted file read whole proves the password.
+        let proven = had_password
+            && ctx.done.lock().expect("done lock").iter().any(|i| {
+                let m = &self.metas[*i as usize];
+                m.encrypted && !m.is_dir && m.hardlink.is_none() && m.size.is_some_and(|s| s > 0)
+            });
         for &(i, op) in errors.iter() {
             let m = &self.metas[i as usize];
             // 7z reports a wrong password as a data or CRC error on the
             // encrypted entry; RAR5 reports it directly.
-            if op == OP_WRONG_PASSWORD || (m.encrypted && (op == OP_DATA_ERROR || op == OP_CRC_ERROR)) {
+            if op == OP_WRONG_PASSWORD || (m.encrypted && !proven && (op == OP_DATA_ERROR || op == OP_CRC_ERROR)) {
                 return Err(if had_password { ArcError::WrongPassword } else { ArcError::NeedPassword });
             }
         }
@@ -1014,6 +1050,16 @@ impl SevenBackend {
 }
 
 const PROGRESS_SCALE: u64 = 1 << 20;
+
+/// What `decode` does about entries whose data is damaged.
+enum Damage<'a> {
+    /// The first is the call's error.
+    Fail,
+    /// Nothing is written: they are what a test reports.
+    Report(&'a mut TestResult),
+    /// They are left out, listed here, unless they are all there is.
+    Skip(&'a mut Vec<u32>),
+}
 
 // ---------------------------------------------------------------------------
 // Extraction callbacks. 7-Zip calls begin/write/end on the extracting
@@ -1046,7 +1092,7 @@ struct ExtractCtx<'a> {
     failure: Mutex<Option<ArcError>>,
     item_errors: Mutex<Vec<(u32, i32)>>,
     done: Mutex<Vec<u32>>,
-    hardlinks: Mutex<Vec<(PathBuf, PathBuf)>>,
+    hardlinks: Mutex<Vec<(u32, PathBuf, PathBuf)>>,
     /// Entries created without their data (hard links); 7-Zip may skip
     /// end() for them.
     no_data: Mutex<HashSet<u32>>,
@@ -1081,7 +1127,7 @@ impl ExtractCtx<'_> {
             // target's data already is this entry.
             let target = &self.wanted[&self.link_targets[&index]];
             if target != rel {
-                self.hardlinks.lock().expect("hardlink lock").push((rel.clone(), target.clone()));
+                self.hardlinks.lock().expect("hardlink lock").push((index, rel.clone(), target.clone()));
             }
             self.no_data.lock().expect("no-data lock").insert(index);
             self.done.lock().expect("done lock").push(index);
@@ -1137,8 +1183,9 @@ impl ExtractCtx<'_> {
         }
         let cur = std::mem::replace(&mut *self.current.lock().expect("current lock"), Current::Idle);
         if op != OP_OK {
-            // The partial output stays in the staging folder, which the
-            // caller removes when extraction fails.
+            if let Current::File(f) = cur {
+                f.discard()?;
+            }
             self.item_errors.lock().expect("item errors lock").push((index, op));
             return Ok(());
         }

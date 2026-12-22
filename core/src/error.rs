@@ -21,10 +21,21 @@ pub enum ArcError {
     NameCollision(String),
     DiskFull,
     Cancelled,
+    /// A file's stored data is damaged: it cannot be decoded or does not
+    /// match its checksum or size. Told apart from `Other` only here, where
+    /// an extraction may go on without the file.
+    #[serde(rename = "other")]
+    Damaged(String),
     Other(String),
 }
 
 impl ArcError {
+    /// Whether this is about one file's data, not about reading the
+    /// archive from disk or writing to it.
+    pub fn is_damage(&self) -> bool {
+        matches!(self, ArcError::Damaged(_) | ArcError::Truncated(_))
+    }
+
     pub fn other(e: impl std::fmt::Display) -> Self {
         ArcError::Other(e.to_string())
     }
@@ -50,6 +61,7 @@ impl From<zip::result::ZipError> for ArcError {
                 ArcError::Truncated(io.to_string())
             }
             Z::Io(io) => io.into(),
+            Z::InvalidArchive(m) => ArcError::Damaged(m.to_string()),
             other => ArcError::Other(other.to_string()),
         }
     }

@@ -9,6 +9,7 @@
 //! v2 header with a Finder Info entry, whose tail holds an "ATTR" block of
 //! extended attributes, and a resource fork entry. Multi-byte fields are
 //! big-endian.
+use std::collections::HashSet;
 use std::ffi::CString;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -205,18 +206,25 @@ pub fn decode(bytes: &[u8]) -> Result<Attrs> {
 /// the entry it describes, then removes STAGING. A `._` file that is not
 /// AppleDouble at all is a plain file under that name, not metadata, and
 /// stays left out as before; a damaged AppleDouble file is an error.
-pub fn restore(root: &Path, meta: &[(std::path::PathBuf, std::path::PathBuf)]) -> Result<()> {
+/// `absent`: paths not written, their data being damaged.
+pub fn restore(root: &Path, meta: &[(std::path::PathBuf, std::path::PathBuf)], absent: &HashSet<std::path::PathBuf>) -> Result<()> {
     if meta.is_empty() {
         return Ok(());
     }
     for (at, target) in meta {
+        if absent.contains(at) || absent.contains(target) {
+            continue;
+        }
         let bytes = std::fs::read(root.join(at))?;
         if !bytes.starts_with(&MAGIC.to_be_bytes()) {
             continue;
         }
         apply(&root.join(target), &decode(&bytes)?)?;
     }
-    std::fs::remove_dir_all(root.join(STAGING))?;
+    // Not made when every one of them is damaged.
+    if meta.iter().any(|(at, _)| !absent.contains(at)) {
+        std::fs::remove_dir_all(root.join(STAGING))?;
+    }
     Ok(())
 }
 

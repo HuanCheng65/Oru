@@ -61,6 +61,11 @@ struct TestResult: Decodable, Equatable {
     var isGood: Bool { damaged.isEmpty && !stopped }
 }
 
+struct ExtractResult: Decodable {
+    /// Paths of the damaged files left out.
+    let damaged: [String]
+}
+
 struct UpdateResult: Decodable {
     /// The edited archive: a hidden file beside the original.
     let output: String

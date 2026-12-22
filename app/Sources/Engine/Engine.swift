@@ -109,6 +109,9 @@ struct ExtractRequest: Encodable {
     /// False: names differing only in case fail before anything is written.
     /// True: the later one gets a number added.
     var renameCaseCollisions: Bool
+    /// Leaves out damaged files, unless there is no other; false: the first
+    /// one ends the extraction.
+    var skipDamaged = false
     /// Set by `Engine.extract`: see `Engine.spaceFloor`.
     fileprivate(set) var spaceFloor: UInt64? = nil
     fileprivate(set) var askLowSpace = false
@@ -384,7 +387,9 @@ enum Engine {
         return 2 << 30
     }()
 
-    static func extract(_ h: ArchiveHandle, _ req: ExtractRequest, sink: ProgressSink) throws {
+    /// The paths of the damaged files left out, with `skipDamaged`.
+    @discardableResult
+    static func extract(_ h: ArchiveHandle, _ req: ExtractRequest, sink: ProgressSink) throws -> [String] {
         var req = req
         req.spaceFloor = spaceFloor
         req.askLowSpace = sink.onLowSpace != nil
@@ -395,7 +400,10 @@ enum Engine {
                 proxy.extract(handle: h.id, request: json, operation: op, reply: reply)
             }.0
         }
-        _ = try decode(envelope, as: Nothing.self)
+        guard let r = try decode(envelope, as: ExtractResult.self) else {
+            throw EngineError(.other, "extract returned nothing")
+        }
+        return r.damaged
     }
 
     /// Reads the whole archive and writes nothing.

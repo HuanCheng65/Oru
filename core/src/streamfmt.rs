@@ -77,7 +77,7 @@ impl StreamBackend {
     pub fn test(&self, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<TestResult> {
         match self.decode(&Sink::discard(), Path::new("0"), None, cb) {
             Ok(()) => Ok(TestResult { files: 1, damaged: Vec::new(), stopped: false }),
-            Err(ArcError::Other(_) | ArcError::Truncated(_)) => {
+            Err(ArcError::Other(_) | ArcError::Damaged(_) | ArcError::Truncated(_)) => {
                 Ok(TestResult { files: 1, damaged: vec![self.name.clone()], stopped: false })
             }
             Err(e) => Err(e),

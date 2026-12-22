@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::Path;
 
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, ExtractRequest, UpdateRequest, UpdateResult, TestResult};
+use crate::model::{ArchiveInfo, ExtractRequest, ExtractResult, UpdateRequest, UpdateResult, TestResult};
 use crate::sevenzip::SevenBackend;
 use crate::streamfmt::StreamBackend;
 use crate::tarfmt::{self, Codec, TarBackend};
@@ -115,12 +115,14 @@ impl Archive {
         req: &ExtractRequest,
         cb: &(dyn Fn(u64, u64) -> bool + Sync),
         low_space: &(dyn Fn(u64) -> bool + Sync),
-    ) -> Result<()> {
+    ) -> Result<ExtractResult> {
         match self {
             Archive::Zip(z) => z.extract(req, cb),
             Archive::Seven(s) => s.extract(req, cb, low_space),
-            Archive::Tar(t) => t.extract(req, cb),
-            Archive::Stream(s) => s.extract(req, cb, low_space),
+            // Damage in a compressed tar keeps it from opening, and a stream
+            // is a single file: neither has other files to go on to.
+            Archive::Tar(t) => t.extract(req, cb).map(|()| ExtractResult::default()),
+            Archive::Stream(s) => s.extract(req, cb, low_space).map(|()| ExtractResult::default()),
         }
     }
 
@@ -268,5 +270,73 @@ mod tests {
         let r = Archive::open(&seven, None).unwrap().test(None, &|_, _| true).unwrap();
         assert!(!r.damaged.is_empty());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 5);
+    }
+
+    fn extract(path: &Path, dest: &Path, password: Option<&str>, skip: bool) -> Result<ExtractResult> {
+        std::fs::create_dir_all(dest).unwrap();
+        let req = serde_json::from_value(serde_json::json!({
+            "dest": dest, "password": password, "rename_case_collisions": false, "skip_damaged": skip,
+        })).unwrap();
+        Archive::open(path, password).unwrap().extract(&req, &|_, _| true, &|_| true)
+    }
+
+    /// Three files whose data does not shrink, so what is changed in the
+    /// archive is one file's data; the middle one is changed, named here.
+    fn one_of_three_damaged(dir: &Path, format: &str, password: Option<&str>) -> (std::path::PathBuf, String) {
+        let mut n = 1u32;
+        for f in ["a.bin", "b.bin", "c.bin"] {
+            let data: Vec<u8> = (0..200_000).map(|_| {
+                n = n.wrapping_mul(1664525).wrapping_add(1013904223);
+                (n >> 24) as u8
+            }).collect();
+            std::fs::write(dir.join(f), data).unwrap();
+        }
+        let out = dir.join("three").with_extension(format);
+        let sources: Vec<_> = ["a.bin", "b.bin", "c.bin"].iter().map(|f| dir.join(f)).collect();
+        let encryption = password.filter(|_| format == "zip").map(|_| "aes256");
+        let req = serde_json::from_value(serde_json::json!({
+            "sources": sources, "output": out, "format": format, "password": password, "encryption": encryption,
+            "encrypt_names": false, "level": "store", "keep_mac_metadata": false, "windows_names": false,
+        })).unwrap();
+        crate::compress::compress(&req, &|_, _| true).unwrap();
+        let mut bytes = std::fs::read(&out).unwrap();
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 0x55;
+        std::fs::write(&out, bytes).unwrap();
+        let middle = Archive::open(&out, password).unwrap().info().entries[1].path.clone();
+        (out, middle)
+    }
+
+    #[test]
+    fn a_damaged_file_is_left_out_and_the_rest_extracted() {
+        crate::sevenzip::tests::load_test_library();
+        for (format, password) in [("zip", None), ("zip", Some("right")), ("7z", None), ("7z", Some("right"))] {
+            let dir = tempfile::tempdir().unwrap();
+            let (archive, bad) = one_of_three_damaged(dir.path(), format, password);
+            let to = dir.path().join("kept");
+            let r = extract(&archive, &to, password, true).unwrap();
+            assert_eq!(r.damaged, [bad.as_str()], "{format} {password:?}");
+            for f in ["a.bin", "b.bin", "c.bin"].into_iter().filter(|f| *f != bad) {
+                assert!(std::fs::read(to.join(f)).unwrap() == std::fs::read(dir.path().join(f)).unwrap(), "{format} {f}");
+            }
+            assert_eq!(std::fs::read_dir(&to).unwrap().count(), 2, "nothing is left of the damaged file");
+            assert!(extract(&archive, &dir.path().join("refused"), password, false).is_err());
+        }
+    }
+
+    #[test]
+    fn with_every_file_damaged_the_extraction_fails() {
+        crate::sevenzip::tests::load_test_library();
+        for format in ["zip", "7z"] {
+            let dir = tempfile::tempdir().unwrap();
+            let (archive, bad) = one_of_three_damaged(dir.path(), format, None);
+            let index = Archive::open(&archive, None).unwrap().info().entries.iter().find(|e| e.path == bad).unwrap().index;
+            let to = dir.path().join("out");
+            std::fs::create_dir(&to).unwrap();
+            let req = serde_json::from_value(serde_json::json!({
+                "indices": [index], "dest": to, "rename_case_collisions": false, "skip_damaged": true,
+            })).unwrap();
+            assert!(Archive::open(&archive, None).unwrap().extract(&req, &|_, _| true, &|_| true).is_err(), "{format}");
+        }
     }
 }

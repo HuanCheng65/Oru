@@ -99,6 +99,16 @@ pub struct ExtractRequest {
     /// for extractions with no one to ask (previews, opening, drag-out).
     #[serde(default)]
     pub ask_low_space: bool,
+    /// Leave out files whose data is damaged and extract the rest, unless
+    /// no file could be extracted. False: the first one ends the extraction.
+    #[serde(default)]
+    pub skip_damaged: bool,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct ExtractResult {
+    /// Paths of the files left out, their data being damaged.
+    pub damaged: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]

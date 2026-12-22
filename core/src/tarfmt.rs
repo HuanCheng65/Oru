@@ -311,7 +311,7 @@ impl TarBackend {
         for (rel, target) in hardlinks {
             std::fs::hard_link(root.join(&target), root.join(&rel))?;
         }
-        crate::macmeta::restore(root, &meta)?;
+        crate::macmeta::restore(root, &meta, &Default::default())?;
         progress.finish()
     }
 
