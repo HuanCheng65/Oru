@@ -89,6 +89,11 @@ final class ArchiveSession: ObservableObject {
         case tested(TestResult, name: String)
         /// Extracted without these damaged files, from the archive of this name.
         case extractedPartly([String], name: String)
+        /// Comparing what was extracted with the folder it is merged into,
+        /// or putting it there.
+        case merging
+        /// Merging: these files are there with other contents.
+        case mergeClash([Merge.Clash])
         /// Looking for the files still whole in a damaged ZIP.
         case salvaging(Double)
         /// So many were found; those of the names given were not.
@@ -1471,6 +1476,90 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
+    // MARK: Merging
+
+    /// 合并 is offered: what is there and what was extracted are folders.
+    var canMerge: Bool { placement.map(Merge.applies) ?? false }
+
+    private var merge: Merge?
+    private var mergeCancelled: Flag?
+    /// Set once files being moved into the folder are all there.
+    private var mergeDone: Flag?
+
+    /// Set on one thread, read on another.
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var set = false
+        var isSet: Bool {
+            get { lock.withLock { set } }
+            set { lock.withLock { set = newValue } }
+        }
+    }
+
+    /// 合并: adds what is missing, after asking about files that differ.
+    func mergeIntoExisting() {
+        guard case .conflict = phase, let plan = placement else { return }
+        let cancelled = Flag()
+        mergeCancelled = cancelled
+        phase = .merging
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try Merge(plan) { cancelled.isSet } }
+            await MainActor.run {
+                // Called off: the window has gone on, or is closed.
+                guard !cancelled.isSet else { return }
+                self.mergeCancelled = nil
+                switch r {
+                case .success(let merge) where merge.clashes.isEmpty:
+                    self.commit(merge, .skip)
+                case .success(let merge):
+                    self.merge = merge
+                    self.phase = .mergeClash(merge.clashes)
+                case .failure(let e):
+                    self.mergeFailed(e)
+                }
+            }
+        }
+    }
+
+    func resolveMerge(_ choice: Merge.Choice) {
+        guard case .mergeClash = phase, let merge else { return }
+        self.merge = nil
+        commit(merge, choice)
+    }
+
+    private func commit(_ merge: Merge, _ choice: Merge.Choice) {
+        guard let plan = placement else { return }
+        // Half done it cannot be called off: the files are being moved.
+        placement = nil
+        activeStaging = nil
+        // What is skipped is only in the archive.
+        if choice == .skip, !merge.clashes.isEmpty { trashAfter = false }
+        phase = .merging
+        let done = Flag()
+        mergeDone = done
+        Task.detached(priority: .userInitiated) {
+            let r = Result { try merge.commit(choice) }
+            Placement.discard(plan.staging)
+            done.isSet = true
+            await MainActor.run {
+                switch r {
+                case .success: self.finish(plan.target)
+                case .failure(let e): self.mergeFailed(e)
+                }
+            }
+        }
+    }
+
+    private func mergeFailed(_ error: Error) {
+        if let plan = placement { Placement.discard(plan.staging) }
+        placement = nil
+        activeStaging = nil
+        phase = .problem(Self.problem(for: error, name: displayName, archive: archiveURL))
+    }
+
+    /// Merging can still be stopped.
+    var canCancelMerge: Bool { mergeCancelled != nil }
+
     private func finish(_ result: URL) {
         if let leftOut {
             self.leftOut = nil
@@ -1595,7 +1684,12 @@ final class ArchiveSession: ObservableObject {
             heading = nil
             pending = nil
             if levels.isEmpty { close() } else { phase = .browsing }
-        case .conflict:
+        case .merging where !canCancelMerge:
+            break
+        case .conflict, .merging, .mergeClash:
+            mergeCancelled?.isSet = true
+            mergeCancelled = nil
+            merge = nil
             if let plan = placement { Placement.discard(plan.staging) }
             placement = nil
             activeStaging = nil
@@ -1646,6 +1740,7 @@ final class ArchiveSession: ObservableObject {
             activeStaging = nil
         }
         sink?.cancel()
+        mergeCancelled?.isSet = true
         appInstall?.cancel()
         waiting?.cancel()
         thumbnails.stop()
@@ -1655,7 +1750,10 @@ final class ArchiveSession: ObservableObject {
     }
 
     /// True while the engine is still writing.
-    var isBusy: Bool { sink.map { !$0.isFinished } ?? appInstall.map { !$0.isFinished } ?? false }
+    var isBusy: Bool {
+        if let mergeDone, !mergeDone.isSet { return true }
+        return sink.map { !$0.isFinished } ?? appInstall.map { !$0.isFinished } ?? false
+    }
 
     /// At quit: remove a staging folder whose result was never placed.
     func abandonStaging() {

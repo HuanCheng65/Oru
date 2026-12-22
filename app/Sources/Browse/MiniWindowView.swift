@@ -31,6 +31,18 @@ struct MiniWindowView: View {
     /// the workspace has the list and its own view controls.
     var inSheet = false
 
+    /// Which of the files extracted are newer, where the dates tell.
+    private static func ages(_ clashes: [Merge.Clash]) -> String? {
+        let newer = clashes.filter { $0.isNewer == true }.count
+        let older = clashes.filter { $0.isNewer == false }.count
+        switch (newer, older) {
+        case (0, 0): return nil
+        case (_, 0) where newer == clashes.count: return String(localized: "Those in the archive are newer.")
+        case (0, _) where older == clashes.count: return String(localized: "Those in the archive are older.")
+        default: return String(localized: "In the archive, \(newer) are newer and \(older) are older.")
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // An error's title already names the archive, and so on: no header above those.
@@ -51,7 +63,7 @@ struct MiniWindowView: View {
 
     private var standsAlone: Bool {
         switch session.phase {
-        case .problem, .license, .installed, .installedFonts, .tested, .extractedPartly, .choosingFonts, .salvaging, .salvaged: return true
+        case .problem, .license, .installed, .installedFonts, .tested, .extractedPartly, .choosingFonts, .merging, .mergeClash, .salvaging, .salvaged: return true
         default: return false
         }
     }
@@ -67,6 +79,15 @@ struct MiniWindowView: View {
         case .conflict(let name):
             MessageView(symbol: "doc.on.doc", tint: .secondary,
                         title: String(localized: "\(Format.quoted(name)) already exists"), message: nil, detail: nil)
+        case .merging:
+            MessageView(symbol: "arrow.triangle.merge", tint: .secondary, title: String(localized: "Merging…"), message: nil, detail: nil)
+        case .mergeClash(let clashes):
+            VStack(alignment: .leading, spacing: 0) {
+                MessageView(symbol: "doc.on.doc", tint: .secondary,
+                            title: String(localized: "\(clashes.count) files differ from the ones already there"),
+                            message: Self.ages(clashes), detail: nil)
+                DamagedFiles(paths: clashes.map(\.path))
+            }
         case .problem(let p):
             MessageView(symbol: "exclamationmark", tint: .orange,
                         title: p.title, message: p.waitingMessage ?? p.message, detail: p.detail)
@@ -955,9 +976,25 @@ private struct Footer: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
+            case .merging:
+                ProgressView().controlSize(.small)
+                Spacer()
+                Button("Cancel") { session.cancel() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(!session.canCancelMerge)
+            case .mergeClash:
+                Spacer()
+                Button("Skip") { session.resolveMerge(.skip) }
+                Button("Replace") { session.resolveMerge(.replace) }
+                Button("Keep Both") { session.resolveMerge(.keepBoth) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
             case .conflict:
                 Spacer()
                 Button("Replace") { session.resolveConflict(.replace) }
+                if session.canMerge {
+                    Button("Merge") { session.mergeIntoExisting() }
+                }
                 Button("Keep Both") { session.resolveConflict(.keepBoth) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)

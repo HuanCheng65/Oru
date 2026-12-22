@@ -106,7 +106,7 @@ enum Automation {
                         case .extractedPartly(let damaged, _):
                             outcome.settle(.failure(Failure(.init(title: name, message: ArchiveSession.leftOutText(damaged.count), detail: nil))))
                         case .saving, .testing, .tested, .installing, .appRunning, .installDenied, .installed, .installedFonts,
-                             .choosingFonts, .salvaging, .salvaged, .ejectBusy:
+                             .choosingFonts, .merging, .mergeClash, .salvaging, .salvaged, .ejectBusy:
                             preconditionFailure("a shortcut only extracts: \(session.phase)")
                         }
                     }

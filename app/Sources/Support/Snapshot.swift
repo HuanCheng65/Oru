@@ -152,6 +152,8 @@ enum Snapshot {
             case "extractto": session?.extractSelected(to: URL(fileURLWithPath: arg))
             case "search": session?.searchText = arg
             case "keepboth": session?.resolveConflict(.keepBoth)
+            case "merge": session?.mergeIntoExisting()
+            case "mergeas": session?.resolveMerge(arg == "skip" ? .skip : arg == "replace" ? .replace : .keepBoth)
             case "proceed": session?.continueDespiteLowSpace()
             case "batchstate": logBatch(arg)
             case "batchstop": batch?.stop()
