@@ -133,6 +133,24 @@ impl ZipBackend {
         Ok(ZipBackend { path: path.to_owned(), archive, metas, encoding, encryption })
     }
 
+    /// Every stored name, in order, when two files have the very same one:
+    /// the `zip` crate keeps only the last, so the 7-Zip backend, which
+    /// lists both, reads the archive. Folders and hidden files listed twice
+    /// lose nothing.
+    pub fn names_if_repeated(&self) -> Result<Option<Vec<Vec<u8>>>> {
+        if !self.archive.has_duplicate_names() {
+            return Ok(None);
+        }
+        let file = SharedFile::open(&self.path)?;
+        let mut names = Vec::new();
+        for entry in zip::unstable::read::ZipIterable::try_new(file, zip::read::Config::default())?.files()? {
+            names.push(entry?.name_raw().to_vec());
+        }
+        let mut seen = std::collections::HashSet::new();
+        let repeated = names.iter().any(|n| !n.ends_with(b"/") && !is_junk_name(n) && !seen.insert(n));
+        Ok(repeated.then_some(names))
+    }
+
     fn enc_id(&self) -> &str {
         self.encoding.as_ref().map(|e| e.current.as_str()).unwrap_or("utf-8")
     }
@@ -183,16 +201,7 @@ impl ZipBackend {
     }
 
     pub fn set_encoding(&mut self, id: &str) -> Result<()> {
-        if !encoding::is_known(id) {
-            return Err(ArcError::Other(format!("unknown encoding {id}")));
-        }
-        let enc = self.encoding.as_mut().ok_or_else(|| {
-            ArcError::Other("archive has no legacy file names".into())
-        })?;
-        enc.current = id.to_owned();
-        // An explicit choice settles the question.
-        enc.unsure = false;
-        Ok(())
+        encoding::choose(&mut self.encoding, id)
     }
 
     pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {

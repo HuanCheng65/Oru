@@ -192,13 +192,7 @@ impl TarBackend {
     }
 
     pub fn set_encoding(&mut self, id: &str) -> Result<()> {
-        if !encoding::is_known(id) {
-            return Err(ArcError::Other(format!("unknown encoding {id}")));
-        }
-        let enc = self.encoding.as_mut().ok_or_else(|| ArcError::Other("archive has no legacy file names".into()))?;
-        enc.current = id.to_owned();
-        enc.unsure = false;
-        Ok(())
+        encoding::choose(&mut self.encoding, id)
     }
 
     pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {

@@ -15,10 +15,11 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+use crate::encoding;
 use crate::macmeta;
 use crate::error::{ArcError, Result};
 use crate::compress::Item as WalkItem;
-use crate::model::{ArchiveInfo, Entry, ExtractRequest, Protection, UpdateRequest, UpdateResult};
+use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, Protection, UpdateRequest, UpdateResult};
 use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::sink::{ensure_space, free_space, FileOut, Progress, Sink};
@@ -331,6 +332,9 @@ pub struct SevenBackend {
     entries: Vec<Entry>,
     metas: Vec<Meta>,
     password: Option<String>,
+    /// Only for `open_zip`: how the names are read, and as they are stored.
+    encoding: Option<EncodingInfo>,
+    raw_names: Vec<Vec<u8>>,
 }
 
 // The handle moves between threads with its owner; the app never uses one
@@ -381,6 +385,8 @@ impl SevenBackend {
             entries: Vec::new(),
             metas: Vec::new(),
             password: password.map(str::to_owned),
+            encoding: None,
+            raw_names: Vec::new(),
         };
         // Opened, but 7-Zip noticed damage or a missing volume on the way:
         // the item list is incomplete, so this is an error, not an archive.
@@ -470,13 +476,45 @@ impl SevenBackend {
         Ok(backend)
     }
 
+    /// Opens a ZIP in which files repeat a name. 7-Zip reads the contents;
+    /// it takes names for UTF-8, so they are given here as stored (`raw`,
+    /// one for each item) and read as the ZIP backend reads them.
+    pub fn open_zip(path: &Path, password: Option<&str>, raw: Vec<Vec<u8>>) -> Result<Self> {
+        let mut backend = Self::open(path, password)?;
+        if raw.len() != backend.metas.len() {
+            return Err(ArcError::Other(format!("the ZIP lists {} entries, 7-Zip {}", raw.len(), backend.metas.len())));
+        }
+        let shown: Vec<&[u8]> = backend.entries.iter().map(|e| raw[e.index as usize].as_slice()).collect();
+        backend.encoding = encoding::detect(&shown);
+        backend.raw_names = raw;
+        backend.name_entries();
+        Ok(backend)
+    }
+
+    fn name_entries(&mut self) {
+        let id = self.encoding.as_ref().map_or("utf-8", |e| e.current.as_str());
+        for (m, raw) in self.metas.iter_mut().zip(&self.raw_names) {
+            m.path = encoding::decode_name(raw, id).trim_matches('/').to_owned();
+        }
+        for e in &mut self.entries {
+            e.path = self.metas[e.index as usize].path.clone();
+        }
+        crate::select::number_repeats(&mut self.entries);
+    }
+
+    pub fn set_encoding(&mut self, id: &str) -> Result<()> {
+        encoding::choose(&mut self.encoding, id)?;
+        self.name_entries();
+        Ok(())
+    }
+
     pub fn info(&self) -> ArchiveInfo {
         ArchiveInfo {
             format: self.format.clone(),
             needs_password: self.entries.iter().any(|e| e.encrypted),
             total_size: self.entries.iter().filter(|e| !e.is_dir).map(|e| e.size).sum(),
             entries: self.entries.clone(),
-            encoding: None,
+            encoding: self.encoding.clone(),
             editable: self.editable(),
             volumes: self.volumes,
             zip_encryption: None,
@@ -1471,12 +1509,20 @@ mod tests {
         );
     }
 
+    fn load_test_library() {
+        // Tests run side by side; the library is loaded once.
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let lib = std::env::var_os("ARC_7Z_LIB").expect("set ARC_7Z_LIB to lib7zarc.dylib");
+            load_library(Path::new(&lib)).expect("load");
+        });
+    }
+
     /// Each compression a disk image comes in starts the file differently,
     /// two of them as another format does (.bz2, .xz).
     #[test]
     fn reads_disk_images_of_every_compression() {
-        let Some(lib) = std::env::var_os("ARC_7Z_LIB") else { panic!("set ARC_7Z_LIB to lib7zarc.dylib") };
-        load_library(Path::new(&lib)).expect("load");
+        load_test_library();
         let dir = std::env::temp_dir().join(format!("arc-dmg-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("src")).expect("mkdir");
         std::fs::write(dir.join("src/hello.txt"), "hello").expect("write");
@@ -1494,6 +1540,52 @@ mod tests {
             assert_eq!(paths, ["hello.txt"], "{format}, read as {}", info.format);
         }
         std::fs::remove_dir_all(&dir).expect("clean up");
+    }
+
+    #[test]
+    fn lists_and_extracts_files_of_the_same_name_in_a_zip() {
+        load_test_library();
+        let dir = tempfile::tempdir().expect("tempdir");
+        // The writer refuses a repeated name: two of the same length are
+        // written, and one is then renamed in place, in both its headers.
+        let path = dir.path().join("twice.zip");
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&path).expect("create"));
+        for (name, text) in [("d/a.txt", "first"), ("d/b.txt", "second")] {
+            w.start_file(name, zip::write::SimpleFileOptions::default()).expect("start");
+            std::io::Write::write_all(&mut w, text.as_bytes()).expect("write");
+        }
+        w.finish().expect("finish");
+        let mut bytes = std::fs::read(&path).expect("read");
+        for i in 0..bytes.len() - 7 {
+            if &bytes[i..i + 7] == b"d/b.txt" {
+                bytes[i + 2] = b'a';
+            }
+        }
+        std::fs::write(&path, &bytes).expect("write");
+        // The same with a name in GBK.
+        let gbk = dir.path().join("gbk.zip");
+        for i in 0..bytes.len() - 7 {
+            if &bytes[i..i + 7] == b"d/a.txt" {
+                bytes[i..i + 7].copy_from_slice(b"\xca\xfdb.txt");
+            }
+        }
+        std::fs::write(&gbk, &bytes).expect("write");
+        let mut g = crate::archive::Archive::open(&gbk, None).expect("open gbk");
+        g.set_encoding("gbk").expect("gbk");
+        let paths: Vec<_> = g.info().entries.into_iter().map(|e| e.path).collect();
+        assert_eq!(paths, ["数b.txt", "数b 2.txt"]);
+
+        let mut a = crate::archive::Archive::open(&path, None).expect("open");
+        let info = a.info();
+        let paths: Vec<_> = info.entries.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(paths, ["d/a.txt", "d/a 2.txt"]);
+        assert!(!info.editable);
+        let out = dir.path().join("out");
+        std::fs::create_dir(&out).expect("mkdir");
+        let req = serde_json::from_value(serde_json::json!({ "dest": out, "rename_case_collisions": false })).expect("request");
+        a.extract(&req, &|_, _| true, &|_| true).expect("extract");
+        assert_eq!(std::fs::read_to_string(out.join("d/a.txt")).expect("first"), "first");
+        assert_eq!(std::fs::read_to_string(out.join("d/a 2.txt")).expect("second"), "second");
     }
 
     #[test]

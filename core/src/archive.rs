@@ -43,7 +43,11 @@ impl Archive {
             if zipfmt::is_multi_disk(path) {
                 return Ok(Archive::Seven(SevenBackend::open(path, password)?));
             }
-            return Ok(Archive::Zip(ZipBackend::open(path)?));
+            let zip = ZipBackend::open(path)?;
+            if let Some(names) = zip.names_if_repeated()? {
+                return Ok(Archive::Seven(SevenBackend::open_zip(path, password, names)?));
+            }
+            return Ok(Archive::Zip(zip));
         }
         if h.len() >= 262 && &h[257..262] == b"ustar" {
             return Ok(Archive::Tar(TarBackend::open(path, Codec::None)?));
@@ -71,7 +75,7 @@ impl Archive {
         match self {
             Archive::Zip(z) => z.set_encoding(id),
             Archive::Tar(t) => t.set_encoding(id),
-            Archive::Seven(_) => Err(ArcError::Other("this format stores Unicode names".into())),
+            Archive::Seven(s) => s.set_encoding(id),
         }
     }
 

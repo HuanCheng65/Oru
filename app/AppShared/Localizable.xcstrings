@@ -4779,6 +4779,22 @@
         }
       }
     },
+    "ZIP archives with duplicate file names can’t be edited": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有重复文件名的 ZIP 不能编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "有重複檔名的 ZIP 不能編輯"
+          }
+        }
+      }
+    },
     "“%@”": {
       "comment": "A file name quoted in a sentence",
       "localizations": {

@@ -326,9 +326,11 @@ private struct ReadOnlyBanner: View {
         .padding(.vertical, 6)
     }
 
-    /// A split archive is read-only whatever its format.
+    /// A split archive is read-only whatever its format. A ZIP in one file
+    /// is only so when files in it repeat a name.
     private var title: String {
         if info.volumes > 1 { return String(localized: "Archives in parts can’t be edited") }
+        if info.format == "zip" { return String(localized: "ZIP archives with duplicate file names can’t be edited") }
         return String(localized: "\(InspectorView.kind(of: info, disk: session.levels.first?.disk != nil)) can’t be edited")
     }
 }

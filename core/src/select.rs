@@ -110,6 +110,21 @@ fn resolve_case_collisions(items: &mut [(u32, PathBuf)], is_dir: &HashSet<u32>, 
     Ok(())
 }
 
+/// Gives each file whose path an earlier one already has, exactly, the
+/// first free " N" suffix, so that both can be seen and chosen.
+pub fn number_repeats(entries: &mut [Entry]) {
+    let mut taken: HashMap<String, PathBuf> =
+        entries.iter().map(|e| (fold(Path::new(&e.path)), PathBuf::from(&e.path))).collect();
+    let mut seen = HashSet::new();
+    for e in entries.iter_mut().filter(|e| !e.is_dir) {
+        if !seen.insert(e.path.clone()) {
+            let free = free_name(Path::new(&e.path), &taken);
+            e.path = free.to_string_lossy().into_owned();
+            taken.insert(fold(&free), free);
+        }
+    }
+}
+
 /// "README.txt" → "README 2.txt" (then 3, …): the first one not taken.
 fn free_name(rel: &Path, taken: &HashMap<String, PathBuf>) -> PathBuf {
     let name = rel.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

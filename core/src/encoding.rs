@@ -7,6 +7,7 @@
 use encoding_rs::Encoding;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::error::{ArcError, Result};
 use crate::model::{EncodingChoice, EncodingInfo};
 
 /// Encodings offered, in menu order. `id` is what the app sends back.
@@ -97,6 +98,18 @@ fn id_for(enc: &'static Encoding) -> Option<&'static str> {
         "windows-1251" => "windows-1251",
         _ => return None,
     })
+}
+
+/// Reads the names in `id` from now on.
+pub fn choose(encoding: &mut Option<EncodingInfo>, id: &str) -> Result<()> {
+    if !is_known(id) {
+        return Err(ArcError::Other(format!("unknown encoding {id}")));
+    }
+    let enc = encoding.as_mut().ok_or_else(|| ArcError::Other("archive has no legacy file names".into()))?;
+    enc.current = id.to_owned();
+    // An explicit choice settles the question.
+    enc.unsure = false;
+    Ok(())
 }
 
 /// Detect the legacy encoding of `names` (raw stored bytes).
