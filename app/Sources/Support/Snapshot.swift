@@ -132,10 +132,6 @@ enum Snapshot {
             case "batchhand":
                 if let q = batch, let i = Int(arg), i < q.held.count { q.handOver(q.held[i].id) }
             case "forgetall":
-                // Only ever the harness's own items, never the user's passwords.
-                guard ProcessInfo.processInfo.environment["PZ_KEYCHAIN_SERVICE"] != nil else {
-                    fatalError("forgetall needs PZ_KEYCHAIN_SERVICE")
-                }
                 try! PasswordStore.forgetAll()
             case "front":
                 // Another app comes to the front, as when the user leaves.

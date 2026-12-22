@@ -7,13 +7,7 @@ import Security
 /// copy still matches. Items are local to this Mac (not iCloud) and named
 /// after the archive, so they can be found and removed in Keychain Access.
 enum PasswordStore {
-    private static let service: String = {
-        #if DEBUG
-        // The snapshot harness works on its own items, never the user's.
-        if let s = ProcessInfo.processInfo.environment["PZ_KEYCHAIN_SERVICE"] { return s }
-        #endif
-        return "moe.rion.oru.archive-password"
-    }()
+    private static let service = "moe.rion.oru.archive-password"
     /// How much of the start of the file goes into the fingerprint, with
     /// its size: enough to tell archives apart without reading them whole.
     private static let sampled = 64 * 1024
@@ -54,7 +48,7 @@ enum PasswordStore {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var out: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &out)
+        let status = Keychain.copyMatching(query, &out)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = out as? Data else { throw Failure.keychain(status) }
         guard let pw = String(data: data, encoding: .utf8) else {
@@ -65,23 +59,23 @@ enum PasswordStore {
 
     /// Forgets the password remembered for this fingerprint, if any.
     static func forget(_ fingerprint: String) throws {
-        let status = SecItemDelete([
+        let status = Keychain.delete([
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: fingerprint,
-        ] as CFDictionary)
+        ])
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.keychain(status) }
     }
 
     /// How many archives have a remembered password.
     static func count() throws -> Int {
         var out: AnyObject?
-        let status = SecItemCopyMatching([
+        let status = Keychain.copyMatching([
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecReturnAttributes as String: true,
             kSecMatchLimit as String: kSecMatchLimitAll,
-        ] as CFDictionary, &out)
+        ], &out)
         if status == errSecItemNotFound { return 0 }
         guard status == errSecSuccess, let items = out as? [[String: Any]] else { throw Failure.keychain(status) }
         return items.count
@@ -92,10 +86,10 @@ enum PasswordStore {
     static func forgetAll() throws {
         var status: OSStatus
         repeat {
-            status = SecItemDelete([
+            status = Keychain.delete([
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: service,
-            ] as CFDictionary)
+            ])
         } while status == errSecSuccess
         guard status == errSecItemNotFound else { throw Failure.keychain(status) }
     }
@@ -111,9 +105,9 @@ enum PasswordStore {
             kSecValueData as String: Data(password.utf8),
             kSecAttrLabel as String: String(localized: "Oru: \(archiveName)", comment: "Keychain item name"),
         ]
-        var status = SecItemUpdate(match as CFDictionary, values as CFDictionary)
+        var status = Keychain.update(match, values)
         if status == errSecItemNotFound {
-            status = SecItemAdd(match.merging(values) { $1 } as CFDictionary, nil)
+            status = Keychain.add(match.merging(values) { $1 })
         }
         guard status == errSecSuccess else { throw Failure.keychain(status) }
     }
