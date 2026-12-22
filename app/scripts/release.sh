@@ -8,8 +8,11 @@
 #   1. A Developer ID Application certificate in the login keychain
 #      (Xcode › Settings › Accounts › Manage Certificates › + ›
 #      Developer ID Application; only the account holder can create one).
-#   2. Notarization credentials in the keychain under the profile "oru-notary":
-#        xcrun notarytool store-credentials oru-notary --apple-id <Apple ID> --team-id <team ID>
+#   2. Notarization credentials under the profile "oru-notary", in the login
+#      keychain's file: kept where notarytool puts them by itself, they
+#      have repeatedly gone missing.
+#        xcrun notarytool store-credentials oru-notary --apple-id <Apple ID> --team-id <team ID> \
+#          --keychain ~/Library/Keychains/login.keychain-db
 #      It asks for an app-specific password (account.apple.com ›
 #      Sign-In and Security › App-Specific Passwords).
 #   3. The key updates are signed with, in the keychain under the account
@@ -21,7 +24,7 @@
 set -euo pipefail
 setopt extended_glob
 cd "${0:A:h}/.."
-PROFILE=oru-notary
+NOTARY=(--keychain-profile oru-notary --keychain ~/Library/Keychains/login.keychain-db)
 OUT=build/release
 
 ids=(${(f)"$(security find-identity -v -p codesigning)"})
@@ -70,11 +73,11 @@ hdiutil create -quiet -volname Oru -srcfolder "$OUT/dmg" -fs HFS+ -format UDZO -
 codesign --sign "$IDENTITY" --timestamp "$DMG"
 
 print "Notarizing (usually a few minutes)…"
-xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait --output-format json >"$OUT/notary.json"
+xcrun notarytool submit "$DMG" "${NOTARY[@]}" --wait --output-format json >"$OUT/notary.json"
 outcome=$(plutil -extract status raw "$OUT/notary.json")
 if [[ $outcome != Accepted ]]; then
   id=$(plutil -extract id raw "$OUT/notary.json")
-  xcrun notarytool log "$id" --keychain-profile "$PROFILE" "$OUT/notary-log.json"
+  xcrun notarytool log "$id" "${NOTARY[@]}" "$OUT/notary-log.json"
   print -u2 "notarization: $outcome; Apple's report is in $OUT/notary-log.json"
   exit 1
 fi
