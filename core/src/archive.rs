@@ -18,6 +18,20 @@ pub enum Archive {
     Stream(StreamBackend),
 }
 
+/// How much is read to tell whether a password fits.
+pub(crate) const FIT_BYTES: u64 = 16 << 20;
+
+/// The file to try passwords on, of the encrypted ones given with their
+/// sizes and what reading them takes: the least work, but one of a few bytes
+/// proves little (the checksum of a single byte comes out right for one
+/// wrong password in 256).
+pub(crate) fn fit_sample<I>(encrypted: impl Iterator<Item = (I, u64, u64)>) -> Result<I> {
+    encrypted
+        .min_by_key(|(_, size, work)| if *size >= 16 { (0, *work) } else { (1, u64::MAX - size) })
+        .map(|(i, ..)| i)
+        .ok_or_else(|| ArcError::Other("nothing in the archive is encrypted".into()))
+}
+
 fn head(path: &Path) -> Result<Vec<u8>> {
     let mut f = File::open(path)?;
     let mut buf = vec![0u8; 1024];
@@ -121,6 +135,24 @@ impl Archive {
         }
     }
 
+    /// The first of `passwords` that the archive's encrypted data does not
+    /// rule out, for an archive opened without one. One small file is read
+    /// with each, `FIT_BYTES` of it at most: past that, only a file stored
+    /// uncompressed could still turn out not to fit, and reading it does so.
+    pub fn fitting(&self, passwords: &[String]) -> Result<Option<usize>> {
+        for (i, pw) in passwords.iter().enumerate() {
+            let fits = match self {
+                Archive::Zip(z) => z.fits(pw)?,
+                Archive::Seven(s) => s.fits(pw)?,
+                Archive::Tar(_) | Archive::Stream(_) => return Err(ArcError::Other("this format has no password".into())),
+            };
+            if fits {
+                return Ok(Some(i));
+            }
+        }
+        Ok(None)
+    }
+
     /// Writes an edited copy beside the archive (see `UpdateRequest`); the
     /// archive itself is not touched.
     pub fn update(&mut self, req: &UpdateRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<UpdateResult> {
@@ -135,6 +167,47 @@ impl Archive {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every kind of encryption, with a file too long to be read whole, in
+    /// each way a wrong password shows: compressed data that makes no sense,
+    /// and stored data that only its checksum tells apart.
+    #[test]
+    fn finds_the_password_that_fits() {
+        crate::sevenzip::tests::load_test_library();
+        let dir = tempfile::tempdir().unwrap();
+        let text = "a line of text that shrinks well\n".repeat(3000);
+        std::fs::write(dir.path().join("text.txt"), &text).unwrap();
+        std::fs::write(dir.path().join("tiny.txt"), "x").unwrap();
+        std::fs::write(dir.path().join("long.txt"), text.repeat(400)).unwrap();
+        // Enough wrong ones that some pass ZipCrypto's one-byte check.
+        let mut passwords: Vec<String> = (0..600).map(|i| format!("wrong {i}")).collect();
+        for (format, encryption) in [("zip", Some("standard")), ("zip", Some("aes256")), ("7z", None)] {
+            for level in ["store", "normal"] {
+                for files in [&["text.txt", "tiny.txt"][..], &["long.txt"][..]] {
+                    let out = dir.path().join("out").with_extension(format);
+                    let sources: Vec<_> = files.iter().map(|f| dir.path().join(f)).collect();
+                    let req = serde_json::from_value(serde_json::json!({
+                        "sources": sources, "output": out, "format": format, "password": "right", "encryption": encryption,
+                        "encrypt_names": false, "level": level, "keep_mac_metadata": false, "windows_names": true,
+                    }))
+                    .unwrap();
+                    crate::compress::compress(&req, &|_, _| true).unwrap();
+                    let archive = Archive::open(&out, None).unwrap();
+                    let what = format!("{format} {encryption:?} {level} {files:?}");
+                    let few = if format == "7z" { 3 } else { passwords.len() };
+                    // Longer than FIT_BYTES and stored: not ruled out is all that can be said.
+                    if !(level == "store" && files == ["long.txt"]) {
+                        assert_eq!(archive.fitting(&passwords[..few]).unwrap(), None, "{what}");
+                    }
+                    passwords.insert(1, "right".into());
+                    let found = archive.fitting(&passwords[..few]).unwrap();
+                    passwords.remove(1);
+                    assert!(found == Some(1) || level == "store" && files == ["long.txt"] && found.is_some(), "{what}: {found:?}");
+                    std::fs::remove_file(&out).unwrap();
+                }
+            }
+        }
+    }
 
     /// Two files of data that cannot shrink, packed as `format`, with one
     /// byte changed.

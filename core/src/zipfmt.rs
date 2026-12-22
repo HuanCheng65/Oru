@@ -10,6 +10,7 @@ use rayon::prelude::*;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+use crate::archive::{fit_sample, FIT_BYTES};
 use crate::compress::{self, tempfile_in, write_items, Item};
 use crate::encoding;
 use crate::error::{ArcError, Result};
@@ -295,6 +296,23 @@ impl ZipBackend {
 }
 
 impl ZipBackend {
+    /// See `Archive::fitting`.
+    pub fn fits(&self, pw: &str) -> Result<bool> {
+        let sample = fit_sample(self.metas.iter().enumerate().filter(|(_, m)| m.encrypted).map(|(i, m)| (i, m.size, m.size)))?;
+        let mut z = self.archive.clone();
+        let read = z
+            .by_index_decrypt(sample, pw.as_bytes())
+            .map_err(ArcError::from)
+            .and_then(|f| io::copy(&mut f.take(FIT_BYTES), &mut io::sink()).map_err(ArcError::from));
+        match read {
+            Ok(_) => Ok(true),
+            // A wrong password that passes the header's check decrypts to
+            // data that reads as damaged.
+            Err(ArcError::WrongPassword | ArcError::Other(_) | ArcError::Truncated(_)) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Writes the edited archive beside this one. Kept entries are copied
     /// as stored (encrypted ones stay encrypted without the password);
     /// added files are encrypted like the archive's smallest encrypted

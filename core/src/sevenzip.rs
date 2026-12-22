@@ -14,8 +14,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::io::{Seek, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use crate::archive::{fit_sample, FIT_BYTES};
 use crate::encoding;
 use crate::macmeta;
 use crate::error::{ArcError, Result};
@@ -613,7 +615,7 @@ impl SevenBackend {
             let cancel = |_, _| cb(0, 1);
             let progress = Progress::new(PROGRESS_SCALE, &cancel);
             let space = SpaceWatch::new(dir, None, None);
-            self.decode(items, dir, Sink::new(dir, None)?, password, &progress, space, None)?;
+            self.decode(items, dir, Sink::new(dir, None)?, password, &progress, space, None, None)?;
         }
         let tmp = crate::compress::tempfile_in(&self.path)?;
         let file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&tmp)?;
@@ -787,6 +789,25 @@ impl SevenBackend {
         Ok(())
     }
 
+    /// See `Archive::fitting`.
+    pub fn fits(&self, pw: &str) -> Result<bool> {
+        // A hard link holds no data of its own. In a solid block a file is
+        // read by decoding all before it, so the first one takes the least.
+        let encrypted = self.metas.iter().enumerate().filter(|(_, m)| m.encrypted && !m.is_dir && m.hardlink.is_none());
+        let sample = fit_sample(encrypted.map(|(i, m)| (i as u32, m.size.unwrap_or(u64::MAX), i as u64)))?;
+        let progress = Progress::new(PROGRESS_SCALE, &|_, _| true);
+        let mut result = TestResult { files: 1, damaged: Vec::new(), stopped: false };
+        let nowhere = Path::new("");
+        let read = self.decode(vec![(sample, PathBuf::from("sample"))], nowhere, Sink::discard(), Some(pw), &progress,
+                               SpaceWatch::new(nowhere, None, None), Some(&mut result), Some(FIT_BYTES));
+        match read {
+            // Cancelled: stopped at the limit with nothing wrong so far.
+            Ok(()) | Err(ArcError::Cancelled) => Ok(true),
+            Err(ArcError::WrongPassword) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn extract(
         &mut self,
         req: &ExtractRequest,
@@ -806,7 +827,7 @@ impl SevenBackend {
         let progress = Progress::new(PROGRESS_SCALE, cb);
         let space = SpaceWatch::new(dest, req.space_floor, req.ask_low_space.then_some(low_space));
         let sink = Sink::new(dest, req.quarantine_from.as_deref())?;
-        self.decode(items, dest, sink, password, &progress, space, None)?;
+        self.decode(items, dest, sink, password, &progress, space, None, None)?;
         // Last: every entry, symlinks and hard links included, now exists.
         macmeta::restore(dest, &meta)?;
         progress.finish()
@@ -814,6 +835,7 @@ impl SevenBackend {
 
     /// Writes each entry of `items` at its path under `dest`, as stored:
     /// no Finder metadata is applied, and the names are the caller's.
+    /// Past `limit` bytes decoded without an error it ends as cancelled.
     fn decode(
         &self,
         items: Vec<(u32, PathBuf)>,
@@ -823,6 +845,7 @@ impl SevenBackend {
         progress: &Progress,
         space: SpaceWatch,
         testing: Option<&mut TestResult>,
+        limit: Option<u64>,
     ) -> Result<()> {
         let lib = lib()?;
         if password.is_none() && items.iter().any(|(i, _)| self.metas[*i as usize].encrypted) {
@@ -856,6 +879,8 @@ impl SevenBackend {
             wanted,
             sink: &sink,
             progress,
+            limit,
+            delivered: AtomicU64::new(0),
             space,
             current: Mutex::new(Current::Idle),
             failure: Mutex::new(None),
@@ -926,7 +951,7 @@ impl SevenBackend {
         let mut result = TestResult { files, damaged: Vec::new(), stopped: false };
         let nowhere = Path::new("");
         self.decode(items, nowhere, Sink::discard(), password.or(self.password.as_deref()), &progress,
-                    SpaceWatch::new(nowhere, None, None), Some(&mut result))?;
+                    SpaceWatch::new(nowhere, None, None), Some(&mut result), None)?;
         progress.finish()?;
         Ok(result)
     }
@@ -1013,6 +1038,9 @@ struct ExtractCtx<'a> {
     wanted: HashMap<u32, PathBuf>,
     sink: &'a Sink,
     progress: &'a Progress<'a>,
+    limit: Option<u64>,
+    /// Bytes written, counted for `limit`.
+    delivered: AtomicU64,
     space: SpaceWatch<'a>,
     current: Mutex<Current<'a>>,
     failure: Mutex<Option<ArcError>>,
@@ -1165,7 +1193,17 @@ extern "C" fn on_begin(ctx: *mut c_void, index: u32) -> i32 {
 extern "C" fn on_write(ctx: *mut c_void, data: *const u8, len: usize) -> i32 {
     // SAFETY: the shim passes a buffer of `len` bytes valid for this call.
     let slice = unsafe { std::slice::from_raw_parts(data, len) };
-    with_ctx(ctx, |c| c.write(slice))
+    with_ctx(ctx, |c| {
+        if let Some(limit) = c.limit {
+            let before = c.delivered.fetch_add(len as u64, Ordering::Relaxed);
+            // After an error 7-Zip fills the rest of the file with zeros
+            // before it reports it, so zeros do not show that all is well.
+            if before > limit && slice.iter().any(|b| *b != 0) {
+                return Err(ArcError::Cancelled);
+            }
+        }
+        c.write(slice)
+    })
 }
 
 extern "C" fn on_end(ctx: *mut c_void, index: u32, op: i32, ask_mode: i32) -> i32 {

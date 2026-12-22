@@ -31,6 +31,10 @@ char *arc_extract(ArcHandle *h, const char *request_json, ArcProgressFn cb, ArcL
  * NULL. Result: TestResult. */
 char *arc_test(ArcHandle *h, const char *password, ArcProgressFn cb, void *ctx);
 
+/* passwords_json: an array of strings, tried in order on an archive opened
+ * without one. Result: the index of the first that fits, or null. */
+char *arc_fitting(ArcHandle *h, const char *passwords_json);
+
 /* request_json: ScanRequest. Result: ScanResult. */
 char *arc_scan(const char *request_json, ArcProgressFn cb, void *ctx);
 

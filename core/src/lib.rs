@@ -155,6 +155,17 @@ pub unsafe extern "C" fn arc_test(
     })
 }
 
+/// Which of a JSON array of passwords fits the archive (`Archive::fitting`).
+/// Result: its index, or null when none does.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn arc_fitting(h: *mut ArcHandle, passwords_json: *const c_char) -> *mut c_char {
+    guarded(|| {
+        let a = unsafe { h.as_mut() }.ok_or_else(|| ArcError::Other("null handle".into()))?;
+        let passwords: Vec<String> = serde_json::from_str(unsafe { str_arg(passwords_json) }?).map_err(ArcError::other)?;
+        a.0.fitting(&passwords)
+    })
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn arc_compress(
     request_json: *const c_char,
