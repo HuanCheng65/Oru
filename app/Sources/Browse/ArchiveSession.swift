@@ -774,6 +774,8 @@ final class ArchiveSession: ObservableObject {
             // it, so opening proves it.
             if levels.count == 1 { rememberIfAsked(password) }
             if levels.count == 1 {
+                // One only extracted was not opened, and may go to the Trash.
+                if !extractImmediately { AppState.shared.opened(archiveURL) }
                 if let saved = Preferences.viewMode(for: archiveURL), let m = ViewMode(rawValue: saved) {
                     viewMode = m
                 } else {

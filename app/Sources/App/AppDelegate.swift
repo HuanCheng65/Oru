@@ -37,6 +37,25 @@ final class AppState: ObservableObject {
     /// on, to say how to edit it.
     @Published private(set) var explainsReadOnly = false
     @Published private(set) var selectionCount = 0
+    /// Archives opened lately, newest first, for 文件 › 打开最近使用. The
+    /// system keeps the list, leaves out files that are gone, and shows the
+    /// same one in the Dock menu.
+    @Published private(set) var recent: [URL] = NSDocumentController.shared.recentDocumentURLs
+
+    func opened(_ archive: URL) {
+        NSDocumentController.shared.noteNewRecentDocumentURL(archive)
+        readRecent()
+    }
+
+    func readRecent() {
+        let now = NSDocumentController.shared.recentDocumentURLs
+        if now != recent { recent = now }
+    }
+
+    func clearRecent() {
+        NSDocumentController.shared.clearRecentDocuments(nil)
+        readRecent()
+    }
     /// How the key workspace shows its archive, for the 显示 menu; nil
     /// with another window in front.
     @Published private(set) var viewMode: ArchiveSession.ViewMode?
@@ -249,6 +268,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return NSLog("Oru: the new version could not be opened: %@", String(describing: error))
         }
         if p.terminationStatus != 0 { NSLog("Oru: the new version could not be opened: open ended with %d", p.terminationStatus) }
+    }
+
+    /// Archives may have been moved or deleted while another app was in front.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        AppState.shared.readRecent()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

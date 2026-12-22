@@ -16,6 +16,7 @@ struct OruApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { delegate.showOpenPanel() }
                     .keyboardShortcut("o")
+                RecentMenu(state: AppState.shared) { delegate.handle([$0]) }
                 Button("Compress…") { delegate.showCompressPanel() }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
             }
@@ -29,6 +30,42 @@ struct OruApp: App {
             CommandGroup(replacing: .sidebar) {}
             CommandGroup(replacing: .help) {}
         }
+    }
+}
+
+/// 文件 › 打开最近使用.
+private struct RecentMenu: View {
+    @ObservedObject var state: AppState
+    let open: (URL) -> Void
+
+    var body: some View {
+        Menu("Open Recent") {
+            ForEach(state.recent, id: \.self) { url in
+                Button { open(url) } label: {
+                    Label {
+                        Text(verbatim: title(of: url))
+                    } icon: {
+                        Image(nsImage: icon(of: url))
+                    }
+                }
+            }
+            Divider()
+            Button("Clear Menu") { state.clearRecent() }
+                .disabled(state.recent.isEmpty)
+        }
+    }
+
+    /// Its folder too, where two have the same name.
+    private func title(of url: URL) -> String {
+        let name = url.lastPathComponent
+        guard state.recent.filter({ $0.lastPathComponent == name }).count > 1 else { return name }
+        return "\(name) — \(FileManager.default.displayName(atPath: url.deletingLastPathComponent().path))"
+    }
+
+    private func icon(of url: URL) -> NSImage {
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        icon.size = NSSize(width: 16, height: 16)
+        return icon
     }
 }
 
