@@ -203,6 +203,26 @@ enum Snapshot {
                     FolderMenu.fill(menu, for: arg, in: session)
                     NSLog("MENU %@", menu.items.map { ([$0.title] + ($0.submenu?.items.map(\.title) ?? [])).joined(separator: ">") }.joined(separator: ","))
                 }
+            case "folderpick":
+                // folderpick:<title> picks from the menu of the empty space of the folder shown.
+                if let session, let folder = session.current?.folder {
+                    let menu = NSMenu()
+                    FolderMenu.fill(menu, for: folder, in: session)
+                    menu.performActionForItem(at: menu.items.firstIndex { $0.title == arg }!)
+                }
+            case "menukey":
+                // menukey:<1–4 or s> types it with ⌘, for the menu bar's commands: only with the app in front.
+                if NSApp.keyWindow != nil {
+                    // The menus go by the key's code, not only its character.
+                    let codes: [String: UInt16] = ["1": 18, "2": 19, "3": 20, "4": 21, "s": 1]
+                    let c = CGEvent(keyboardEventSource: nil, virtualKey: codes[arg]!, keyDown: true)!
+                    c.flags = .maskCommand
+                    let e = NSEvent(cgEvent: c)!
+                    NSApp.postEvent(e, atStart: false)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NSLog("menukey %@: shown as %@", arg, session?.viewMode.rawValue ?? "-") }
+                } else {
+                    NSLog("menukey %@: no window is key", arg)
+                }
             case "bookmenu":
                 // bookmenu:<title> picks from the next menu opened (by clickat, on the key button), logs what it offers, and closes it at once.
                 NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
