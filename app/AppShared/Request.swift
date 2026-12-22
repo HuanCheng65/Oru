@@ -9,6 +9,8 @@ struct Request: Equatable {
         case extract
         /// Compress with the defaults, with no panel.
         case compress
+        /// Compress with the defaults, onto the pasteboard.
+        case compressCopy = "compress-copy"
         /// Open the 压缩… panel.
         case compressPanel = "compress-panel"
     }

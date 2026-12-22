@@ -35,9 +35,11 @@ struct CompressView: View {
             header
             Group {
                 nameField
-                HStack(spacing: 10) {
-                    Text("Location")
-                    LocationMenu(model: model)
+                if !model.copies {
+                    HStack(spacing: 10) {
+                        Text("Location")
+                        LocationMenu(model: model)
+                    }
                 }
                 presetSection
                 mainOptions

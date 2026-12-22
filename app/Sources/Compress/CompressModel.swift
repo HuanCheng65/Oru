@@ -60,7 +60,9 @@ final class CompressModel: ObservableObject {
     private var submitsWhenScanned = false
 
     var onClose: (() -> Void)?
-    /// Takes the archives made, for a shortcut; else they are shown in Finder.
+    /// 压缩并拷贝: the archive goes on the pasteboard, not to a place chosen.
+    var copies = false
+    /// Takes the archives made, for a shortcut or the pasteboard; else they are shown in Finder.
     var onDone: (([URL]) -> Void)?
     /// Something for the user to decide came up with no panel shown.
     var onNeedsUser: (() -> Void)?
@@ -315,7 +317,7 @@ final class CompressModel: ObservableObject {
 
     var title: String {
         if let archive { return String(localized: "Save \(Format.quoted(archive.displayName)) As") }
-        return String(localized: "Compress \(Format.items(sources.count))")
+        return copies ? String(localized: "Compress and Copy \(Format.items(sources.count))") : String(localized: "Compress \(Format.items(sources.count))")
     }
 
     var subtitle: String {

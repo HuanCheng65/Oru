@@ -334,6 +334,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case .compress:
             openCompress(r.files, unseen: true)
+        case .compressCopy:
+            openCompress(r.files, unseen: true, copies: true)
         case .compressPanel:
             openCompress(r.files)
         }
@@ -343,6 +345,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func compressService(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         serve(.compress, pboard, error)
+    }
+
+    @objc func compressCopyService(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        serve(.compressCopy, pboard, error)
     }
 
     @objc func compressPanelService(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
@@ -563,8 +569,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `unseen`: a right-click 压缩. It compresses with the defaults at once,
     /// and the panel appears only on a problem or when it takes a while.
-    func openCompress(_ urls: [URL], unseen: Bool = false) {
-        let wc = CompressWindowController(sources: urls)
+    /// `copies`: 压缩并拷贝.
+    func openCompress(_ urls: [URL], unseen: Bool = false, copies: Bool = false) {
+        let wc = CompressWindowController(sources: urls, copies: copies)
         wc.onClosed = { [weak self] c in
             self?.compressWindows.removeAll { $0 === c }
             self?.quitIfOnlyServedRequests()

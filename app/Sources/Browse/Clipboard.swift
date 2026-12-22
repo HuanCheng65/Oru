@@ -47,6 +47,14 @@ enum Clipboard {
         owner = Owner(session: session, level: session.current?.key, paths: nodes.map(\.path), changeCount: pb.changeCount)
     }
 
+    /// Files that are there, as 拷贝 in Finder puts them.
+    static func copyFiles(_ files: [URL]) {
+        board.clearContents()
+        guard board.writeObjects(files.map { $0 as NSURL }) else {
+            preconditionFailure("the pasteboard refused the files")
+        }
+    }
+
     /// The items of the archive `session` shows on the pasteboard, if it
     /// holds what 拷贝 put there from that archive.
     static func paths(of session: ArchiveSession) -> [String]? {

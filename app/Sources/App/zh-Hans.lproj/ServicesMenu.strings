@@ -1,4 +1,5 @@
 /* 服务 menu items; keys are the NSMenuItem defaults in Info.plist (project.yml). */
 "Compress with Oru" = "用 Oru 压缩";
+"Compress with Oru and Copy" = "用 Oru 压缩并拷贝";
 "Compress with Oru…" = "用 Oru 压缩…";
 "Extract with Oru" = "用 Oru 解压";

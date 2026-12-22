@@ -74,6 +74,11 @@ targets:
             NSPortName: Oru
             NSSendFileTypes: [public.item]
             NSRequiredContext: {}
+          - NSMenuItem: {default: Compress with Oru and Copy}
+            NSMessage: compressCopyService
+            NSPortName: Oru
+            NSSendFileTypes: [public.item]
+            NSRequiredContext: {}
           - NSMenuItem: {default: Compress with Oru…}
             NSMessage: compressPanelService
             NSPortName: Oru
