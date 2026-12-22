@@ -48,10 +48,11 @@ export const en = {
       { title: "Works with Finder", text: "Extract and compress from the right-click menu, and press space to preview what’s in an archive.", image: "ql", alt: "An archive’s contents listed in Quick Look" },
       { title: "Readable file names", text: "Detects Chinese, Japanese, Korean and other encodings. You can also choose one yourself.", image: "names", alt: "The mini window showing Japanese file names correctly" },
       { title: "Install apps and fonts", text: "Open a DMG or an archive and install what’s inside with one click.", image: "install", alt: "A DMG open in the mini window, with an Install button" },
+      { title: "Type passwords less often", text: "Keep the passwords you use often in your keychain. Oru tries them when you open an encrypted archive, and offers them when you compress.", image: "passwords", alt: "The password book, listing three passwords" },
     ],
     features: [
       { title: "Test archives", text: "Check that an archive is intact without extracting it." },
-      { title: "Manage passwords", text: "Save archive passwords in your keychain, and change or remove them at any time." },
+      { title: "Find with Spotlight", text: "Search for the name of a file inside to find 7z, RAR, ISO and split archives." },
       { title: "Open nested archives", text: "Open an archive inside another in the same window." },
     ],
   },

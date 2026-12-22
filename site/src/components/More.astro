@@ -1,18 +1,23 @@
 ---
 import type { Text } from "../i18n/en";
+import { icon } from "../shots";
 import Shot from "./Shot.astro";
 
 const { text } = Astro.props as { text: Text };
-const formats = ["ZIP", "7z", "RAR", "TAR", "GZIP", "BZIP2", "XZ", "Zstandard", "LZ4", "Brotli", "CAB", "DMG", "ISO"];
+// The name of each and the icon Oru gives its files.
+const formats = [
+  ["ZIP", "ZIP"], ["7z", "7Z"], ["RAR", "RAR"], ["TAR", "TAR"], ["GZIP", "GZ"], ["BZIP2", "BZ2"], ["XZ", "XZ"],
+  ["Zstandard", "ZST"], ["LZ4", "LZ4"], ["Brotli", "BR"], ["CAB", "CAB"], ["DMG", "DMG"], ["ISO", "ISO"],
+];
 ---
 
 <section>
   <h2 class="center">{text.more.title}</h2>
   <div class="more">
-    <div class="wide">
+    <div class="formats">
       <h3>{text.more.formats.title}</h3>
       <p>{text.more.formats.text}</p>
-      <ul>{formats.map((f) => <li>{f}</li>)}</ul>
+      <ul>{formats.map(([name, file]) => <li><img src={icon(file).src} width="64" height="64" alt="" loading="lazy" />{name}</li>)}</ul>
     </div>
     {text.more.shown.map((f) => (
       <div class="wide">
@@ -34,12 +39,15 @@ const formats = ["ZIP", "7z", "RAR", "TAR", "GZIP", "BZIP2", "XZ", "Zstandard", 
   .more { display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px; margin-top: 40px; }
   .more > div { grid-column: span 2; display: flex; flex-direction: column; padding: 28px; border-radius: 24px; background: var(--panel); overflow: hidden; }
   .more > .wide { grid-column: span 3; min-height: 400px; }
-  .wide h3 { font-size: 24px; }
+  .more > .formats { grid-column: 1 / -1; }
+  :is(.wide, .formats) h3 { font-size: 24px; }
   p { margin-top: 10px; color: var(--secondary); text-wrap: pretty; }
-  ul { display: flex; flex-wrap: wrap; gap: 10px; margin: auto 0; padding: 20px 0 0; list-style: none; }
-  li { padding: 8px 16px; border-radius: 999px; background: var(--raised); font-weight: 500; }
-  img { display: block; width: 412px; max-width: 100%; height: auto; margin: auto; filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.16)); translate: 0 14px; }
+  ul { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px 0; padding: 26px 0 0; list-style: none; }
+  li { display: grid; justify-items: center; gap: 6px; width: 70px; font-size: 13px; color: var(--secondary); }
+  .wide img { display: block; width: 412px; max-width: 100%; height: auto; margin: auto; filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.16)); translate: 0 14px; }
   /* It is longer than the card: only its top shows. */
-  img.ql { width: calc(100% + 28px); max-width: none; margin: 26px -28px -120px 0; border-radius: 12px 0 0 0; translate: none; }
-  @media (max-width: 900px) { .more > div, .more > .wide { grid-column: 1 / -1; min-height: 0; } img:not(.ql) { margin-top: 24px; translate: none; } }
+  .wide img.ql { width: calc(100% + 28px); max-width: none; margin: 26px -28px -120px 0; border-radius: 12px 0 0 0; translate: none; }
+  .wide img.install { width: 360px; }
+  .wide img.passwords { border-radius: 12px; }
+  @media (max-width: 900px) { ul { justify-content: start; } .more > div, .more > .wide { grid-column: 1 / -1; min-height: 0; } .wide img:not(.ql) { margin-top: 24px; translate: none; } }
 </style>
