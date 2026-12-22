@@ -78,11 +78,12 @@ struct PasswordSheet: View {
                 }
             }
             .font(.system(size: 13))
-            if mismatch {
-                Text("The passwords don’t match")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.red)
-            }
+            // Its place is kept: the sheet does not change size.
+            Text("The passwords don’t match")
+                .font(.system(size: 12))
+                .foregroundStyle(.red)
+                .opacity(mismatch ? 1 : 0)
+                .accessibilityHidden(!mismatch)
             HStack(spacing: 8) {
                 if let onRemove {
                     Button("Remove Password", role: .destructive, action: onRemove)

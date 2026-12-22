@@ -717,8 +717,12 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             },
             onCancel: close)
         let host = NSHostingController(rootView: view)
-        host.sizingOptions = [.preferredContentSize]
+        // Its size is set once: while the sheet slides in, a controller that
+        // keeps the window at its content's size asks for layout from within
+        // layout until AppKit ends the app.
+        host.sizingOptions = []
         sheet.contentViewController = host
+        sheet.setContentSize(host.sizeThatFits(in: CGSize(width: 420, height: CGFloat.greatestFiniteMagnitude)))
         window.beginSheet(sheet)
     }
 
