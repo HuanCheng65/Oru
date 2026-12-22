@@ -7,3 +7,6 @@ xcuserdata/
 .DS_Store
 __pycache__/
 .wrangler/
+node_modules/
+site/dist/
+site/.astro/

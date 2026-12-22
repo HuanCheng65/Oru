@@ -1,0 +1,82 @@
+---
+import "../styles/global.css";
+import type { Text } from "../i18n/en";
+import Download from "./Download.astro";
+import Languages from "./Languages.astro";
+
+const { text } = Astro.props as { text: Text };
+---
+
+<!doctype html>
+<html lang={text.lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {text.path === "/" && (
+      <script is:inline>
+        // Before anything is drawn: the language chosen here before, or else
+        // the browser's. The page at /zh/ stays as it is, for links to it.
+        if ((localStorage.getItem("language") ?? navigator.language).startsWith("zh")) location.replace("/zh/");
+      </script>
+    )}
+    <title>{text.title}</title>
+    <meta name="description" content={text.description} />
+    <link rel="icon" href="/images/icon.png" />
+    <link rel="canonical" href={new URL(text.path, Astro.site)} />
+    <link rel="alternate" hreflang="en" href={new URL("/", Astro.site)} />
+    <link rel="alternate" hreflang="zh-Hans" href={new URL("/zh/", Astro.site)} />
+  </head>
+  <body>
+    <nav>
+      <a class="name" href={text.path}>Oru</a>
+      <Languages text={text} />
+      <a href="https://github.com/HuanCheng65/Oru">GitHub</a>
+    </nav>
+    <main>
+      <section class="hero center">
+        <img class="icon" src="/images/icon.png" width="112" height="112" alt="" />
+        <h1>{text.hero.title}</h1>
+        <p>{text.description}</p>
+        <Download text={text} />
+        <img class="shot" src={text.hero.image} width="1920" height="1414" alt={text.hero.alt} />
+      </section>
+      <section class="two">
+        {text.basics.map((b) => (
+          <div>
+            <h2>{b.title}</h2>
+            <p>{b.text}</p>
+          </div>
+        ))}
+      </section>
+      <section class="center">
+        <h2>{text.edit.title}</h2>
+        <p>{text.edit.text}</p>
+        <img class="shot" src={text.edit.image} width="1920" height="1266" loading="lazy" alt={text.edit.alt} />
+      </section>
+      <section class="center">
+        <h2>{text.compress.title}</h2>
+        {text.compress.text.map((p) => <p>{p}</p>)}
+        <img class="shot" src={text.compress.image} width="1920" height="1240" loading="lazy" alt={text.compress.alt} />
+      </section>
+      <section>
+        <h2 class="center">{text.more.title}</h2>
+        <div class="features">
+          {text.more.features.map((f) => (
+            <div>
+              <h3>{f.title}</h3>
+              <p>{f.text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section class="center">
+        <h2>{text.install.title}</h2>
+        <p>{text.install.text}</p>
+        <Download text={text} />
+      </section>
+    </main>
+    <footer>
+      {text.footer.map((p) => <p set:html={p} />)}
+    </footer>
+  </body>
+</html>

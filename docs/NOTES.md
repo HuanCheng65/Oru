@@ -55,7 +55,7 @@ ARC_7Z_LIB="$PWD/../vendor/7zip/lib/lib7zarc.dylib" cargo test --release
 
 ## Website
 
-`site` holds the website: plain HTML and CSS in English and Chinese, with nothing to build. To look at it, run `python3 -m http.server` in that folder.
+`site` holds the website, built with [Astro](https://astro.build) from one page and a file of text for each language (`src/i18n`). It needs the Node version in `.nvmrc`. In that folder, `npm install` once, then `npm run dev` shows it and `npm run deploy` puts it on oru.rion.moe.
 
 ## Releasing a version
 

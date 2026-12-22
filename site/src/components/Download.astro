@@ -1,0 +1,8 @@
+---
+import type { Text } from "../i18n/en";
+
+const { text } = Astro.props as { text: Text };
+---
+
+<a class="button" href="https://github.com/HuanCheng65/Oru/releases/latest">{text.download}</a>
+<small>{text.requires}</small>
