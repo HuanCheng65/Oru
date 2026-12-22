@@ -71,6 +71,9 @@ final class ArchiveSession: ObservableObject {
         var closesWindow = false
         /// 找回文件 is offered.
         var canSalvage = false
+        /// Shown instead of `message` while the window waits for the rest
+        /// of the archive (`waitForRest`).
+        var waitingMessage: String?
     }
 
     enum Phase: Equatable {
@@ -808,7 +811,75 @@ final class ArchiveSession: ObservableObject {
             offerSalvage(of: url, name: title, after: error) { [weak self] r in
                 self?.didOpen(r, title: title, url: url, password: nil)
             }
+            waitForRest(after: error)
         }
+    }
+
+    // MARK: - Archives still arriving
+
+    private var waiting: Task<Void, Never>?
+
+    /// The archive did not open, maybe because it is still being
+    /// downloaded, or because a part is missing: once its files change and
+    /// then stay as they are for a moment, it is opened again.
+    private func waitForRest(after error: Error) {
+        guard levels.isEmpty, case .problem(var problem) = phase, let kind = (error as? EngineError)?.kind else { return }
+        switch kind {
+        case .truncated:
+            problem.waitingMessage = String(localized: "The archive is incomplete. If it’s still downloading, it opens when the download is done.")
+        case .missingVolume:
+            problem.waitingMessage = String(localized: "Put it in the folder with the other parts to continue.")
+        case .unsupported, .other:
+            // Rarely a download, so nothing is said of one: a part of an
+            // archive, or a file of its full size not yet filled.
+            break
+        default:
+            return
+        }
+        phase = .problem(problem)
+        waiting?.cancel()
+        let url = archiveURL
+        waiting = Task { [weak self] in
+            var failed: [String: FileStamp]?
+            var last: [String: FileStamp]?
+            while true {
+                let now: [String: FileStamp]
+                do {
+                    now = try await Task.detached { try Self.partStamps(of: url) }.value
+                } catch {
+                    // Deleted, or its disk is gone: there is nothing to wait for.
+                    NSLog("Oru: no longer waiting for %@: %@", url.path, String(describing: error))
+                    return
+                }
+                guard !Task.isCancelled, let self, case .problem = self.phase else { return }
+                if failed == nil { failed = now }
+                if now != failed, now == last {
+                    self.waiting = nil
+                    self.load()
+                    return
+                }
+                last = now
+                do { try await Task.sleep(for: .seconds(1.5)) } catch { return }  // cancelled
+            }
+        }
+    }
+
+    /// The files beside `url` that go by its name: the other parts, and
+    /// what a downloader keeps while it is at work.
+    nonisolated private static func partStamps(of url: URL) throws -> [String: FileStamp] {
+        let name = url.lastPathComponent
+        let stem = name.replacingOccurrences(of: #"\.(part\d+\.rar|[^.]+)$"#, with: "", options: [.regularExpression, .caseInsensitive]) + "."
+        let folder = url.deletingLastPathComponent()
+        var out = [name: try FileStamp(url)]
+        for n in try FileManager.default.contentsOfDirectory(atPath: folder.path) where n != name && n.hasPrefix(stem) {
+            do {
+                out[n] = try FileStamp(folder.appendingPathComponent(n))
+            } catch let e as CocoaError where e.code == .fileReadNoSuchFile {
+                // Renamed or removed since it was listed, as at the end of a download.
+                continue
+            }
+        }
+        return out
     }
 
     // MARK: - Disguised files
@@ -1084,6 +1155,7 @@ final class ArchiveSession: ObservableObject {
     func salvage() {
         guard case .problem(let p) = phase, p.canSalvage, let start = salvageAfterProblem else { return }
         salvageAfterProblem = nil
+        waiting?.cancel()
         start()
     }
 
@@ -1573,6 +1645,7 @@ final class ArchiveSession: ObservableObject {
         }
         sink?.cancel()
         appInstall?.cancel()
+        waiting?.cancel()
         thumbnails.stop()
         for copy in openedCopies { copy.cancel() }
         openedCopies = []

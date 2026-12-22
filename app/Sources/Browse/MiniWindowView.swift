@@ -69,7 +69,7 @@ struct MiniWindowView: View {
                         title: String(localized: "\(Format.quoted(name)) already exists"), message: nil, detail: nil)
         case .problem(let p):
             MessageView(symbol: "exclamationmark", tint: .orange,
-                        title: p.title, message: p.message, detail: p.detail)
+                        title: p.title, message: p.waitingMessage ?? p.message, detail: p.detail)
         case .tested(let result, let name):
             TestedView(result: result, name: name)
         case .extractedPartly(let damaged, let name):
