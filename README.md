@@ -1,71 +1,50 @@
 <p align="center"><img src="docs/images/icon.png" width="128" alt="Oru’s icon"></p>
 <h1 align="center">Oru</h1>
-<p align="center">An archive tool for the Mac.<br>English · <a href="README.zh-Hans.md">简体中文</a></p>
+<p align="center"><b>The modern archiver for macOS.</b></p>
+<p align="center">Extract, compress, preview and edit, all in one app. Free and open source.</p>
+<p align="center"><a href="https://github.com/HuanCheng65/Oru/releases/latest"><b>Download Oru</b></a><br><sub>Requires macOS 26 and Apple silicon</sub></p>
+<p align="center"><a href="README.zh-Hans.md">简体中文</a></p>
 
-Double-click an archive and a small window shows what is inside. Take out what you need, or extract it all.
+<p align="center"><img src="docs/images/hero-en.png" width="960" alt="Oru’s full window and mini window, showing the photos inside an archive"></p>
 
-<p align="center"><img src="docs/images/mini-en.png" width="520" alt="The mini window, listing the files in an archive"></p>
+## Open common formats
 
-Expand the window to work on the archive as you would on a folder in Finder.
+Open and extract ZIP, 7z, RAR, TAR, GZIP, BZIP2, XZ, Zstandard, DMG, ISO and more, including encrypted and split archives.
 
-<p align="center"><img src="docs/images/workspace-en.png" width="860" alt="The full window, with a list of files and a preview of the one selected"></p>
+## Preview without extracting
 
-## What it does
+Double-click an archive to see the images and files inside. If you only need a few, drag them out without extracting the rest.
 
-- **Look before you extract.** List, icon, column and gallery views, image thumbnails, Quick Look and search. Archives inside archives open in the same window.
-- **Edit in place.** Add, delete, rename and move files in ZIP and 7z archives, or open a file in another app and have the changes put back.
-- **Readable file names.** Names in ZIP files made on Chinese, Japanese, Korean, Cyrillic or Western Windows are recognized, and you can choose the encoding yourself.
-- **Disk images.** Open a DMG like an archive, or in the window its maker designed. Install the app inside with one click: it is copied, and the image is ejected.
-- **Apps and fonts.** Install an app straight from its archive, or all the fonts of a font package, without extracting first.
-- **Passwords.** Set, change or remove the password of a ZIP or 7z archive. Passwords can be remembered in the keychain.
-- **In Finder.** Extract and compress from the right-click menu, and press space to see what an archive holds.
+## Edit archives directly
 
-## Formats
+Add, delete, move and rename files in ZIP and 7z archives, without extracting and compressing them again.
 
-| | |
-|---|---|
-| Open and extract | ZIP, 7z, RAR, TAR, GZIP, BZIP2, XZ, Zstandard, DMG, archives in parts |
-| Create and edit | ZIP, 7z |
+<p align="center"><img src="docs/images/edit-en.png" width="960" alt="The full window, listing an archive’s files beside a preview of the selected photo"></p>
+
+## Create archives quickly
+
+Compress to ZIP, 7z or TAR, set a password, or split the archive into parts. By default, Oru leaves out hidden macOS files and fixes file names Windows doesn’t support, so your archives open properly there too. Save the settings you use often as a preset.
+
+When you compress a project folder, you can exclude the files Git ignores. If there may be keys or passwords inside, Oru points them out.
+
+<p align="center"><img src="docs/images/compress-en.png" width="960" alt="The compress window, with format, location and password"></p>
+
+## Works with Finder
+
+Extract and compress from the right-click menu, and press space to preview what’s in an archive.
+
+## More features
+
+- **Test archives**: Check that an archive is intact without extracting it.
+- **File name encodings**: Detects Chinese, Japanese, Korean and other encodings so file names aren’t garbled. You can also choose one yourself.
+- **App and font installation**: Open a DMG or an archive and install what’s inside with one click.
+- **Passwords**: Save archive passwords in your keychain, and change or remove them at any time.
+- **Nested archives**: Open an archive inside another in the same window.
 
 ## Install
 
-Oru needs macOS 26 and a Mac with Apple silicon.
+[Download](https://github.com/HuanCheng65/Oru/releases/latest) the disk image, open it and drag Oru to Applications. To open archives with Oru by default, choose the formats in Settings › Formats.
 
-Download the disk image from [Releases](https://github.com/HuanCheng65/Oru/releases/latest), open it and drag Oru to Applications. Oru checks for updates by itself; you can turn that off in Settings.
+---
 
-It does not become the default app for any format until you choose so in Settings › Formats.
-
-## Build
-
-You need Xcode 27, [Rust](https://rustup.rs) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
-
-```sh
-cd app
-xcodegen generate
-xcodebuild -project Oru.xcodeproj -scheme Oru -configuration Release -derivedDataPath build/DD build
-```
-
-The first build downloads the 7-Zip source, checks it against a pinned checksum and compiles it. The app ends up in `app/build/DD/Build/Products/Release`.
-
-| Folder | |
-|---|---|
-| `app` | The app, its Finder and Quick Look extensions, and the engine service (Swift) |
-| `core` | The archive engine (Rust) |
-| `vendor/7zip` | The 7-Zip library and the C interface to it |
-
-The engine runs in a process of its own, so an archive that crashes it does not take the app down.
-
-[Notes for contributors](docs/NOTES.md) cover how it works, the known limits and how a version is released.
-
-To run the engine’s tests, build the app once, then:
-
-```sh
-cd core
-ARC_7Z_LIB="$PWD/../vendor/7zip/lib/lib7zarc.dylib" cargo test --release
-```
-
-## License
-
-Oru is licensed under the [Apache License 2.0](LICENSE). The code in `vendor/7zip` is under the GNU LGPL, version 2.1 or later. See [NOTICE](NOTICE).
-
-Oru is built on [7-Zip](https://www.7-zip.org), [Sparkle](https://sparkle-project.org) and many Rust packages. The full list is in the app, under About Oru.
+Oru is licensed under [Apache 2.0](LICENSE) and uses [7-Zip](https://www.7-zip.org) and other open source software; see [NOTICE](NOTICE). For building and how it works, see the [development notes](docs/NOTES.md).
