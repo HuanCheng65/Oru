@@ -1,0 +1,31 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # A private repository pays for macOS runners by the minute.
+    if: ${{ !github.event.repository.private }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen
+      - name: Build the app
+        working-directory: app
+        run: |
+          xcodegen generate
+          xcodebuild -project Oru.xcodeproj -scheme Oru -configuration Debug -derivedDataPath build/DD build
+      - name: Test the engine
+        working-directory: core
+        env:
+          ARC_7Z_LIB: ${{ github.workspace }}/vendor/7zip/lib/lib7zarc.dylib
+        run: cargo test --release --locked
