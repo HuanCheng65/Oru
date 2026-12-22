@@ -2,7 +2,13 @@
 // Licensed under the GNU LGPL v2.1 or later, like the 7-Zip code it is
 // linked with.
 
+#include <errno.h>
+#include <fcntl.h>
 #include <string.h>
+#include <sys/disk.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <mutex>
 #include <new>
@@ -211,6 +217,81 @@ Z7_COM7F_IMF(COpenCallback::CryptoGetTextPassword(BSTR *password))
   if (!HasPassword)
     return E_ABORT;
   return StringToBstr(Password, password);
+}
+
+// A raw disk device (/dev/rdisk…): it takes only whole-block reads at whole
+// blocks, and its size comes from the driver, neither of which 7-Zip's
+// handlers or its file stream allow for.
+Z7_CLASS_IMP_COM_1(
+  CDeviceInStream
+  , IInStream
+)
+  Z7_IFACE_COM7_IMP(ISequentialInStream)
+  int Fd = -1;
+  UInt64 Size = 0, Pos = 0;
+  UInt64 BufStart = 0;
+  size_t BufLen = 0;
+  std::vector<Byte> Buf;
+public:
+  ~CDeviceInStream() { if (Fd >= 0) close(Fd); }
+  bool Open(const char *path)
+  {
+    Fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (Fd < 0)
+      return false;
+    uint32_t block = 0;
+    uint64_t count = 0;
+    if (ioctl(Fd, DKIOCGETBLOCKSIZE, &block) != 0 || ioctl(Fd, DKIOCGETBLOCKCOUNT, &count) != 0 || block == 0)
+      return false;
+    Size = (UInt64)block * count;
+    Buf.resize(std::max<size_t>(1 << 20, block));
+    return true;
+  }
+};
+
+Z7_COM7F_IMF(CDeviceInStream::Read(void *data, UInt32 size, UInt32 *processed))
+{
+  if (processed)
+    *processed = 0;
+  if (size == 0 || Pos >= Size)
+    return S_OK;
+  if (Pos < BufStart || Pos >= BufStart + BufLen)
+  {
+    // The buffer is a power of two no smaller than a block, so both ends are whole blocks.
+    BufStart = Pos / Buf.size() * Buf.size();
+    BufLen = 0;
+    const size_t want = (size_t)std::min<UInt64>(Buf.size(), Size - BufStart);
+    const ssize_t n = pread(Fd, Buf.data(), want, (off_t)BufStart);
+    if (n < 0)
+      return HRESULT_FROM_WIN32((DWORD)errno);
+    if ((size_t)n != want)
+      return E_FAIL;
+    BufLen = want;
+  }
+  const size_t at = (size_t)(Pos - BufStart);
+  const UInt32 n = (UInt32)std::min<size_t>(size, BufLen - at);
+  memcpy(data, Buf.data() + at, n);
+  Pos += n;
+  if (processed)
+    *processed = n;
+  return S_OK;
+}
+
+Z7_COM7F_IMF(CDeviceInStream::Seek(Int64 offset, UInt32 origin, UInt64 *position))
+{
+  switch (origin)
+  {
+    case STREAM_SEEK_SET: break;
+    case STREAM_SEEK_CUR: offset += (Int64)Pos; break;
+    case STREAM_SEEK_END: offset += (Int64)Size; break;
+    default: return STG_E_INVALIDFUNCTION;
+  }
+  if (offset < 0)
+    return HRESULT_WIN32_ERROR_NEGATIVE_SEEK;
+  Pos = (UInt64)offset;
+  if (position)
+    *position = Pos;
+  return S_OK;
 }
 
 struct arc7_archive
@@ -445,9 +526,22 @@ static int32_t OpenImpl(const char *path, const char *password, arc7_archive **o
   const std::string dir = slash == std::string::npos ? std::string() : full.substr(0, slash + 1);
   const std::string name = slash == std::string::npos ? full : full.substr(slash + 1);
 
-  CInFileStream *fileSpec = new CInFileStream;
-  CMyComPtr<IInStream> file(fileSpec);
-  if (!fileSpec->Open(AString(path)))
+  struct stat info;
+  CMyComPtr<IInStream> file;
+  bool opened;
+  if (stat(path, &info) == 0 && S_ISCHR(info.st_mode))
+  {
+    CDeviceInStream *spec = new CDeviceInStream;
+    file = spec;
+    opened = spec->Open(path);
+  }
+  else
+  {
+    CInFileStream *spec = new CInFileStream;
+    file = spec;
+    opened = spec->Open(AString(path));
+  }
+  if (!opened)
   {
     st->hresult = (int32_t)E_FAIL;
     CopyOut(st->message, sizeof(st->message), "cannot open file: " + full);
