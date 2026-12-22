@@ -31,8 +31,6 @@ enum Snapshot {
     }
 
     static var compress: CompressModel?
-    /// NSApp.delegate is SwiftUI's adaptor, not the app's delegate: set at launch.
-    static weak var delegate: AppDelegate?
     /// Set when the window under test is replaced (展开为完整窗口, or the
     /// copy 存储为… opens): later steps act on the new window, and with
     /// `session` set, on its archive.
@@ -316,7 +314,7 @@ enum Snapshot {
                 }
             case "chooseformats":
                 // What the welcome window's "Choose Formats…" button runs.
-                delegate?.showSettings(tab: "formats")
+                AppDelegate.shared.showSettings(tab: "formats")
             case "windows":
                 // Every window shown, and the Settings tab.
                 guard let dir else { break }

@@ -71,6 +71,9 @@ final class AppState: ObservableObject {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// NSApp.delegate is SwiftUI's adaptor, not this: set at launch.
+    private(set) static var shared: AppDelegate!
+
     /// Mini windows and workspaces: one per open archive.
     private var archiveWindows: [any ArchiveWindow] = []
     private var compressWindows: [CompressWindowController] = []
@@ -83,9 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var servingOnly = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        #if DEBUG
-        Snapshot.delegate = self
-        #endif
+        Self.shared = self
         AttachedImage.ejectStale()
         TempFiles.removeStale()
         NSApp.servicesProvider = self

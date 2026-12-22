@@ -277,8 +277,7 @@ struct PasswordBookMenu: View {
             }
             Divider()
             Button("Manage Passwords…") {
-                guard let app = NSApp.delegate as? AppDelegate else { preconditionFailure("no app delegate") }
-                app.showSettings(tab: "passwords")
+                AppDelegate.shared.showSettings(tab: "passwords")
             }
         } label: {
             Image(systemName: "key")
