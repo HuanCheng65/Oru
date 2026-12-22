@@ -802,8 +802,10 @@ private struct Footer: View {
                     .keyboardShortcut(.cancelAction)
             case .browsing where session.offersInstall:
                 if session.shownMode == .layout {
-                    InstallNote(session: session)
                     Spacer()
+                    // Beside the button it is about, not 挂载.
+                    InstallNote(session: session)
+                        .multilineTextAlignment(.trailing)
                 } else {
                     Spacer()
                     Button("Extract All") { session.extractAll() }
