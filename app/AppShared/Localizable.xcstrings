@@ -12,7 +12,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": " 等"
           }
         }
@@ -28,7 +28,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@已存在"
           }
         }
@@ -45,7 +45,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@ 壓縮檔"
           }
         }
@@ -61,7 +61,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@不能編輯"
           }
         }
@@ -78,7 +78,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@ 拷貝"
           }
         }
@@ -94,7 +94,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@已退出。"
           }
         }
@@ -110,7 +110,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@已被使用"
           }
         }
@@ -126,7 +126,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@已損毀"
           }
         }
@@ -142,7 +142,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%1$@ 已經裝好；%2$@正在使用裡面的檔案，關閉它後再退出。"
           }
         }
@@ -158,7 +158,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@ 已經裝好；還有程式在使用裡面的檔案。"
           }
         }
@@ -174,7 +174,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@ 正在執行"
           }
         }
@@ -190,7 +190,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@正在使用裡面的檔案。結束它後再試一次。"
           }
         }
@@ -206,7 +206,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@已被移走或刪除。"
           }
         }
@@ -222,7 +222,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%1$@ → %2$@"
           }
         }
@@ -256,7 +256,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%lld 個壓縮檔"
           }
         }
@@ -290,7 +290,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%lld 個壓縮檔已解壓縮"
           }
         }
@@ -324,7 +324,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%lld 個壓縮檔需要處理"
           }
         }
@@ -358,7 +358,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%lld 個檔案已損毀。"
           }
         }
@@ -392,7 +392,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%lld 個檔案"
           }
         }
@@ -426,7 +426,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%lld 個字體"
           }
         }
@@ -460,7 +460,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%lld 種格式"
           }
         }
@@ -494,7 +494,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%lld 個項目"
           }
         }
@@ -528,7 +528,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "其餘 %lld 個已解壓縮"
           }
         }
@@ -562,7 +562,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%lld 個"
           }
         }
@@ -596,7 +596,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%llu byte"
           }
         }
@@ -613,7 +613,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "、"
           }
         }
@@ -629,7 +629,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "加入密碼"
           }
         }
@@ -645,7 +645,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "AES-256（更安全）"
           }
         }
@@ -661,7 +661,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "關於 Oru"
           }
         }
@@ -677,7 +677,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "加入"
           }
         }
@@ -693,7 +693,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "解壓縮後，原始壓縮檔"
           }
         }
@@ -709,7 +709,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "同意"
           }
         }
@@ -726,7 +726,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "替身"
           }
         }
@@ -743,7 +743,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "全部檔案"
           }
         }
@@ -759,7 +759,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "所有檔案都已排除"
           }
         }
@@ -775,7 +775,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "在「系統設定 › 隱私權與安全性 › App 管理」中允許 Oru，再重新安裝。"
           }
         }
@@ -791,7 +791,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@ 也提供預覽"
           }
         }
@@ -807,7 +807,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "App"
           }
         }
@@ -823,7 +823,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "套用到全部"
           }
         }
@@ -840,7 +840,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮檔"
           }
         }
@@ -856,7 +856,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮檔較大，未列出內容"
           }
         }
@@ -872,7 +872,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "分割壓縮檔不能編輯"
           }
         }
@@ -888,7 +888,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "自動檢查更新"
           }
         }
@@ -904,7 +904,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "返回"
           }
         }
@@ -920,7 +920,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "備份"
           }
         }
@@ -936,7 +936,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "取消"
           }
         }
@@ -952,7 +952,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法更改密碼本"
           }
         }
@@ -968,7 +968,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法壓縮"
           }
         }
@@ -984,7 +984,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法退出%@"
           }
         }
@@ -1000,7 +1000,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法安裝%@"
           }
         }
@@ -1016,7 +1016,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法安裝字體"
           }
         }
@@ -1032,7 +1032,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法掛載%@"
           }
         }
@@ -1048,7 +1048,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法讀取要壓縮的檔案"
           }
         }
@@ -1064,7 +1064,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "憑證和私密金鑰"
           }
         }
@@ -1080,7 +1080,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "更改"
           }
         }
@@ -1096,7 +1096,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法加入%@"
           }
         }
@@ -1118,7 +1118,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法更改 %@ 檔案的打開方式。%@"
           }
         }
@@ -1134,7 +1134,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法解壓縮%@"
           }
         }
@@ -1150,7 +1150,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法移動%@"
           }
         }
@@ -1166,7 +1166,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法將%@丟到垃圾桶"
           }
         }
@@ -1182,7 +1182,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法將原始檔案丟到垃圾桶"
           }
         }
@@ -1198,7 +1198,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法讀取 Oru 延伸功能的狀態"
           }
         }
@@ -1214,7 +1214,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法讀取 Oru 延伸功能的狀態。%@"
           }
         }
@@ -1230,7 +1230,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法記住%@的密碼"
           }
         }
@@ -1246,7 +1246,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法儲存%@"
           }
         }
@@ -1262,7 +1262,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "不能使用%@作為名稱"
           }
         }
@@ -1278,7 +1278,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "更改編碼⋯"
           }
         }
@@ -1294,7 +1294,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "調整 Windows 不支援的檔名"
           }
         }
@@ -1310,7 +1310,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "更改%@的密碼"
           }
         }
@@ -1326,7 +1326,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "更改⋯"
           }
         }
@@ -1342,7 +1342,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "檢查更新⋯"
           }
         }
@@ -1358,7 +1358,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "簡體中文（GBK）"
           }
         }
@@ -1374,7 +1374,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "繁體中文（Big5）"
           }
         }
@@ -1390,7 +1390,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "選取"
           }
         }
@@ -1406,7 +1406,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "選取壓縮檔，或選取要壓縮的檔案"
           }
         }
@@ -1422,7 +1422,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "選取格式⋯"
           }
         }
@@ -1438,7 +1438,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "從密碼本選擇"
           }
         }
@@ -1454,7 +1454,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "關閉"
           }
         }
@@ -1476,7 +1476,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "完成"
           }
         }
@@ -1493,7 +1493,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "收合"
           }
         }
@@ -1510,7 +1510,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已收合"
           }
         }
@@ -1526,7 +1526,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "直欄"
           }
         }
@@ -1543,7 +1543,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "備註"
           }
         }
@@ -1559,7 +1559,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮"
           }
         }
@@ -1575,7 +1575,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮 %@"
           }
         }
@@ -1591,7 +1591,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "每個項目分別壓縮"
           }
         }
@@ -1607,7 +1607,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "用 Oru 壓縮"
           }
         }
@@ -1623,7 +1623,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "用 Oru 壓縮⋯"
           }
         }
@@ -1640,7 +1640,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮"
           }
         }
@@ -1656,7 +1656,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮程度"
           }
         }
@@ -1672,7 +1672,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮⋯"
           }
         }
@@ -1688,7 +1688,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "包含"
           }
         }
@@ -1704,7 +1704,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "繼續解壓縮"
           }
         }
@@ -1720,7 +1720,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "拷貝"
           }
         }
@@ -1736,7 +1736,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "斯拉夫語系（DOS）"
           }
         }
@@ -1752,7 +1752,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "斯拉夫語系（Windows）"
           }
         }
@@ -1768,7 +1768,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "修改日期"
           }
         }
@@ -1784,7 +1784,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "預設的預設組合"
           }
         }
@@ -1800,7 +1800,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "刪除"
           }
         }
@@ -1816,7 +1816,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "刪除密碼"
           }
         }
@@ -1833,7 +1833,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "刪除密碼%@？"
           }
         }
@@ -1849,7 +1849,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "刪除預設組合%@？"
           }
         }
@@ -1865,7 +1865,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "刪除⋯"
           }
         }
@@ -1881,7 +1881,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "取消全選"
           }
         }
@@ -1897,7 +1897,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "開發者 ID"
           }
         }
@@ -1913,7 +1913,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "開發者 ID，已公證"
           }
         }
@@ -1929,7 +1929,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "尺寸"
           }
         }
@@ -1945,7 +1945,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "不同意"
           }
         }
@@ -1962,7 +1962,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "磁碟映像檔"
           }
         }
@@ -1978,7 +1978,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "DMG 磁碟映像檔"
           }
         }
@@ -1994,7 +1994,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "要儲存對%@的變更嗎？"
           }
         }
@@ -2010,7 +2010,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已完成"
           }
         }
@@ -2026,7 +2026,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "不儲存"
           }
         }
@@ -2042,7 +2042,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "不更新"
           }
         }
@@ -2058,7 +2058,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "拖入壓縮檔即可解壓縮，拖入檔案或檔案夾即可壓縮"
           }
         }
@@ -2074,7 +2074,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "複製"
           }
         }
@@ -2090,7 +2090,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "檔案名稱重複"
           }
         }
@@ -2106,7 +2106,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "使用各項目原本的名稱"
           }
         }
@@ -2122,7 +2122,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "編輯密碼"
           }
         }
@@ -2138,7 +2138,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "編輯預設組合"
           }
         }
@@ -2155,7 +2155,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已編輯"
           }
         }
@@ -2171,7 +2171,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "編輯⋯"
           }
         }
@@ -2187,7 +2187,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "上層檔案夾"
           }
         }
@@ -2203,7 +2203,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "加密檔案名稱"
           }
         }
@@ -2219,7 +2219,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "加密方式"
           }
         }
@@ -2235,7 +2235,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "輸入密碼⋯"
           }
         }
@@ -2251,7 +2251,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "輸入%@的目前密碼"
           }
         }
@@ -2267,7 +2267,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "輸入%@的密碼"
           }
         }
@@ -2283,7 +2283,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "環境變數"
           }
         }
@@ -2299,7 +2299,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "排除"
           }
         }
@@ -2315,7 +2315,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "排除檔案"
           }
         }
@@ -2331,7 +2331,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "排除 %lld 項"
           }
         }
@@ -2347,7 +2347,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "展開"
           }
         }
@@ -2364,7 +2364,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已展開"
           }
         }
@@ -2380,7 +2380,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "副檔名"
           }
         }
@@ -2396,7 +2396,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "解壓縮"
           }
         }
@@ -2412,7 +2412,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "全部解壓縮"
           }
         }
@@ -2428,7 +2428,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "加上編號解壓縮"
           }
         }
@@ -2444,7 +2444,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "解壓縮所選項目"
           }
         }
@@ -2460,7 +2460,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "解壓縮到⋯"
           }
         }
@@ -2476,7 +2476,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "直接解壓縮"
           }
         }
@@ -2492,7 +2492,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "解壓縮到"
           }
         }
@@ -2508,7 +2508,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "用 Oru 解壓縮"
           }
         }
@@ -2524,7 +2524,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已解壓縮"
           }
         }
@@ -2541,7 +2541,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@已解壓縮"
           }
         }
@@ -2557,7 +2557,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "解壓縮後大小"
           }
         }
@@ -2579,7 +2579,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "正在解壓縮 %1$lld / %2$lld"
           }
         }
@@ -2595,7 +2595,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "解壓縮壓縮檔"
           }
         }
@@ -2611,7 +2611,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "解壓縮"
           }
         }
@@ -2627,7 +2627,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "解壓縮⋯"
           }
         }
@@ -2643,7 +2643,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "較快"
           }
         }
@@ -2659,7 +2659,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "檔案名稱編碼"
           }
         }
@@ -2675,7 +2675,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "檔案名稱已加密"
           }
         }
@@ -2691,7 +2691,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "檔案名稱可能有亂碼"
           }
         }
@@ -2707,7 +2707,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法檢查這個檔案之後的內容。"
           }
         }
@@ -2723,7 +2723,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Git 忽略的檔案"
           }
         }
@@ -2739,7 +2739,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "不壓縮的檔案"
           }
         }
@@ -2755,7 +2755,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Finder"
           }
         }
@@ -2771,7 +2771,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Finder 右鍵選單"
           }
         }
@@ -2787,7 +2787,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "檔案夾"
           }
         }
@@ -2804,7 +2804,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "只用於這個壓縮檔"
           }
         }
@@ -2820,7 +2820,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "全部忘記"
           }
         }
@@ -2836,7 +2836,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "全部忘記⋯"
           }
         }
@@ -2852,7 +2852,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "忘記所有記住的密碼？"
           }
         }
@@ -2868,7 +2868,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "格式"
           }
         }
@@ -2884,7 +2884,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "格式"
           }
         }
@@ -2900,7 +2900,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "往前"
           }
         }
@@ -2916,7 +2916,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "圖庫"
           }
         }
@@ -2932,7 +2932,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "一般"
           }
         }
@@ -2948,7 +2948,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "前往"
           }
         }
@@ -2964,7 +2964,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "有許可協議"
           }
         }
@@ -2980,7 +2980,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "隱藏密碼"
           }
         }
@@ -2996,7 +2996,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "圖像"
           }
         }
@@ -3013,7 +3013,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "在%@中"
           }
         }
@@ -3029,7 +3029,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "分割"
           }
         }
@@ -3046,7 +3046,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "加入密碼本"
           }
         }
@@ -3062,7 +3062,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "包含"
           }
         }
@@ -3078,7 +3078,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "密碼不正確"
           }
         }
@@ -3094,7 +3094,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "安裝"
           }
         }
@@ -3110,7 +3110,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "仍要安裝"
           }
         }
@@ -3126,7 +3126,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "安裝字體"
           }
         }
@@ -3142,7 +3142,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已安裝"
           }
         }
@@ -3158,7 +3158,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已安裝 %@"
           }
         }
@@ -3192,7 +3192,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已安裝 %lld 個字體"
           }
         }
@@ -3208,7 +3208,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "正在安裝⋯"
           }
         }
@@ -3224,7 +3224,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "ISO 磁碟映像檔"
           }
         }
@@ -3240,7 +3240,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮檔未通過測試，沒有保留。原始檔案沒有更動。"
           }
         }
@@ -3256,7 +3256,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "安裝前需要先結束它，未儲存的內容可能會遺失。"
           }
         }
@@ -3272,7 +3272,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "它會自動結束，裝好新版本後重新打開。"
           }
         }
@@ -3288,7 +3288,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "日文（Shift_JIS）"
           }
         }
@@ -3304,7 +3304,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "兩者皆保留"
           }
         }
@@ -3320,7 +3320,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "保留"
           }
         }
@@ -3336,7 +3336,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "保留 Mac 資訊"
           }
         }
@@ -3352,7 +3352,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "沿用目前的密碼"
           }
         }
@@ -3368,7 +3368,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "保留 Mac 資訊"
           }
         }
@@ -3384,7 +3384,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "保留權限和檔名"
           }
         }
@@ -3400,7 +3400,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "鑰匙圈：%@"
           }
         }
@@ -3416,7 +3416,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "韓文（EUC-KR）"
           }
         }
@@ -3432,7 +3432,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "佈局"
           }
         }
@@ -3448,7 +3448,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "授權"
           }
         }
@@ -3464,7 +3464,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@的許可協議"
           }
         }
@@ -3480,7 +3480,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "列表"
           }
         }
@@ -3496,7 +3496,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "位置"
           }
         }
@@ -3512,7 +3512,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "系統無法打開這個磁碟映像檔。"
           }
         }
@@ -3528,7 +3528,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "這不是可以使用的字體檔案。"
           }
         }
@@ -3544,7 +3544,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "系統不允許 Oru 取代%@"
           }
         }
@@ -3560,7 +3560,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "第一次打開時，系統會請你確認。"
           }
         }
@@ -3576,7 +3576,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "管理密碼本⋯"
           }
         }
@@ -3592,7 +3592,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "可能包含敏感檔案"
           }
         }
@@ -3608,7 +3608,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "MB"
           }
         }
@@ -3624,7 +3624,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "合併"
           }
         }
@@ -3640,7 +3640,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "缺少分割檔%@"
           }
         }
@@ -3656,7 +3656,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已修改"
           }
         }
@@ -3672,7 +3672,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "更多"
           }
         }
@@ -3688,7 +3688,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "更多選項"
           }
         }
@@ -3704,7 +3704,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "掛載"
           }
         }
@@ -3720,7 +3720,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "移動"
           }
         }
@@ -3736,7 +3736,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "丟到垃圾桶"
           }
         }
@@ -3752,7 +3752,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "將原始檔案丟到垃圾桶"
           }
         }
@@ -3768,7 +3768,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "移到⋯"
           }
         }
@@ -3784,7 +3784,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "名稱"
           }
         }
@@ -3800,7 +3800,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "名稱"
           }
         }
@@ -3816,7 +3816,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "名稱不能包含「/」。"
           }
         }
@@ -3832,7 +3832,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "需要密碼"
           }
         }
@@ -3848,7 +3848,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "需要用系統的「安裝程式」安裝。"
           }
         }
@@ -3864,7 +3864,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "新增檔案夾"
           }
         }
@@ -3880,7 +3880,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "新密碼"
           }
         }
@@ -3896,7 +3896,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "新增預設組合"
           }
         }
@@ -3912,7 +3912,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮檔所在位置"
           }
         }
@@ -3928,7 +3928,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@未發現損毀"
           }
         }
@@ -3945,7 +3945,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無備註"
           }
         }
@@ -3961,7 +3961,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "沒有結果"
           }
         }
@@ -3977,7 +3977,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "沒有收到檔案。"
           }
         }
@@ -3993,7 +3993,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "沒有其他 App 能打開這種格式。"
           }
         }
@@ -4010,7 +4010,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無"
           }
         }
@@ -4026,7 +4026,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "未儲存"
           }
         }
@@ -4042,7 +4042,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "未設定"
           }
         }
@@ -4058,7 +4058,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無效"
           }
         }
@@ -4074,7 +4074,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "備註"
           }
         }
@@ -4090,7 +4090,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "好"
           }
         }
@@ -4106,7 +4106,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已關閉"
           }
         }
@@ -4122,7 +4122,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "已開啟"
           }
         }
@@ -4138,7 +4138,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "只壓縮所選的檔案。"
           }
         }
@@ -4154,7 +4154,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "打開"
           }
         }
@@ -4170,7 +4170,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "按兩下壓縮檔時用 Oru 打開"
           }
         }
@@ -4186,7 +4186,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "打開字體簿"
           }
         }
@@ -4202,7 +4202,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "打開系統設定"
           }
         }
@@ -4218,7 +4218,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "打開系統設定⋯"
           }
         }
@@ -4234,7 +4234,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "展開為完整視窗"
           }
         }
@@ -4250,7 +4250,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "用 Oru 打開"
           }
         }
@@ -4266,7 +4266,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "打開迷你視窗"
           }
         }
@@ -4282,7 +4282,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "需要重新打開這個壓縮檔。"
           }
         }
@@ -4298,7 +4298,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "用安裝程式打開"
           }
         }
@@ -4314,7 +4314,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "目前打開方式"
           }
         }
@@ -4330,7 +4330,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "打開⋯"
           }
         }
@@ -4346,7 +4346,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Oru 需要管理員授權才能安裝%@。"
           }
         }
@@ -4362,7 +4362,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Oru 需要管理員授權才能取代%@。"
           }
         }
@@ -4378,7 +4378,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "打開加密的壓縮檔時，會自動嘗試這些密碼。密碼儲存在這部 Mac 的鑰匙圈裡。"
           }
         }
@@ -4395,7 +4395,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Oru：%@"
           }
         }
@@ -4412,7 +4412,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Oru：密碼本"
           }
         }
@@ -4428,7 +4428,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "其他編碼⋯"
           }
         }
@@ -4444,7 +4444,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "其他位置⋯"
           }
         }
@@ -4460,7 +4460,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "其他壓縮檔預覽"
           }
         }
@@ -4476,7 +4476,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "其他⋯"
           }
         }
@@ -4492,7 +4492,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "僅打包"
           }
         }
@@ -4508,7 +4508,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "每個分割檔大小"
           }
         }
@@ -4524,7 +4524,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "密碼"
           }
         }
@@ -4540,7 +4540,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "有密碼"
           }
         }
@@ -4556,7 +4556,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "密碼本"
           }
         }
@@ -4572,7 +4572,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "密碼"
           }
         }
@@ -4588,7 +4588,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "只用於單一壓縮檔的密碼"
           }
         }
@@ -4610,7 +4610,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "，"
           }
         }
@@ -4627,7 +4627,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "預設組合"
           }
         }
@@ -4643,7 +4643,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "把它放到其他分割檔所在的檔案夾後再試一次。"
           }
         }
@@ -4659,7 +4659,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "快速查看"
           }
         }
@@ -4675,7 +4675,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "結束並安裝"
           }
         }
@@ -4691,7 +4691,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "最近使用的位置"
           }
         }
@@ -4707,7 +4707,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "記住密碼"
           }
         }
@@ -4723,7 +4723,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "提醒"
           }
         }
@@ -4739,7 +4739,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "從佇列中移除%@"
           }
         }
@@ -4755,7 +4755,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "移除密碼"
           }
         }
@@ -4771,7 +4771,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "重新命名"
           }
         }
@@ -4787,7 +4787,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "重新命名%@"
           }
         }
@@ -4803,7 +4803,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "重新命名⋯"
           }
         }
@@ -4819,7 +4819,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "取代"
           }
         }
@@ -4835,7 +4835,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "將取代「應用程式」中的%@"
           }
         }
@@ -4869,7 +4869,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "將取代已安裝的 %lld 個字體"
           }
         }
@@ -4885,7 +4885,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "將取代「應用程式」中的 %@ 版"
           }
         }
@@ -4901,7 +4901,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "回復"
           }
         }
@@ -4917,7 +4917,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "回復成上次儲存的版本"
           }
         }
@@ -4933,7 +4933,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "右鍵選單"
           }
         }
@@ -4949,7 +4949,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "儲存"
           }
         }
@@ -4965,7 +4965,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "儲存%@為"
           }
         }
@@ -4981,7 +4981,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "儲存為預設組合⋯"
           }
         }
@@ -4997,7 +4997,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "儲存為⋯"
           }
         }
@@ -5013,7 +5013,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "儲存為 ZIP 或 7z 後就能編輯。"
           }
         }
@@ -5029,7 +5029,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "搜尋"
           }
         }
@@ -5045,7 +5045,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "全選"
           }
         }
@@ -5061,7 +5061,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "敏感檔案"
           }
         }
@@ -5077,7 +5077,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "伺服器"
           }
         }
@@ -5093,7 +5093,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "設定"
           }
         }
@@ -5109,7 +5109,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "設定%@的密碼"
           }
         }
@@ -5125,7 +5125,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "設定密碼"
           }
         }
@@ -5141,7 +5141,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "設定密碼⋯"
           }
         }
@@ -5157,7 +5157,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "設定⋯"
           }
         }
@@ -5173,7 +5173,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "設定"
           }
         }
@@ -5189,7 +5189,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "檢視"
           }
         }
@@ -5205,7 +5205,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "顯示全部"
           }
         }
@@ -5221,7 +5221,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "顯示詳細資訊"
           }
         }
@@ -5237,7 +5237,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "在 Finder 中顯示"
           }
         }
@@ -5253,7 +5253,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "收合"
           }
         }
@@ -5269,7 +5269,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "顯示密碼"
           }
         }
@@ -5286,7 +5286,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "顯示密碼"
           }
         }
@@ -5302,7 +5302,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "登入憑證"
           }
         }
@@ -5318,7 +5318,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "簽名"
           }
         }
@@ -5334,7 +5334,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "大小"
           }
         }
@@ -5350,7 +5350,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "較小"
           }
         }
@@ -5367,7 +5367,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "部分檔案"
           }
         }
@@ -5383,7 +5383,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮檔裡有檔案會被寫到目標檔案夾以外。"
           }
         }
@@ -5399,7 +5399,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮時發生意外，可以再試一次。"
           }
         }
@@ -5415,7 +5415,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "解壓縮時發生意外，重新打開這個壓縮檔可以再試一次。"
           }
         }
@@ -5431,7 +5431,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "原始碼"
           }
         }
@@ -5448,7 +5448,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "分割壓縮檔"
           }
         }
@@ -5464,7 +5464,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "分割壓縮檔，未列出內容"
           }
         }
@@ -5480,7 +5480,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "分割壓縮"
           }
         }
@@ -5496,7 +5496,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "SSH 私密金鑰"
           }
         }
@@ -5512,7 +5512,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "標準"
           }
         }
@@ -5528,7 +5528,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "標準（Windows 內建工具可打開）"
           }
         }
@@ -5544,7 +5544,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "停止"
           }
         }
@@ -5560,7 +5560,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "TAR 不支援密碼"
           }
         }
@@ -5576,7 +5576,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Terraform 狀態"
           }
         }
@@ -5592,7 +5592,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "測試"
           }
         }
@@ -5608,7 +5608,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "測試壓縮檔"
           }
         }
@@ -5624,7 +5624,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "完成後測試壓縮檔"
           }
         }
@@ -5640,7 +5640,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "正在測試⋯"
           }
         }
@@ -5656,7 +5656,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮檔不完整，可能還沒有下載完成。"
           }
         }
@@ -5672,7 +5672,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮檔已被其他 App 修改。"
           }
         }
@@ -5688,7 +5688,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法確定損毀的是哪些檔案。"
           }
         }
@@ -5710,7 +5710,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%1$@解壓縮後的大小事先不知道，磁碟現在只剩 %2$@。"
           }
         }
@@ -5744,7 +5744,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "其餘 %lld 個已解壓縮。"
           }
         }
@@ -5760,7 +5760,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "兩次輸入的密碼不同"
           }
         }
@@ -5776,7 +5776,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@的簽名無效，可能被改動過。"
           }
         }
@@ -5792,7 +5792,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "磁碟空間不足。"
           }
         }
@@ -5808,7 +5808,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "這些檔案名稱相同或只差大小寫，不能放進同一個檔案夾，解壓縮時會在其中一個加上編號。"
           }
         }
@@ -5824,7 +5824,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "第三方軟體授權"
           }
         }
@@ -5840,7 +5840,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法處理這個壓縮檔。"
           }
         }
@@ -5856,7 +5856,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "無法辨識這個檔案的格式。"
           }
         }
@@ -5872,7 +5872,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "需要約 %1$@ 的可用空間，現在只剩 %2$@。"
           }
         }
@@ -5888,7 +5888,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "密碼本裡已有這個密碼"
           }
         }
@@ -5904,7 +5904,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "再試一次"
           }
         }
@@ -5920,7 +5920,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "壓縮檔裡有兩個檔案的名稱只差大小寫，無法放在同一個檔案夾裡。"
           }
         }
@@ -5936,7 +5936,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "有兩個檔案改成 Windows 可用的名稱後會同名。"
           }
         }
@@ -5952,7 +5952,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "有兩個項目會同名。"
           }
         }
@@ -5968,7 +5968,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Unicode（UTF-8）"
           }
         }
@@ -5984,7 +5984,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "單位"
           }
         }
@@ -6000,7 +6000,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "通用"
           }
         }
@@ -6016,7 +6016,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "更新"
           }
         }
@@ -6032,7 +6032,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "要更新壓縮檔中的%@嗎？"
           }
         }
@@ -6048,7 +6048,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "有效"
           }
         }
@@ -6064,7 +6064,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "再輸入一次"
           }
         }
@@ -6080,7 +6080,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "版本"
           }
         }
@@ -6096,7 +6096,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@ 版"
           }
         }
@@ -6118,7 +6118,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "版本 %1$@（%2$@）"
           }
         }
@@ -6134,7 +6134,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "版本控制檔案夾"
           }
         }
@@ -6150,7 +6150,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "等待"
           }
         }
@@ -6166,7 +6166,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "西歐語系（DOS）"
           }
         }
@@ -6182,7 +6182,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "西歐語系（Windows）"
           }
         }
@@ -6198,7 +6198,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "開啟了多個快速查看延伸功能時，系統只會使用其中一個。"
           }
         }
@@ -6214,7 +6214,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "按兩下壓縮檔時"
           }
         }
@@ -6230,7 +6230,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "儲存後，壓縮檔裡的全部檔案都以新密碼加密。"
           }
         }
@@ -6246,7 +6246,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "在 Windows 上也能打開"
           }
         }
@@ -6262,7 +6262,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "是"
           }
         }
@@ -6278,7 +6278,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "同意後才能打開。"
           }
         }
@@ -6294,7 +6294,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "磁碟空間快用完了"
           }
         }
@@ -6310,7 +6310,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "再次打開這些壓縮檔時，需要重新輸入密碼。"
           }
         }
@@ -6326,7 +6326,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "每更改一種檔案類型，系統都會請你確認一次。"
           }
         }
@@ -6342,7 +6342,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "未命名檔案夾"
           }
         }
@@ -6358,7 +6358,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "有重複檔案名稱的 ZIP 不能編輯"
           }
         }
@@ -6375,7 +6375,7 @@
         },
         "zh-Hant": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "「%@」"
           }
         }
@@ -6522,7 +6522,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "安裝字體…"
+            "value": "安裝字體⋯"
           }
         }
       }
@@ -6602,7 +6602,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在找回檔案…"
+            "value": "正在找回檔案⋯"
           }
         }
       }
