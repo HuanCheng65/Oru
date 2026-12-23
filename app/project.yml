@@ -56,8 +56,8 @@ targets:
       path: Sources/App/Info.plist
       properties:
         CFBundleDisplayName: Oru
-        CFBundleShortVersionString: "0.3"
-        CFBundleVersion: "22"
+        CFBundleShortVersionString: "0.4"
+        CFBundleVersion: "23"
         # English, the source language, is also the fallback for languages
         # the app does not have. Its strings live in the code rather than in
         # a table, so the languages are declared here.
@@ -408,8 +408,8 @@ targets:
         CFBundleDisplayName: Oru
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
-        CFBundleShortVersionString: "0.3"
-        CFBundleVersion: "22"
+        CFBundleShortVersionString: "0.4"
+        CFBundleVersion: "23"
         LSMinimumSystemVersion: "15.0"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.FinderSync
@@ -448,8 +448,8 @@ targets:
         CFBundleDisplayName: Oru
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
-        CFBundleShortVersionString: "0.3"
-        CFBundleVersion: "22"
+        CFBundleShortVersionString: "0.4"
+        CFBundleVersion: "23"
         LSMinimumSystemVersion: "15.0"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.quicklook.preview
@@ -538,8 +538,8 @@ targets:
       path: SpotlightImporter/Info.plist
       properties:
         CFBundleDevelopmentRegion: en
-        CFBundleShortVersionString: "0.3"
-        CFBundleVersion: "22"
+        CFBundleShortVersionString: "0.4"
+        CFBundleVersion: "23"
         LSMinimumSystemVersion: "15.0"
         # Only formats that list their names without being decompressed:
         # Spotlight reads every archive on the Mac.
@@ -603,8 +603,8 @@ targets:
       path: Service/Info.plist
       properties:
         CFBundleDisplayName: ArcEngine
-        CFBundleShortVersionString: "0.3"
-        CFBundleVersion: "22"
+        CFBundleShortVersionString: "0.4"
+        CFBundleVersion: "23"
         XPCService:
           ServiceType: Application
     settings:
