@@ -32,7 +32,7 @@ pub(crate) fn fit_sample<I>(encrypted: impl Iterator<Item = (I, u64, u64)>) -> R
         .ok_or_else(|| ArcError::Other("nothing in the archive is encrypted".into()))
 }
 
-fn head(path: &Path) -> Result<Vec<u8>> {
+pub(crate) fn head(path: &Path) -> Result<Vec<u8>> {
     let mut f = File::open(path)?;
     let mut buf = vec![0u8; 1024];
     let mut got = 0;

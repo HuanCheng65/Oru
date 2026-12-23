@@ -43,6 +43,19 @@ struct MiniWindowView: View {
         }
     }
 
+    /// What 找回文件 could not get back.
+    private static func lostText(_ lost: [String], stopped: Bool, unsure: Bool) -> String {
+        let missing = if !stopped {
+            String(localized: "\(lost.count) files couldn’t be recovered.")
+        } else if lost.isEmpty {
+            String(localized: "The files after these couldn’t be recovered.")
+        } else {
+            String(localized: "This file and any after it couldn’t be recovered.")
+        }
+        guard unsure else { return missing }
+        return missing + "\n" + String(localized: "Some of the recovered files may be damaged.")
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // An error's title already names the archive, and so on: no header above those.
@@ -129,12 +142,12 @@ struct MiniWindowView: View {
                         title: String(localized: "Installed \(n) fonts"), message: nil, detail: nil)
         case .salvaging:
             MessageView(symbol: "magnifyingglass", tint: .secondary, title: String(localized: "Looking for files…"), message: nil, detail: nil)
-        case .salvaged(let found, let lost):
+        case .salvaged(let found, let lost, let stopped, let unsure):
             VStack(alignment: .leading, spacing: 0) {
-                MessageView(symbol: "checkmark", tint: .secondary,
+                MessageView(symbol: unsure ? "exclamationmark" : "checkmark", tint: unsure ? .orange : .secondary,
                             title: String(localized: "Recovered \(found) files"),
-                            message: String(localized: "\(lost.count) files couldn’t be recovered."), detail: nil)
-                DamagedFiles(paths: lost)
+                            message: Self.lostText(lost, stopped: stopped, unsure: unsure), detail: nil)
+                if !lost.isEmpty { DamagedFiles(paths: lost) }
             }
         case .choosingFonts(let versions, let chosen):
             VStack(alignment: .leading, spacing: 0) {

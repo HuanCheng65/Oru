@@ -6659,6 +6659,54 @@
         }
       }
     },
+    "This file and any after it couldn’t be recovered.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个文件和它后面的文件没能找回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個檔案和它後面的檔案未能找回。"
+          }
+        }
+      }
+    },
+    "The files after these couldn’t be recovered.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后面的文件没能找回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "後面的檔案未能找回。"
+          }
+        }
+      }
+    },
+    "Some of the recovered files may be damaged.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找回的文件里可能有已损坏的。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找回的檔案中可能有已損毀的。"
+          }
+        }
+      }
+    },
     "Open Recent": {
       "localizations": {
         "zh-Hans": {

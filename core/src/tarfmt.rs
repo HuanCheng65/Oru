@@ -1,15 +1,19 @@
 //! tar and compressed tar (gz, bz2, xz, lzma, lz, zst, lz4, br), streamed with the `tar` crate.
 //! Listing reads the whole stream once; extraction streams it again.
+use std::cell::Cell;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use liblzma::stream::{Stream, CONCATENATED};
 
+use crate::archive::Archive;
 use crate::encoding;
 use crate::error::{ArcError, Result};
 use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, TestResult};
+use crate::salvage::Salvaged;
 use crate::select::{plan, Planned};
-use crate::sink::{ensure_space, safe_relative, whole_seconds, Progress, Sink};
+use crate::sink::{ensure_space, read_error, safe_relative, whole_seconds, Progress, Sink};
 use crate::volumes::Parts;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +99,23 @@ impl<R: Read> Read for Counting<R> {
     }
 }
 
+/// Notes when the data has run out, which the errors of the `tar` crate do
+/// not tell from other damage.
+struct Ending<R> {
+    inner: R,
+    ended: Rc<Cell<bool>>,
+}
+
+impl<R: Read> Read for Ending<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        if n == 0 && !buf.is_empty() {
+            self.ended.set(true);
+        }
+        Ok(n)
+    }
+}
+
 /// The decoder ends with a frame; a file can hold several, one after another.
 struct Lz4Frames<R: BufRead>(lz4_flex::frame::FrameDecoder<R>);
 
@@ -161,11 +182,38 @@ struct Meta {
     junk: bool,
 }
 
+impl Meta {
+    fn of<R: Read>(e: &tar::Entry<R>) -> Meta {
+        let h = e.header();
+        use tar::EntryType as T;
+        let kind = match h.entry_type() {
+            T::Regular | T::Continuous => Kind::File,
+            T::Directory => Kind::Dir,
+            T::Symlink => Kind::Symlink,
+            T::Link => Kind::Hardlink,
+            _ => Kind::Skip,
+        };
+        let raw = e.path_bytes().into_owned();
+        let base = raw.rsplit(|b| *b == b'/').find(|s| !s.is_empty()).unwrap_or(&[]);
+        Meta {
+            junk: base.starts_with(b"._") || base == b".DS_Store" || kind == Kind::Skip,
+            raw,
+            kind,
+            size: e.size(),
+            mtime: h.mtime().ok().map(|t| t as i64),
+            mode: h.mode().ok(),
+            link: e.link_name_bytes().map(|l| l.into_owned()),
+        }
+    }
+}
+
 pub struct TarBackend {
     path: PathBuf,
     codec: Codec,
     metas: Vec<Meta>,
     encoding: Option<EncodingInfo>,
+    /// `metas` are the entries before the damage (see `salvage`).
+    salvaged: bool,
 }
 
 fn map_read(e: io::Error) -> ArcError {
@@ -190,34 +238,71 @@ impl TarBackend {
     }
 
     fn read(path: &Path, codec: Codec) -> Result<Self> {
-        let mut ar = tar::Archive::new(decoder(codec, Parts::open(path))?);
+        let ended = Rc::new(Cell::new(false));
+        let data = Ending { inner: decoder(codec, Parts::open(path))?, ended: ended.clone() };
+        let failed = |e: io::Error| if ended.get() { ArcError::Truncated(e.to_string()) } else { map_read(e) };
+        let mut ar = tar::Archive::new(data);
         let mut metas = Vec::new();
-        for e in ar.entries().map_err(map_read)? {
-            let e = e.map_err(map_read)?;
-            let h = e.header();
-            use tar::EntryType as T;
-            let kind = match h.entry_type() {
-                T::Regular | T::Continuous => Kind::File,
-                T::Directory => Kind::Dir,
-                T::Symlink => Kind::Symlink,
-                T::Link => Kind::Hardlink,
-                _ => Kind::Skip,
-            };
-            let raw = e.path_bytes().into_owned();
-            let base = raw.rsplit(|b| *b == b'/').find(|s| !s.is_empty()).unwrap_or(&[]);
-            metas.push(Meta {
-                junk: base.starts_with(b"._") || base == b".DS_Store" || kind == Kind::Skip,
-                raw,
-                kind,
-                size: e.size(),
-                mtime: h.mtime().ok().map(|t| t as i64),
-                mode: h.mode().ok(),
-                link: e.link_name_bytes().map(|l| l.into_owned()),
-            });
+        for e in ar.entries().map_err(failed)? {
+            metas.push(Meta::of(&e.map_err(failed)?));
         }
         let names: Vec<&[u8]> = metas.iter().filter(|m| !m.junk).map(|m| m.raw.as_slice()).collect();
         let encoding = encoding::detect(&names);
-        Ok(TarBackend { path: path.to_owned(), codec, metas, encoding })
+        Ok(TarBackend { path: path.to_owned(), codec, metas, encoding, salvaged: false })
+    }
+
+    /// Opens what comes before the damage in a tar that does not open.
+    pub fn salvage(path: &Path, codec: Codec, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Salvaged> {
+        let progress = Progress::new(Parts::size(path)?.max(1), cb);
+        let (counting, pos) = Counting::new(Parts::open(path));
+        let ended = Rc::new(Cell::new(false));
+        let mut ar = tar::Archive::new(Ending { inner: decoder(codec, counting)?, ended: ended.clone() });
+        let mut metas = Vec::new();
+        let mut lost = None;
+        let mut damage = None;
+        let mut buf = vec![0u8; 256 * 1024];
+        for e in ar.entries().map_err(map_read)? {
+            let mut e = match e.map_err(read_error) {
+                Err(e) if e.is_damage() => {
+                    damage = Some(e);
+                    break;
+                }
+                e => e?,
+            };
+            let m = Meta::of(&e);
+            let mut size = 0;
+            loop {
+                match e.read(&mut buf).map_err(read_error) {
+                    Ok(0) if size < m.size => damage = Some(ArcError::Truncated("the file ends too soon".into())),
+                    Ok(0) => {}
+                    Ok(n) => {
+                        size += n as u64;
+                        progress.set(pos.load(std::sync::atomic::Ordering::Relaxed))?;
+                        continue;
+                    }
+                    Err(e) if e.is_damage() => damage = Some(e),
+                    Err(e) => return Err(e),
+                }
+                break;
+            }
+            if damage.is_some() {
+                lost = Some(m);
+                break;
+            }
+            metas.push(m);
+        }
+        progress.finish()?;
+        let names: Vec<&[u8]> = metas.iter().chain(&lost).filter(|m| !m.junk).map(|m| m.raw.as_slice()).collect();
+        let encoding = encoding::detect(&names);
+        let tar = TarBackend { path: path.to_owned(), codec, metas, encoding, salvaged: damage.is_some() };
+        let lost = lost.filter(|m| !m.junk).map(|m| encoding::decode_name(&m.raw, tar.enc_id()));
+        Ok(Salvaged {
+            archive: Archive::Tar(tar),
+            lost: lost.into_iter().collect(),
+            stopped: damage.is_some(),
+            // Up to where data is missing, it is as it was packed.
+            unsure: damage.is_some_and(|d| !ended.get() && !matches!(d, ArcError::Truncated(_))),
+        })
     }
 
     fn enc_id(&self) -> &str {
@@ -281,7 +366,7 @@ impl TarBackend {
         let mut ar = tar::Archive::new(decoder(self.codec, counting)?);
         let mut hardlinks = Vec::new();
         let id = self.enc_id().to_owned();
-        for (i, e) in ar.entries().map_err(map_read)?.enumerate() {
+        for (i, e) in ar.entries().map_err(map_read)?.take(self.metas.len()).enumerate() {
             let mut e = e.map_err(map_read)?;
             progress.set(pos.load(std::sync::atomic::Ordering::Relaxed))?;
             let Some(rel) = wanted.get(&(i as u32)) else { continue };
@@ -336,7 +421,7 @@ impl TarBackend {
         };
         let mut read = 0;
         let mut damaged = false;
-        for e in ar.entries().map_err(map_read)? {
+        for e in ar.entries().map_err(map_read)?.take(self.metas.len()) {
             let Ok(mut e) = e else {
                 damaged = true;
                 break;
@@ -347,11 +432,103 @@ impl TarBackend {
             }
             read += 1;
         }
-        if !damaged {
+        if !damaged && !self.salvaged {
             damaged = drain(&mut ar.into_inner())?.is_err();
         }
         progress.finish()?;
         let at = self.metas.get(read).map(|m| encoding::decode_name(&m.raw, self.enc_id()));
         Ok(TestResult { files, damaged: at.filter(|_| damaged).into_iter().collect(), stopped: damaged })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use super::*;
+    use crate::archive::Archive;
+    use crate::salvage::salvage;
+
+    /// Text that compresses, different for each file.
+    fn text(i: u32) -> Vec<u8> {
+        let mut n = i + 1;
+        (0..60_000).map(|_| {
+            n = n.wrapping_mul(1664525).wrapping_add(1013904223);
+            b'a' + (n >> 28) as u8
+        }).collect()
+    }
+
+    fn tar() -> Vec<u8> {
+        let mut b = tar::Builder::new(Vec::new());
+        for i in 0..8 {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(60_000);
+            h.set_mode(0o644);
+            b.append_data(&mut h, format!("文件/{i}.txt"), &text(i)[..]).unwrap();
+        }
+        b.into_inner().unwrap()
+    }
+
+    fn packed(name: &str) -> Vec<u8> {
+        fn write<W: Write>(mut w: W) -> W {
+            w.write_all(&tar()).unwrap();
+            w
+        }
+        match name {
+            "a.tar" => tar(),
+            "a.tgz" => write(flate2::write::GzEncoder::new(Vec::new(), Default::default())).finish().unwrap(),
+            "a.tar.bz2" => write(bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::fast())).finish().unwrap(),
+            "a.tar.xz" => write(liblzma::write::XzEncoder::new(Vec::new(), 3)).finish().unwrap(),
+            "a.tar.zst" => write(zstd::Encoder::new(Vec::new(), 3).unwrap()).finish().unwrap(),
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn a_cut_tar_is_incomplete_and_gives_back_the_files_before_the_cut() {
+        for name in ["a.tar", "a.tgz", "a.tar.bz2", "a.tar.xz", "a.tar.zst"] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join(name);
+            let whole = packed(name);
+            std::fs::write(&path, &whole[..whole.len() * 7 / 10]).unwrap();
+            assert!(matches!(Archive::open(&path, None), Err(ArcError::Truncated(_))), "{name}");
+            let s = salvage(&path, &|_, _| true).unwrap();
+            assert!(s.stopped && !s.unsure, "{name}");
+            let mut a = s.archive;
+            let names: Vec<String> = a.info().entries.into_iter().map(|e| e.path).collect();
+            assert!((2..8).contains(&names.len()), "{name}: {names:?}");
+            assert!(s.lost == [format!("文件/{}.txt", names.len())], "{name}: {:?}", s.lost);
+            let t = a.test(None, &|_, _| true).unwrap();
+            assert_eq!((t.files, t.stopped), (names.len() as u64, false), "{name}");
+            let to = dir.path().join("to");
+            std::fs::create_dir(&to).unwrap();
+            let req = serde_json::from_value(serde_json::json!({ "dest": to, "rename_case_collisions": false })).unwrap();
+            a.extract(&req, &|_, _| true, &|_| true).unwrap();
+            for (i, n) in names.iter().enumerate() {
+                assert!(std::fs::read(to.join(n)).unwrap() == text(i as u32), "{name}: {n}");
+            }
+        }
+    }
+
+    #[test]
+    fn files_before_other_damage_are_not_vouched_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.tar");
+        let mut bytes = tar();
+        // The header of the fourth file.
+        let at = 3 * (512 + 60_416);
+        bytes[at..at + 512].fill(b'x');
+        std::fs::write(&path, bytes).unwrap();
+        assert!(matches!(Archive::open(&path, None), Err(ArcError::Other(_))));
+        let s = salvage(&path, &|_, _| true).unwrap();
+        assert_eq!((s.archive.info().entries.len(), s.lost.len(), s.stopped, s.unsure), (3, 0, true, true));
+    }
+
+    #[test]
+    fn a_split_tar_that_ends_too_soon_lacks_its_next_volume() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.tar.001");
+        std::fs::write(&path, &tar()[..200_000]).unwrap();
+        assert!(matches!(Archive::open(&path, None), Err(ArcError::MissingVolume(n)) if n == "a.tar.002"));
     }
 }

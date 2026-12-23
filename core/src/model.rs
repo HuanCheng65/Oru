@@ -112,6 +112,11 @@ pub struct SalvageResult {
     pub info: ArchiveInfo,
     /// Paths of files known of that are damaged or missing.
     pub lost: Vec<String>,
+    /// Nothing after the damage could be read, so there may be more.
+    pub stopped: bool,
+    /// The archive has no checksums for its files, so some of those found
+    /// may be damaged.
+    pub unsure: bool,
 }
 
 #[derive(Debug, Default, Serialize)]

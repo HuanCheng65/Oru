@@ -94,10 +94,11 @@ final class ArchiveSession: ObservableObject {
         case merging
         /// Merging: these files are there with other contents.
         case mergeClash([Merge.Clash])
-        /// Looking for the files still whole in a damaged ZIP.
+        /// Looking for the files still whole in a damaged archive.
         case salvaging(Double)
-        /// So many were found; those of the names given were not.
-        case salvaged(Int, lost: [String])
+        /// So many were found; those of the names given were not. `stopped`,
+        /// `unsure`: see `SalvageResult`.
+        case salvaged(Int, lost: [String], stopped: Bool, unsure: Bool)
         /// A file of unknown size would leave less than `Engine.spaceFloor`
         /// free; the extraction waits for an answer. `progress` is where it stopped.
         case lowSpace(free: UInt64, progress: Double)
@@ -1189,20 +1190,20 @@ final class ArchiveSession: ObservableObject {
         }
     }
 
-    // MARK: - Finding files in a damaged ZIP
+    // MARK: - Finding files in a damaged archive
 
     /// Starts 找回文件 for the archive that did not open.
     private var salvageAfterProblem: (() -> Void)?
 
-    /// Shows why an archive did not open, with 找回文件 when it is a ZIP
-    /// that is damaged; `open` then takes what was found.
+    /// Shows why an archive did not open, with 找回文件 when it is
+    /// damaged and can be looked into; `open` then takes what was found.
     private func offerSalvage(of url: URL, name: String, after error: Error, open: @escaping (Result<Opened, Error>) -> Void) {
         var problem = Self.problem(for: error, name: name, archive: archiveURL)
         let damaged = switch (error as? EngineError)?.kind {
         case .truncated, .unsupported, .other: true
         default: false
         }
-        problem.canSalvage = damaged && ArchiveFiles.zipExtensions.contains((name as NSString).pathExtension.lowercased())
+        problem.canSalvage = damaged && ArchiveFiles.canSalvage(name)
         salvageAfterProblem = problem.canSalvage ? { [weak self] in self?.salvage(url, name: name, open: open) } : nil
         phase = .problem(problem)
     }
@@ -1238,7 +1239,9 @@ final class ArchiveSession: ObservableObject {
                         return
                     }
                     open(.success(Opened(handle: handle, info: found.info, disk: nil, password: nil, salvaged: true)))
-                    if !found.lost.isEmpty { self.phase = .salvaged(files, lost: found.lost) }
+                    if !found.lost.isEmpty || found.stopped {
+                        self.phase = .salvaged(files, lost: found.lost, stopped: found.stopped, unsure: found.unsure)
+                    }
                 case .failure(let e as EngineError) where e.kind == .cancelled:
                     // With nothing else to show the window has closed (see `cancel`).
                     if !self.levels.isEmpty { self.phase = .browsing }

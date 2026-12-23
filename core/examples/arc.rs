@@ -58,12 +58,12 @@ fn main() {
             let r = ar.extract(&req, &progress, &low_space)?;
             Ok(format!("\nextracted in {:.3}s, damaged: {:?}", t.elapsed().as_secs_f64(), r.damaged))
         }),
-        // salvage: s <zip> <existing folder>
+        // salvage: s <archive> <existing folder>
         "s" => arccore::salvage::salvage(Path::new(&a[2]), &progress).and_then(|s| {
-            let mut ar = Archive::Zip(s.zip);
+            let mut ar = s.archive;
             let req = serde_json::from_value(serde_json::json!({ "dest": a[3], "rename_case_collisions": false })).expect("request");
             ar.extract(&req, &progress, &low_space)?;
-            Ok(format!("\nfound {} lost {:?}", ar.info().entries.len(), s.lost))
+            Ok(format!("\nfound {} lost {:?} stopped {} unsure {}", ar.info().entries.len(), s.lost, s.stopped, s.unsure))
         }),
         // Selective extraction, as 解压所选 and drag-out do it.
         "xs" => Archive::open(Path::new(&a[2]), a.get(6).map(|s| s.as_str())).and_then(|mut ar| {

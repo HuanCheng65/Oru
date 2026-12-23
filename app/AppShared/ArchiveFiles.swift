@@ -18,6 +18,14 @@ enum ArchiveFiles {
     /// Names that ZIP archives go by.
     static let zipExtensions: Set<String> = ["zip", "jar", "war", "apk", "cbz"]
 
+    /// Whether 找回文件 can look into an archive of this name, once it does
+    /// not open: a ZIP or a tar.
+    static func canSalvage(_ name: String) -> Bool {
+        zipExtensions.contains((name as NSString).pathExtension.lowercased())
+            || name.range(of: #"\.(tar(\.(gz|bz2|xz|zst|lzma|lz|lz4|br))?|tgz|tbz2|txz|tzst|tlz|tlz4|tbr|cbt)$"#,
+                          options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     static func isArchive(_ url: URL) -> Bool {
         let name = url.lastPathComponent.lowercased()
         if name.range(of: #"\.(part\d+\.rar|z\d\d|\d{3})$"#, options: .regularExpression) != nil { return true }

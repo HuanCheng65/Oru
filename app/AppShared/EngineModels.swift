@@ -67,6 +67,11 @@ struct SalvageResult: Decodable {
     let info: ArchiveInfo
     /// Paths of files known of that are damaged or missing.
     let lost: [String]
+    /// Nothing after the damage could be read, so there may be more.
+    let stopped: Bool
+    /// The archive has no checksums for its files, so some of those found
+    /// may be damaged.
+    let unsure: Bool
 }
 
 /// One item that compressing would write.

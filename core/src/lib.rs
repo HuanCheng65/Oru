@@ -101,7 +101,7 @@ pub unsafe extern "C" fn arc_open(
     })
 }
 
-/// Opens the files still whole in a damaged ZIP. Result: SalvageResult.
+/// Opens the files still whole in a damaged ZIP or tar. Result: SalvageResult.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn arc_salvage(
     path: *const c_char,
@@ -115,10 +115,9 @@ pub unsafe extern "C" fn arc_salvage(
         let path = unsafe { str_arg(path) }?;
         let ctx = &ctx;
         let s = salvage::salvage(Path::new(path), &move |done, total| cb(ctx.0, done, total))?;
-        let a = Archive::Zip(s.zip);
-        let info = a.info();
-        unsafe { *out_handle = Box::into_raw(Box::new(ArcHandle(a))) };
-        Ok(SalvageResult { info, lost: s.lost })
+        let info = s.archive.info();
+        unsafe { *out_handle = Box::into_raw(Box::new(ArcHandle(s.archive))) };
+        Ok(SalvageResult { info, lost: s.lost, stopped: s.stopped, unsure: s.unsure })
     })
 }
 

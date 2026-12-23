@@ -1,5 +1,6 @@
-//! 找回文件: finds the files that are still whole in a ZIP too damaged to
-//! open. Each file in a ZIP comes after a header of its own, so they can be
+//! 找回文件: finds the files that are still whole in an archive too damaged
+//! to open. In a tar, those are the files before the damage (see
+//! `TarBackend::salvage`); the rest here is for ZIP. Each file in one comes after a header of its own, so they can be
 //! found without the list at the end. Every one is read and checked, and
 //! those that prove whole get a new list, which is kept in memory: read
 //! together with it, the damaged file opens like any other archive.
@@ -10,9 +11,11 @@ use std::path::Path;
 use rayon::prelude::*;
 use zip::ZipArchive;
 
+use crate::archive::{head, Archive};
 use crate::encoding;
 use crate::error::{ArcError, Result};
 use crate::sink::{read_error, Progress};
+use crate::tarfmt::{self, Codec, TarBackend};
 use crate::zipfmt::{is_junk_name, SharedFile, ZipBackend};
 
 const LOCAL: [u8; 2] = [3, 4];
@@ -60,9 +63,24 @@ struct Listed {
 }
 
 pub struct Salvaged {
-    pub zip: ZipBackend,
+    pub archive: Archive,
     /// Files known of that are damaged or missing.
     pub lost: Vec<String>,
+    /// Nothing after the damage could be read, so there may be more.
+    pub stopped: bool,
+    /// The archive has no checksums for its files, so some of those found
+    /// may be damaged.
+    pub unsure: bool,
+}
+
+pub fn salvage(path: &Path, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Salvaged> {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let codec = Codec::sniff(&head(path)?, &name);
+    if tarfmt::is_tar(path, codec)? {
+        return TarBackend::salvage(path, codec, cb);
+    }
+    let (zip, lost) = salvage_zip(path, cb)?;
+    Ok(Salvaged { archive: Archive::Zip(zip), lost, stopped: false, unsure: false })
 }
 
 fn u16_at(b: &[u8], i: usize) -> u16 {
@@ -341,7 +359,7 @@ fn numbered(name: &[u8], n: usize) -> Vec<u8> {
 }
 
 /// Reads the whole file up to twice: to find the files, and to check them.
-pub fn salvage(path: &Path, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Salvaged> {
+fn salvage_zip(path: &Path, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<(ZipBackend, Vec<String>)> {
     let file = SharedFile::open(path)?;
     let progress = Progress::new(file.len().max(1) * 2, cb);
     let mut found: Vec<Found> = Vec::new();
@@ -480,7 +498,7 @@ pub fn salvage(path: &Path, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Sa
 
     let zip = ZipBackend::salvaged(path, file.with_tail(list(good.into_iter(), file.len())))?;
     progress.finish()?;
-    Ok(Salvaged { zip, lost })
+    Ok((zip, lost))
 }
 
 #[cfg(test)]
@@ -488,7 +506,6 @@ mod tests {
     use std::io::Write;
 
     use super::*;
-    use crate::archive::Archive;
     use zip::write::SimpleFileOptions;
     use zip::{AesMode, CompressionMethod, ZipWriter};
 
@@ -530,7 +547,7 @@ mod tests {
         let path = dir.path().join("damaged.zip");
         std::fs::write(&path, bytes).unwrap();
         let s = salvage(&path, &|_, _| true).unwrap();
-        let mut a = Archive::Zip(s.zip);
+        let mut a = s.archive;
         assert!(!a.info().editable);
         let names: Vec<String> = a.info().entries.into_iter().map(|e| e.path).collect();
         if !names.is_empty() {
@@ -594,6 +611,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("many.zip");
         std::fs::write(&path, b).unwrap();
-        assert_eq!(salvage(&path, &|_, _| true).unwrap().zip.info().entries.len(), 70_000);
+        assert_eq!(salvage(&path, &|_, _| true).unwrap().archive.info().entries.len(), 70_000);
     }
 }
