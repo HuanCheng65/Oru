@@ -264,11 +264,17 @@ private struct PasswordEntryEditor: View {
 
 /// The key beside a new password's field: fills in one from 密码本.
 struct PasswordBookMenu: View {
+    /// 生成密码, where one can be made up.
+    var generate: (() -> Void)?
     let choose: (String) -> Void
     @ObservedObject private var book = PasswordBook.shared
 
     var body: some View {
         Menu {
+            if let generate {
+                Button("Generate Password", action: generate)
+                Divider()
+            }
             switch book.entries {
             case nil: EmptyView()
             case .failure(let e): Text(String(describing: e))

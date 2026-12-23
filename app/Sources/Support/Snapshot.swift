@@ -306,6 +306,7 @@ enum Snapshot {
                 if let m = compress, let item = m.leftOut.first(where: { m.shownPath($0.path) == arg }) { m.setPutBack(item, true) }
             case "mainpage": compress?.page = .main
             case "clipc": compress?.copyToPasteboard()
+            case "genpw": compress?.options.usePassword = true; compress?.generatePassword()
             case "updatec": compress?.update()
             case "onlyinarchive": compress?.resolveOnlyInArchive(remove: arg == "remove")
             case "namec": compress?.name = arg

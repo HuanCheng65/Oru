@@ -153,7 +153,7 @@ enum Automation {
                         case .editing: break
                         case .compressing(let p): progress(p)
                         case .conflict: model.resolveConflict(.keepBoth)
-                        case .onlyInArchive: preconditionFailure("a shortcut never updates an archive")
+                        case .onlyInArchive, .made: preconditionFailure("a shortcut never comes to \(model.phase)")
                         case .problem(let p): outcome.settle(.failure(Failure(p)))
                         }
                     }

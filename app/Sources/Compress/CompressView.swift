@@ -18,6 +18,8 @@ struct CompressView: View {
                                 text: String(localized: "They’re no longer among what you’re compressing."))
                         DamagedFiles(paths: paths)
                     }
+                case .made(let placed, let password):
+                    made(placed, password)
                 case .problem(let p):
                     message(symbol: "exclamationmark", tint: .orange, title: p.title, text: p.message)
                 default:
@@ -200,11 +202,18 @@ struct CompressView: View {
             if model.needsPassword {
                 RowDivider()
                 OptionRow {
-                    SecureField(model.keepsPassword ? String(localized: "Keep the current password") : String(localized: "Password"),
-                                text: $model.password)
-                        .textFieldStyle(.roundedBorder)
-                        .labelsHidden()
-                    PasswordBookMenu { model.password = $0 }
+                    Group {
+                        if model.passwordIsGenerated {
+                            TextField("Password", text: $model.password).font(.system(size: 13, design: .monospaced))
+                        } else {
+                            SecureField(model.keepsPassword ? String(localized: "Keep the current password") : String(localized: "Password"),
+                                        text: $model.password)
+                        }
+                    }
+                    .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
+                    // 存储为… leaves its panel before the archive is written, with nowhere to pass the password on.
+                    PasswordBookMenu(generate: model.archive == nil ? { model.generatePassword() } : nil) { model.password = $0 }
                 }
                 RowDivider()
                 if model.options.format == .zip {
@@ -350,6 +359,20 @@ struct CompressView: View {
         .padding(EdgeInsets(top: 20, leading: 22, bottom: 20, trailing: 22))
     }
 
+    /// The password to pass on with the archive.
+    private func made(_ placed: [URL], _ password: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            message(symbol: "key", tint: .secondary,
+                    title: placed.count == 1 ? String(localized: "Password for \(Format.quoted(placed[0].lastPathComponent))")
+                        : String(localized: "Password for \(placed.count) archives"),
+                    text: model.copies ? String(localized: "The archive has been copied. Paste it before you copy the password.") : nil)
+            Text(verbatim: password)
+                .font(.system(size: 15, design: .monospaced))
+                .textSelection(.enabled)
+                .padding(EdgeInsets(top: 0, leading: 72, bottom: 20, trailing: 22))
+        }
+    }
+
     private var isBusy: Bool {
         if case .compressing = model.phase { return true }
         return false
@@ -382,6 +405,12 @@ struct CompressView: View {
                     Button("Update") { model.update() }
                 }
                 Button("Keep Both") { model.resolveConflict(.keepBoth) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .made(_, let password):
+                Spacer()
+                Button("Copy Password") { Clipboard.copyPassword(password) }
+                Button(String(localized: "Close page", defaultValue: "Done", comment: "Button: back from a page of the compress window")) { model.cancel() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .onlyInArchive:

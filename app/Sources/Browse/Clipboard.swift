@@ -55,6 +55,15 @@ enum Clipboard {
         }
     }
 
+    /// Marked for clipboard managers not to keep or show (nspasteboard.org).
+    static func copyPassword(_ password: String) {
+        board.clearContents()
+        guard board.setString(password, forType: .string),
+              board.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) else {
+            preconditionFailure("the pasteboard refused the password")
+        }
+    }
+
     /// The items of the archive `session` shows on the pasteboard, if it
     /// holds what 拷贝 put there from that archive.
     static func paths(of session: ArchiveSession) -> [String]? {

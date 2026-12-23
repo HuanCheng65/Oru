@@ -7471,6 +7471,86 @@
         }
       }
     },
+    "Generate Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "產生密碼"
+          }
+        }
+      }
+    },
+    "Copy Password": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷貝密碼"
+          }
+        }
+      }
+    },
+    "Password for %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的密碼"
+          }
+        }
+      }
+    },
+    "Password for %lld archives": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个压缩包的密码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個壓縮檔的密碼"
+          }
+        }
+      }
+    },
+    "The archive has been copied. Paste it before you copy the password.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩包已拷贝。粘贴之后再拷贝密码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮檔已拷貝。貼上之後再拷貝密碼。"
+          }
+        }
+      }
+    },
     "Clipboard": {
       "localizations": {
         "zh-Hans": {

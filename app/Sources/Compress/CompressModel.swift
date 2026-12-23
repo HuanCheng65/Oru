@@ -13,6 +13,8 @@ final class CompressModel: ObservableObject {
         /// 更新: these files are only in the archive, no longer among what
         /// is compressed.
         case onlyInArchive([String])
+        /// Done, with a password made up here, which is to be passed on.
+        case made([URL], password: String)
         case problem(ArchiveSession.Problem)
     }
 
@@ -39,6 +41,15 @@ final class CompressModel: ObservableObject {
     private let baseName: String
     private let offeredName: String
     @Published var password = ""
+    /// Made up by 生成密码; shown, as no one has seen it, until changed.
+    @Published private var generated: String?
+    var passwordIsGenerated: Bool { generated != nil && generated == password }
+
+    func generatePassword() {
+        let new = PasswordMaker.make()
+        generated = new
+        password = new
+    }
     @Published var options: CompressOptions {
         didSet {
             guard options != oldValue else { return }
@@ -718,6 +729,12 @@ final class CompressModel: ObservableObject {
                     return
                 }
             }
+            if passwordIsGenerated, options.effective.usePassword {
+                // Copied at once, to be pasted before the password is.
+                if copies { hand(placed) }
+                phase = .made(placed, password: password)
+                return
+            }
             hand(placed)
             onClose?()
         case .failure(let e as EngineError) where e.kind == .cancelled:
@@ -769,6 +786,9 @@ final class CompressModel: ObservableObject {
             } else {
                 sink?.cancel()
             }
+        case .made(let placed, _):
+            if !copies { hand(placed) }
+            onClose?()
         case .onlyInArchive:
             pendingUpdate = nil
             phase = .editing
