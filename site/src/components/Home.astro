@@ -1,64 +1,33 @@
 ---
-import "../styles/global.css";
 import type { Text } from "../i18n/en";
 import Browse from "./Browse.astro";
 import Choices from "./Choices.astro";
 import Download from "./Download.astro";
-import Languages from "./Languages.astro";
+import Layout from "./Layout.astro";
 import More from "./More.astro";
 import Stage from "./Stage.astro";
 
 const { text } = Astro.props as { text: Text };
 ---
 
-<!doctype html>
-<html lang={text.lang}>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    {text.path === "/" && (
-      <script is:inline>
-        // Before anything is drawn: the language chosen here before, or else
-        // the browser's. The page at /zh/ stays as it is, for links to it.
-        if ((localStorage.getItem("language") ?? navigator.language).startsWith("zh")) location.replace("/zh/");
-      </script>
-    )}
-    <title>{text.title}</title>
-    <meta name="description" content={text.description} />
-    <link rel="icon" href="/images/icon.png" />
-    <link rel="canonical" href={new URL(text.path, Astro.site)} />
-    <link rel="alternate" hreflang="en" href={new URL("/", Astro.site)} />
-    <link rel="alternate" hreflang="zh-Hans" href={new URL("/zh/", Astro.site)} />
-  </head>
-  <body>
-    <nav>
-      <a class="name" href={text.path}>Oru</a>
-      <Languages text={text} />
-      <a href="https://github.com/HuanCheng65/Oru">GitHub</a>
-    </nav>
-    <main>
-      <section class="hero center">
-        <img class="icon" src="/images/icon.png" width="112" height="112" alt="" />
-        <h1>{text.hero.title}</h1>
-        <p>{text.description}</p>
-        <Download text={text} />
-        <Stage text={text} />
-      </section>
-      <Browse text={text} />
-      <section class="center">
-        <h2>{text.compress.title}</h2>
-        <p>{text.compress.text}</p>
-        <Choices text={text} />
-      </section>
-      <More text={text} />
-      <section class="center">
-        <h2>{text.install.title}</h2>
-        <p>{text.install.text}</p>
-        <Download text={text} />
-      </section>
-    </main>
-    <footer>
-      {text.footer.map((p) => <p set:html={p} />)}
-    </footer>
-  </body>
-</html>
+<Layout text={text} title={text.title} description={text.description}>
+  <section class="hero center">
+    <img class="icon" src="/images/icon.png" width="112" height="112" alt="" />
+    <h1>{text.hero.title}</h1>
+    <p>{text.description}</p>
+    <Download text={text} />
+    <Stage text={text} />
+  </section>
+  <Browse text={text} />
+  <section class="center">
+    <h2>{text.compress.title}</h2>
+    <p>{text.compress.text}</p>
+    <Choices text={text} />
+  </section>
+  <More text={text} />
+  <section class="center">
+    <h2>{text.install.title}</h2>
+    <p>{text.install.text}</p>
+    <Download text={text} />
+  </section>
+</Layout>

@@ -57,7 +57,7 @@ ARC_7Z_LIB="$PWD/../vendor/7zip/lib/lib7zarc.dylib" cargo test --release
 
 ## Website
 
-`site` holds the website, built with [Astro](https://astro.build) from one page and a file of text for each language (`src/i18n`). It needs the Node version in `.nvmrc`. In that folder, `npm install` once, then `npm run dev` shows it and `npm run deploy` puts it on oru.rion.moe.
+`site` holds the website, built with [Astro](https://astro.build) from two pages and a file of text for each language (`src/i18n`). It needs the Node version in `.nvmrc`. In that folder, `npm install` once, then `npm run dev` shows it and `npm run deploy` puts it on oru.rion.moe.
 
 ## Releasing a version
 
@@ -65,6 +65,7 @@ Updates are offered through [Sparkle](https://sparkle-project.org). Installed co
 
 1. Raise `CFBundleShortVersionString` and `CFBundleVersion` in `app/project.yml`, in all four targets.
 2. Run `app/scripts/release.sh`. Its header lists the certificate, credentials and key it needs. It signs, notarizes and packs the app, and writes the signed feed.
-3. Create the GitHub release `v<version>` with `Oru-<version>.dmg` and `appcast.xml` from `app/build/release`.
+3. Describe the version in `site/src/releases/<version>.en.md` and `.zh.md`, which the page of release notes shows once the website is deployed.
+4. Create the GitHub release `v<version>` with `Oru-<version>.dmg` and `appcast.xml` from `app/build/release`, and the same notes in both languages.
 
 Without the private key, installed copies refuse the update.

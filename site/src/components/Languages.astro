@@ -1,7 +1,7 @@
 ---
 import type { Text } from "../i18n/en";
 
-const { text } = Astro.props as { text: Text };
+const { text, page } = Astro.props as { text: Text; page: string };
 const languages = [
   { lang: "en", path: "/", name: "English" },
   { lang: "zh-Hans", path: "/zh/", name: "简体中文" },
@@ -10,12 +10,12 @@ const languages = [
 
 <div class="languages">
   {languages.map((l) => (
-    <a href={l.path} lang={l.lang} hreflang={l.lang} data-language={l.lang} aria-current={l.lang === text.lang ? "page" : undefined}>{l.name}</a>
+    <a href={l.path + page} lang={l.lang} hreflang={l.lang} data-language={l.lang} aria-current={l.lang === text.lang ? "page" : undefined}>{l.name}</a>
   ))}
 </div>
 
 <script>
-  // Remembered for the choice the page at / makes.
+  // Remembered for the choice the pages outside /zh/ make.
   for (const link of document.querySelectorAll<HTMLElement>("[data-language]")) {
     link.addEventListener("click", () => localStorage.setItem("language", link.dataset.language!));
   }
@@ -25,5 +25,6 @@ const languages = [
   .languages { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--panel); font-size: 13px; }
   a { padding: 3px 11px; border-radius: 999px; color: var(--secondary); }
   a:hover { color: var(--text); text-decoration: none; }
+  @media (max-width: 460px) { a { padding-inline: 8px; font-size: 12px; } }
   a[aria-current] { color: var(--text); background: var(--raised); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 </style>

@@ -43,26 +43,26 @@ export const en = {
   },
   more: {
     title: "More features",
-    formats: { title: "Open common formats", text: "Open and extract all of these, including encrypted and split archives." },
-    shown: [
-      { title: "Works with Finder", text: "Extract and compress from the right-click menu, and press space to preview what’s in an archive.", image: "ql", alt: "An archive’s contents listed in Quick Look" },
-      { title: "Readable file names", text: "Detects Chinese, Japanese, Korean and other encodings. You can also choose one yourself.", image: "names", alt: "The mini window showing Japanese file names correctly" },
-      { title: "Install apps and fonts", text: "Open a DMG or an archive and install what’s inside with one click.", image: "install", alt: "A DMG open in the mini window, with an Install button" },
-      { title: "Type passwords less often", text: "Keep the passwords you use often in your keychain. Oru tries them when you open an encrypted archive, and offers them when you compress.", image: "passwords", alt: "The password book, listing three passwords" },
-    ],
-    features: [
+    formats: { title: "Open common formats", text: "Including encrypted and split archives." },
+    passwords: { title: "Your passwords, tried for you", text: "Kept in your keychain.", names: ["Work files", "Photo backup", "Old Mac"] },
+    finder: { title: "Works with Finder", text: "Press space to look inside.", menu: ["Open", "Get Info", "Copy", "Extract with Oru", "More Oru Actions"] },
+    names: { title: "Readable file names", text: "Detects Chinese, Japanese, Korean and other encodings." },
+    install: { title: "Install apps and fonts", text: "Straight from a DMG or an archive.", button: "Install" },
+    recover: { title: "Recover intact files", text: "Even from a ZIP too damaged to open." },
+    list: [
+      { title: "Update archives", text: "Compress a folder again and write only the new and changed files." },
+      { title: "Compress and Copy", text: "Compress to the clipboard, then paste into a chat or an email." },
+      { title: "Shortcuts", text: "Extract and compress as part of your automations." },
+      { title: "Spotlight", text: "Find 7z, RAR, ISO and split archives by the names of the files inside." },
+      { title: "Nested archives", text: "Open an archive inside another in the same window." },
       { title: "Test archives", text: "Check that an archive is intact without extracting it." },
-      { title: "Find with Spotlight", text: "Search for the name of a file inside to find 7z, RAR, ISO and split archives." },
-      { title: "Open nested archives", text: "Open an archive inside another in the same window." },
-      { title: "Update archives", text: "When you compress a folder again, write only the files that are new or changed." },
-      { title: "Recover files", text: "Get the intact files out of a ZIP that’s too damaged to open." },
-      { title: "Automate with Shortcuts", text: "Add extracting and compressing to your shortcuts, and let them run by themselves." },
     ],
   },
   install: {
     title: "Get Oru",
     text: "Download the disk image, open it and drag Oru to Applications. To open archives with Oru by default, choose the formats in Settings › Formats.",
   },
+  releases: { title: "Release Notes", description: "New features and fixes in each version of Oru." },
   // HTML: the links are part of the sentences.
   footer: [
     'Oru is licensed under <a href="https://github.com/HuanCheng65/Oru/blob/main/LICENSE">Apache 2.0</a> and uses <a href="https://www.7-zip.org">7-Zip</a> and other open source software.',

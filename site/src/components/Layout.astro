@@ -1,0 +1,41 @@
+---
+import "../styles/global.css";
+import type { Text } from "../i18n/en";
+import Languages from "./Languages.astro";
+
+/** `page`: the path of the page below that of the language. */
+const { text, title, description, page = "" } = Astro.props as { text: Text; title: string; description: string; page?: string };
+---
+
+<!doctype html>
+<html lang={text.lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {text.path === "/" && (
+      <script is:inline define:vars={{ page }}>
+        // Before anything is drawn: the language chosen here before, or else
+        // the browser's. The pages below /zh/ stay as they are, for links to them.
+        if ((localStorage.getItem("language") ?? navigator.language).startsWith("zh")) location.replace("/zh/" + page);
+      </script>
+    )}
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/images/icon.png" />
+    <link rel="canonical" href={new URL(text.path + page, Astro.site)} />
+    <link rel="alternate" hreflang="en" href={new URL("/" + page, Astro.site)} />
+    <link rel="alternate" hreflang="zh-Hans" href={new URL("/zh/" + page, Astro.site)} />
+  </head>
+  <body>
+    <nav>
+      <a class="name" href={text.path}>Oru</a>
+      <Languages text={text} page={page} />
+      <a href={text.path + "releases/"} aria-current={page === "releases/" ? "page" : undefined}>{text.releases.title}</a>
+      <a href="https://github.com/HuanCheng65/Oru">GitHub</a>
+    </nav>
+    <main><slot /></main>
+    <footer>
+      {text.footer.map((p) => <p set:html={p} />)}
+    </footer>
+  </body>
+</html>

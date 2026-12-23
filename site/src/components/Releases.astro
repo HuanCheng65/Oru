@@ -1,0 +1,59 @@
+---
+import type { MarkdownInstance } from "astro";
+import type { Text } from "../i18n/en";
+import Download from "./Download.astro";
+import Layout from "./Layout.astro";
+
+const { text } = Astro.props as { text: Text };
+const files = import.meta.glob<MarkdownInstance<{ version: string; date: string }>>("../releases/*.md", { eager: true });
+const language = text.lang === "en" ? "en" : "zh";
+const releases = Object.entries(files)
+  .filter(([path]) => path.endsWith(`.${language}.md`))
+  .map(([, file]) => file)
+  .sort((a, b) => b.frontmatter.version.localeCompare(a.frontmatter.version, "en", { numeric: true }));
+const day = new Intl.DateTimeFormat(text.lang, { dateStyle: "long", timeZone: "UTC" });
+---
+
+<Layout text={text} title={`${text.releases.title} – Oru`} description={text.releases.description} page="releases/">
+  <section class="top center">
+    <h1>{text.releases.title}</h1>
+    <Download text={text} />
+  </section>
+  <section class="releases">
+    {releases.map(({ frontmatter: { version, date }, Content }) => (
+      <article id={version}>
+        <header>
+          <h2><a href={`#${version}`}>{version}</a></h2>
+          <time datetime={date.slice(0, 10)}>{day.format(new Date(date))}</time>
+        </header>
+        <div class="notes"><Content /></div>
+      </article>
+    ))}
+  </section>
+</Layout>
+
+<style>
+  .top { padding-bottom: 24px; }
+  article { display: grid; grid-template-columns: 260px 1fr; gap: 32px; padding-block: 56px; border-top: 1px solid var(--line); scroll-margin-top: 0; }
+  header { position: sticky; top: 40px; align-self: start; }
+  h2 { font-size: 56px; line-height: 1; font-variant-numeric: tabular-nums; }
+  h2 a { color: inherit; }
+  h2 a:hover { text-decoration: none; }
+  time { display: block; margin-top: 12px; color: var(--secondary); font-size: 15px; }
+  /* Groups side by side where there is room. */
+  .notes { columns: 2; column-gap: 40px; }
+  .notes :global(h3) { margin-bottom: 10px; font-size: 17px; }
+  .notes :global(ul) { padding: 0; margin: 0 0 32px; list-style: none; }
+  .notes :global(li) { padding-block: 5px; color: var(--secondary); font-size: 16px; line-height: 1.5; text-wrap: pretty; }
+  .notes :global(:is(h3, li)) { break-inside: avoid; }
+  .notes :global(h3) { break-after: avoid; }
+  .notes :global(h3 + ul) { break-before: avoid; }
+  .notes :global(p) { margin-bottom: 10px; column-span: all; }
+  @media (max-width: 860px) {
+    article { grid-template-columns: 1fr; gap: 24px; padding-block: 40px; }
+    header { position: static; display: flex; align-items: baseline; gap: 14px; }
+    h2 { font-size: 40px; }
+    time { margin: 0; }
+  }
+  @media (max-width: 600px) { .notes { columns: 1; } }
+</style>
