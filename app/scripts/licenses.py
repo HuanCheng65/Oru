@@ -2,7 +2,7 @@
 
 Usage: python3 -I licenses.py <repository root> <output .json> <cargo> <Sparkle folder>
 
-Every Rust package the engine ships on Apple silicon (normal dependencies,
+Every Rust package the engine ships on either kind of Mac (normal dependencies,
 not build tools or macros), the C libraries those packages compile in,
 7-Zip and Sparkle. Each entry carries the license text read from the package
 itself. A package without a license file, or under a license outside
@@ -70,7 +70,8 @@ def texts(directory, licenses):
 
 meta = json.loads(subprocess.run(
     [cargo, "metadata", "--format-version", "1", "--locked",
-     "--filter-platform", "aarch64-apple-darwin", "--manifest-path", str(root / "core/Cargo.toml")],
+     "--filter-platform", "aarch64-apple-darwin", "--filter-platform", "x86_64-apple-darwin",
+     "--manifest-path", str(root / "core/Cargo.toml")],
     stdout=subprocess.PIPE, text=True, check=True).stdout)
 packages = {p["id"]: p for p in meta["packages"]}
 nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}

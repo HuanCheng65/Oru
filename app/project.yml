@@ -15,7 +15,16 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     MACOSX_DEPLOYMENT_TARGET: "15.0"
+    # One kind of Mac at a time, each with its own disk image and updates;
+    # scripts/release.sh builds again with ARCHS=x86_64 for Intel.
     ARCHS: arm64
+    ONLY_ACTIVE_ARCH: NO
+    RUST_TARGET: $(RUST_TARGET_$(ARCHS))
+    RUST_TARGET_arm64: aarch64-apple-darwin
+    RUST_TARGET_x86_64: x86_64-apple-darwin
+    UPDATE_FEED: $(UPDATE_FEED_$(ARCHS))
+    UPDATE_FEED_arm64: appcast.xml
+    UPDATE_FEED_x86_64: appcast-intel.xml
 packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
@@ -60,7 +69,7 @@ targets:
         # Updates (Sparkle). Each GitHub release carries the feed. The private
         # half of the key is in the keychain of the Mac that makes releases,
         # under the account moe.rion.oru.
-        SUFeedURL: https://github.com/HuanCheng65/Oru/releases/latest/download/appcast.xml
+        SUFeedURL: https://github.com/HuanCheng65/Oru/releases/latest/download/$(UPDATE_FEED)
         SUPublicEDKey: 4327JcPAvA8kNND1qBeZo1mIRwAfiF4SkJkBVAuDhFw=
         SUEnableAutomaticChecks: true
         CFBundleURLTypes:
@@ -356,7 +365,7 @@ targets:
           FRAMEWORKS="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
           RES="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
           mkdir -p "$FRAMEWORKS" "$RES"
-          cp "$PROJECT_DIR/../vendor/7zip/lib/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
+          cp "$PROJECT_DIR/../vendor/7zip/lib/$ARCHS/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
           cp "$PROJECT_DIR/../vendor/7zip/lib/License.txt" "$RES/7-Zip-License.txt"
           # Signed as the target is: ad hoc for local builds, the release
           # identity with a secure timestamp for distribution (scripts/release.sh).
@@ -489,7 +498,7 @@ targets:
         PRODUCT_NAME: QuickLookExtension
         SWIFT_OBJC_BRIDGING_HEADER: QuickLookExtension/Bridging.h
         HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include
-        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/release
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/$(RUST_TARGET)/release
         OTHER_LDFLAGS: -larccore
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
@@ -503,7 +512,7 @@ targets:
           set -euo pipefail
           FRAMEWORKS="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
           mkdir -p "$FRAMEWORKS"
-          cp "$PROJECT_DIR/../vendor/7zip/lib/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
+          cp "$PROJECT_DIR/../vendor/7zip/lib/$ARCHS/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
           # Signed as the target is: ad hoc for local builds, the release
           # identity with a secure timestamp for distribution (scripts/release.sh).
           if [ "${EXPANDED_CODE_SIGN_IDENTITY:?}" = "-" ]; then
@@ -559,7 +568,7 @@ targets:
         WRAPPER_EXTENSION: mdimporter
         CLANG_ENABLE_OBJC_ARC: YES
         HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include
-        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/release
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/$(RUST_TARGET)/release
         OTHER_LDFLAGS: -larccore -Wl,-exported_symbol,_OruImporterFactory
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
@@ -573,7 +582,7 @@ targets:
           set -euo pipefail
           FRAMEWORKS="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
           mkdir -p "$FRAMEWORKS"
-          cp "$PROJECT_DIR/../vendor/7zip/lib/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
+          cp "$PROJECT_DIR/../vendor/7zip/lib/$ARCHS/lib7zarc.dylib" "$FRAMEWORKS/lib7zarc.dylib"
           # Signed as the target is: ad hoc for local builds, the release
           # identity with a secure timestamp for distribution (scripts/release.sh).
           if [ "${EXPANDED_CODE_SIGN_IDENTITY:?}" = "-" ]; then
@@ -604,7 +613,7 @@ targets:
         PRODUCT_NAME: ArcEngine
         SWIFT_OBJC_BRIDGING_HEADER: Service/Bridging.h
         HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../core/include
-        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/release
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../core/target/$(RUST_TARGET)/release
         OTHER_LDFLAGS: -larccore
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
@@ -617,5 +626,5 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           set -euo pipefail
-          "$HOME/.cargo/bin/cargo" build --release --manifest-path "$PROJECT_DIR/../core/Cargo.toml"
-          "$PROJECT_DIR/../vendor/7zip/build-lib.sh"
+          "$HOME/.cargo/bin/cargo" build --release --target "$RUST_TARGET" --manifest-path "$PROJECT_DIR/../core/Cargo.toml"
+          "$PROJECT_DIR/../vendor/7zip/build-lib.sh" "$ARCHS"

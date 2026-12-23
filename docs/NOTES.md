@@ -14,11 +14,13 @@ xcodebuild -project Oru.xcodeproj -scheme Oru -configuration Release -derivedDat
 
 The first build downloads the 7-Zip source, checks it against a pinned checksum and compiles it. The app ends up in `app/build/DD/Build/Products/Release`.
 
+This builds for Apple silicon. For Intel, run `rustup target add x86_64-apple-darwin` once and add `ARCHS=x86_64` to `xcodebuild`.
+
 Build the app once before running the engine’s tests:
 
 ```sh
 cd core
-ARC_7Z_LIB="$PWD/../vendor/7zip/lib/lib7zarc.dylib" cargo test --release
+ARC_7Z_LIB="$PWD/../vendor/7zip/lib/arm64/lib7zarc.dylib" cargo test --release
 ```
 
 | Folder | |
@@ -66,6 +68,6 @@ Updates are offered through [Sparkle](https://sparkle-project.org). Installed co
 1. Raise `CFBundleShortVersionString` and `CFBundleVersion` in `app/project.yml`, in all four targets.
 2. Run `app/scripts/release.sh`. Its header lists the certificate, credentials and key it needs. It signs, notarizes and packs the app, and writes the signed feed.
 3. Describe the version in `site/src/releases/<version>.en.md` and `.zh.md`, which the page of release notes shows once the website is deployed.
-4. Create the GitHub release `v<version>` with `Oru-<version>.dmg` and `appcast.xml` from `app/build/release`, and the same notes in both languages.
+4. Create the GitHub release `v<version>` with the four files in `app/build/release`: a disk image and an update feed for Apple silicon, and the same for Intel, and the same notes in both languages.
 
 Without the private key, installed copies refuse the update.
