@@ -12,6 +12,12 @@ struct CompressView: View {
                 switch model.phase {
                 case .conflict(let n):
                     message(symbol: "doc.on.doc", tint: .secondary, title: String(localized: "\(Format.quoted(n)) already exists"), text: nil)
+                case .onlyInArchive(let paths):
+                    VStack(alignment: .leading, spacing: 0) {
+                        message(symbol: "doc.zipper", tint: .secondary, title: String(localized: "\(paths.count) files are only in the archive"),
+                                text: String(localized: "They’re no longer among what you’re compressing."))
+                        DamagedFiles(paths: paths)
+                    }
                 case .problem(let p):
                     message(symbol: "exclamationmark", tint: .orange, title: p.title, text: p.message)
                 default:
@@ -28,6 +34,7 @@ struct CompressView: View {
         .frame(width: 520)
         .background(.background)
         .onAppear { nameFocused = true }
+        .task(id: model.oldPlace) { await model.lookForOld() }
     }
 
     private var form: some View {
@@ -50,6 +57,11 @@ struct CompressView: View {
                 }
                 .disclosureGroupStyle(WholeRowDisclosureStyle())
                 notice
+                if model.canUpdate, let old = model.old {
+                    Notice(symbol: "doc.zipper", tint: .secondary, title: String(localized: "\(Format.quoted(old.url.lastPathComponent)) already exists"), text: nil) {
+                        Button("Update") { model.update() }
+                    }
+                }
             }
             .disabled(isBusy)
         }
@@ -367,7 +379,17 @@ struct CompressView: View {
                 Spacer()
                 Button("Cancel") { model.cancel() }.keyboardShortcut(.cancelAction)
                 Button("Replace") { model.resolveConflict(.replace) }
+                if model.canUpdate {
+                    Button("Update") { model.update() }
+                }
                 Button("Keep Both") { model.resolveConflict(.keepBoth) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            case .onlyInArchive:
+                Spacer()
+                Button("Cancel") { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button("Remove") { model.resolveOnlyInArchive(remove: true) }
+                Button("Keep") { model.resolveOnlyInArchive(remove: false) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .problem:
@@ -408,15 +430,17 @@ struct RowDivider: View {
 }
 
 private struct Notice<Actions: View>: View {
+    var symbol = "exclamationmark.circle.fill"
+    var tint = Color.orange
     let title: String
     let text: String?
     @ViewBuilder let actions: Actions
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.circle.fill")
+            Image(systemName: symbol)
                 .font(.system(size: 18))
-                .foregroundStyle(.white, .orange)
+                .foregroundStyle(tint == .orange ? .white : tint, tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).fontWeight(.medium)
                 if let text {
@@ -427,7 +451,7 @@ private struct Notice<Actions: View>: View {
             actions.buttonBorderShape(.capsule)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.orange.opacity(0.1)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.1)))
     }
 }
 

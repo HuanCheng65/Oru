@@ -69,6 +69,18 @@ struct SalvageResult: Decodable {
     let lost: [String]
 }
 
+/// One item that compressing would write.
+struct Listed: Decodable {
+    /// Where it goes in the archive.
+    let path: String
+    /// nil for a folder.
+    let source: String?
+    let size: UInt64
+    let mtime: Int64
+
+    var isDir: Bool { source == nil }
+}
+
 struct ExtractResult: Decodable {
     /// Paths of the damaged files left out.
     let damaged: [String]

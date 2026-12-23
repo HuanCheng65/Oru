@@ -846,7 +846,7 @@ private struct FontVersions: View {
 }
 
 /// Damaged files by name, under the message about them.
-private struct DamagedFiles: View {
+struct DamagedFiles: View {
     let paths: [String]
 
     var body: some View {

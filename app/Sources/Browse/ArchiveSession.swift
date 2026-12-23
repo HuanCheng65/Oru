@@ -2813,7 +2813,7 @@ final class ArchiveSession: ObservableObject {
     /// (the engine's compress::windows_safe): characters Windows cannot use
     /// become full-width look-alikes, and so do a trailing dot or space.
     /// Shown so from the start, what is listed is what is saved.
-    static func windowsSafe(_ name: String) -> String {
+    nonisolated static func windowsSafe(_ name: String) -> String {
         var s = String(name.precomposedStringWithCanonicalMapping.map { (c: Character) -> Character in
             switch c {
             case ":": "："
@@ -3882,7 +3882,7 @@ final class ArchiveSession: ObservableObject {
     /// saving: its hidden ".<name>.<pid>.<n>.partial" copy or staging
     /// folder (compress.rs tempfile_in). A live engine's are left alone.
     /// Returns what could not be removed, for the problem's details.
-    private static func removeLeftovers(beside archive: URL) -> [String] {
+    nonisolated static func removeLeftovers(beside archive: URL) -> [String] {
         let dir = archive.deletingLastPathComponent()
         let prefix = "." + archive.lastPathComponent + "."
         let names: [String]
@@ -3909,7 +3909,7 @@ final class ArchiveSession: ObservableObject {
     /// listed while it exits (P_WEXIT), then as a zombie until it is
     /// reaped; kill(pid, 0) counts both as running, and a lost connection
     /// is reported while the process is still exiting.
-    private static func isRunning(_ pid: pid_t) -> Bool {
+    nonisolated private static func isRunning(_ pid: pid_t) -> Bool {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]

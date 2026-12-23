@@ -1447,7 +1447,7 @@ pub(crate) fn walk_item(i: &WalkItem) -> NewItem {
             mode: S_IFREG | mode,
             is_dir: false,
         },
-        WalkItem::Symlink { name, target, mode, mtime } => NewItem {
+        WalkItem::Symlink { name, target, mode, mtime, .. } => NewItem {
             path: name.clone(),
             source: None,
             link_target: Some(target.clone()),

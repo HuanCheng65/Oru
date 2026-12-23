@@ -19,7 +19,7 @@ use zip::{AesMode, CompressionMethod, ZipWriter};
 use crate::error::{ArcError, Result};
 use crate::filter;
 use crate::macmeta;
-use crate::model::{ArchiveFormat, CompressRequest, CompressResult, Filter, Level, ScanRequest, ZipEncryption};
+use crate::model::{ArchiveFormat, CompressRequest, CompressResult, Filter, Level, Listed, ScanRequest, ZipEncryption};
 use crate::sevenzip::{self, Create7z, NewItem};
 use crate::tarwrite;
 use crate::sink::Progress;
@@ -77,7 +77,7 @@ pub fn windows_safe(component: &str) -> String {
 pub(crate) enum Item {
     Dir { name: String, mode: u32, mtime: SystemTime },
     File { name: String, path: PathBuf, size: u64, mode: u32, mtime: SystemTime },
-    Symlink { name: String, target: String, mode: u32, mtime: SystemTime },
+    Symlink { name: String, path: PathBuf, target: String, mode: u32, mtime: SystemTime },
 }
 
 fn dos_time(t: SystemTime) -> zip::DateTime {
@@ -166,7 +166,7 @@ impl Walk {
         let mode = md.permissions().mode() & 0o777;
         if md.file_type().is_symlink() {
             let target = fs::read_link(fs_path).map_err(at(fs_path))?.to_string_lossy().into_owned();
-            self.items.push(Item::Symlink { name, target, mode, mtime });
+            self.items.push(Item::Symlink { name, path: fs_path.to_owned(), target, mode, mtime });
         } else if md.is_dir() {
             self.items.push(Item::Dir { name: name.clone(), mode, mtime });
             let mut children: Vec<PathBuf> = fs::read_dir(fs_path)
@@ -288,14 +288,40 @@ fn validate(req: &CompressRequest) -> Result<()> {
     Ok(())
 }
 
-fn left_out(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<HashSet<PathBuf>> {
-    if req.filter == Filter::default() {
+fn left_out(scan: &ScanRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<HashSet<PathBuf>> {
+    if scan.filter == Filter::default() {
         return Ok(HashSet::new());
     }
-    let scan = ScanRequest { sources: req.sources.clone(), filter: req.filter.clone(), keep_mac_metadata: req.keep_mac_metadata };
     // Only a cancel passes: its counts are not the compressing's progress.
-    let found = filter::scan(&scan, &|_, _| cb(0, 1))?;
+    let found = filter::scan(scan, &|_, _| cb(0, 1))?;
     Ok(found.excluded.into_iter().map(|e| e.path.into()).collect())
+}
+
+/// What compressing `req` writes, under the names an archive being edited
+/// gives added files (`Walk::plain`).
+pub fn list(req: &ScanRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Vec<Listed>> {
+    let mut walk = Walk { skip: left_out(req, cb)?, ..Walk::plain() };
+    for s in &req.sources {
+        walk.add(Path::new(s), "")?;
+    }
+    let seconds = |t: SystemTime| match t.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(d) => d.as_secs() as i64,
+        Err(e) => -(e.duration().as_secs() as i64),
+    };
+    Ok(walk
+        .items
+        .into_iter()
+        .map(|i| match i {
+            // The folder alone: what it holds is listed too.
+            Item::Dir { name, mtime, .. } => Listed { path: name, source: None, size: 0, mtime: seconds(mtime) },
+            Item::File { name, path, size, mtime, .. } => {
+                Listed { path: name, source: Some(path.to_string_lossy().into_owned()), size, mtime: seconds(mtime) }
+            }
+            Item::Symlink { name, path, target, mtime, .. } => {
+                Listed { path: name, source: Some(path.to_string_lossy().into_owned()), size: target.len() as u64, mtime: seconds(mtime) }
+            }
+        })
+        .collect())
 }
 
 pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<CompressResult> {
@@ -306,7 +332,10 @@ pub fn compress(req: &CompressRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -
         used: HashMap::new(),
         keep_mac: req.keep_mac_metadata,
         windows_names: req.windows_names,
-        skip: left_out(req, cb)?,
+        skip: left_out(
+            &ScanRequest { sources: req.sources.clone(), filter: req.filter.clone(), keep_mac_metadata: req.keep_mac_metadata },
+            cb,
+        )?,
         meta: Vec::new(),
     };
     for s in &req.sources {
@@ -527,6 +556,26 @@ mod tests {
         });
         r.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         serde_json::from_value(r).unwrap()
+    }
+
+    #[test]
+    fn lists_what_it_would_write() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path().join("项目");
+        fs::create_dir_all(d.join("空")).unwrap();
+        fs::write(d.join("a:b.txt"), "123").unwrap();
+        fs::write(d.join("x.tmp"), "1").unwrap();
+        fs::write(d.join(".DS_Store"), "1").unwrap();
+        std::os::unix::fs::symlink("a", d.join("链接")).unwrap();
+        let req = ScanRequest {
+            sources: vec![d.to_string_lossy().into_owned()],
+            filter: Filter { names: vec!["*.tmp".into()], ..Filter::default() },
+            keep_mac_metadata: false,
+        };
+        let r = list(&req, &|_, _| true).unwrap();
+        let source = |name: &str| Some(d.join(name).to_string_lossy().into_owned());
+        let found: Vec<_> = r.iter().map(|l| (l.path.as_str(), l.source.clone(), l.size)).collect();
+        assert_eq!(found, [("项目", None, 0), ("项目/a：b.txt", source("a:b.txt"), 3), ("项目/空", None, 0), ("项目/链接", source("链接"), 1)]);
     }
 
     /// Everything Oru writes comes back as it was, whole or in volumes.

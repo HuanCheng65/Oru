@@ -220,6 +220,18 @@ pub struct ScanResult {
     pub generated: Vec<String>,
 }
 
+/// One item that compressing would write.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Listed {
+    /// Where it goes in the archive.
+    pub path: String,
+    /// None for a folder.
+    pub source: Option<String>,
+    pub size: u64,
+    /// Seconds since the Unix epoch.
+    pub mtime: i64,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Excluded {
     pub path: String,

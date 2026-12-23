@@ -476,6 +476,21 @@ enum Engine {
         return r
     }
 
+    /// What compressing would write.
+    static func list(_ req: ScanRequest, sink: ProgressSink) throws -> [Listed] {
+        let json = try encoder.encode(req)
+        let client = EngineClient.shared
+        let envelope = try client.operation(sink) { op in
+            try client.call(nil) { proxy, reply in
+                proxy.list(request: json, operation: op, reply: reply)
+            }.0
+        }
+        guard let r = try decode(envelope, as: [Listed].self) else {
+            throw EngineError(.other, "list returned nothing")
+        }
+        return r
+    }
+
     static func compress(_ req: CompressRequest, sink: ProgressSink) throws -> CompressResult {
         let json = try encoder.encode(req)
         let client = EngineClient.shared

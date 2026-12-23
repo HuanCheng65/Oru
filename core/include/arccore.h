@@ -43,6 +43,9 @@ char *arc_fitting(ArcHandle *h, const char *passwords_json);
 /* request_json: ScanRequest. Result: ScanResult. */
 char *arc_scan(const char *request_json, ArcProgressFn cb, void *ctx);
 
+/* request_json: ScanRequest. Result: an array of Listed. */
+char *arc_list(const char *request_json, ArcProgressFn cb, void *ctx);
+
 /* request_json: CompressRequest. Result: CompressResult. */
 char *arc_compress(const char *request_json, ArcProgressFn cb, void *ctx);
 

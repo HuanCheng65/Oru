@@ -10,6 +10,9 @@ final class CompressModel: ObservableObject {
         case editing
         case compressing(Double)
         case conflict(String)
+        /// 更新: these files are only in the archive, no longer among what
+        /// is compressed.
+        case onlyInArchive([String])
         case problem(ArchiveSession.Problem)
     }
 
@@ -22,6 +25,9 @@ final class CompressModel: ObservableObject {
     @Published var folder: URL
     let originalFolder: URL
     @Published var name: String
+    /// The name to give, were it free, and the one offered.
+    private let baseName: String
+    private let offeredName: String
     @Published var password = ""
     @Published var options: CompressOptions {
         didSet {
@@ -82,7 +88,9 @@ final class CompressModel: ObservableObject {
         options = preset.options
         initial = preset.options
         let base = sources.count == 1 ? Self.baseName(of: sources[0]) : dir.lastPathComponent
-        name = Self.freeName(base, ext: preset.options.format.rawValue, in: folder ?? dir)
+        baseName = base
+        offeredName = Self.freeName(base, ext: preset.options.format.rawValue, in: folder ?? dir)
+        name = offeredName
         scan()
     }
 
@@ -105,7 +113,9 @@ final class CompressModel: ObservableObject {
         o.encryptNames = set?.encryptNames ?? root.info.namesEncrypted
         options = o
         initial = o
-        name = Self.freeName(Placement.baseName(of: archive.archiveURL), ext: o.format.rawValue, in: dir)
+        baseName = Placement.baseName(of: archive.archiveURL)
+        offeredName = Self.freeName(baseName, ext: o.format.rawValue, in: dir)
+        name = offeredName
     }
 
     private static func baseName(of url: URL) -> String {
@@ -439,6 +449,146 @@ final class CompressModel: ObservableObject {
         run(jobs)
     }
 
+    // MARK: Updating
+
+    /// An archive there already that was made of these items.
+    struct Old: Equatable {
+        let url: URL
+        let encrypted: Bool
+    }
+
+    @Published private(set) var old: Old?
+
+    /// Where such an archive would be: at the name taken, or while the name
+    /// is still the one offered, at the plain name it steps aside for.
+    var oldPlace: URL? {
+        guard archive == nil, !copies, !separately, [.zip, .sevenZ].contains(options.format) else { return nil }
+        switch phase {
+        case .conflict: return jobs[0].target
+        case .editing where name == offeredName || name == baseName:
+            return folder.appendingPathComponent(baseName + "." + options.format.rawValue)
+        case .editing: return nil
+        default: return old?.url
+        }
+    }
+
+    /// Looks for it, whenever `oldPlace` changes.
+    func lookForOld() async {
+        let place = oldPlace
+        if old?.url == place { return }
+        old = nil
+        guard let place, Placement.exists(place) else { return }
+        let r = await Task.detached(priority: .userInitiated) { Result { try Engine.open(place, password: nil).1 } }.value
+        guard place == oldPlace else { return }
+        switch r {
+        case .success(let info):
+            if info.editable, info.volumes == 1, ArchiveUpdate.isOf(sources, info) {
+                old = Old(url: place, encrypted: info.needsPassword)
+            }
+        case .failure(let e):
+            // Damaged, or its names are encrypted: there is only no 更新 to
+            // offer, and nothing the user asked for has failed.
+            NSLog("Oru: %@ is not offered to be updated: %@", place.path, String(describing: e))
+        }
+    }
+
+    /// The options say how a new archive is written. An update writes into
+    /// the old one as that is, so they must not ask for anything else.
+    var canUpdate: Bool {
+        guard let old, scanned != nil, !leavesNothing else { return false }
+        let o = options.effective
+        return old.encrypted == o.usePassword && (!o.usePassword || !password.isEmpty)
+            && o.volumeBytes == nil && !o.keepMacMetadata && o.windowsNames
+    }
+
+    /// Worked out, and waiting to know about the files only in the archive.
+    private var pendingUpdate: ArchiveUpdate?
+
+    /// 更新: writes what is new or changed into the archive made before.
+    func update() {
+        guard canUpdate, let url = old?.url else { return }
+        let request = ScanRequest(sources: sources.map(\.path), filter: filter(options.effective), keepMacMetadata: false)
+        let sink = ProgressSink { _ in }
+        self.sink = sink
+        phase = .compressing(0)
+        Task.detached(priority: .userInitiated) {
+            let r = Result {
+                let listed = try Engine.list(request, sink: sink)
+                let (handle, info) = try Engine.open(url, password: nil)
+                return ArchiveUpdate(handle, info, with: listed)
+            }
+            await MainActor.run {
+                switch r {
+                case .success(let update) where update.gone.isEmpty:
+                    self.write(update, to: url, removingGone: true)
+                case .success(let update):
+                    self.sink = nil
+                    self.pendingUpdate = update
+                    self.phase = .onlyInArchive(update.gone)
+                case .failure(let e):
+                    self.done(.failure(e), trash: false, sources: [])
+                }
+            }
+        }
+    }
+
+    func resolveOnlyInArchive(remove: Bool) {
+        guard case .onlyInArchive = phase, let update = pendingUpdate, let url = old?.url else { return }
+        pendingUpdate = nil
+        write(update, to: url, removingGone: remove)
+    }
+
+    private func write(_ update: ArchiveUpdate, to url: URL, removingGone: Bool) {
+        let password = options.effective.usePassword ? self.password : nil
+        let test = testAfter
+        let trash = trashOriginals
+        let sources = self.sources
+        guard let request = update.request(removingGone: removingGone, password: password) else {
+            done(.success([url]), trash: trash, sources: sources)
+            return
+        }
+        let testing = Counter()
+        let writing = test ? 0.7 : 1
+        let sink = ProgressSink { [weak self] p in
+            let overall = testing.value.1 ? writing + p * (1 - writing) : p * writing
+            Task { @MainActor in
+                guard let self, case .compressing = self.phase else { return }
+                self.phase = .compressing(overall)
+            }
+        }
+        self.sink = sink
+        phase = .compressing(0)
+        Task.detached(priority: .userInitiated) {
+            let r = Result { () throws -> [URL] in
+                let written: URL
+                do {
+                    written = URL(fileURLWithPath: try Engine.update(update.handle, request, sink: sink).output)
+                } catch let e as EngineError where e.kind == .serviceLost {
+                    // The engine could not clean up after itself.
+                    for failure in ArchiveSession.removeLeftovers(beside: url) { NSLog("Oru: %@", failure) }
+                    throw e
+                }
+                do {
+                    if test {
+                        testing.value = (0, true)
+                        let (handle, _) = try Engine.open(written, password: password)
+                        guard try Engine.test(handle, password: password, sink: sink).isGood else {
+                            throw Damaged(name: url.lastPathComponent)
+                        }
+                    }
+                    // As with 替换, the old one can be had back.
+                    try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                    try FileManager.default.moveItem(at: written, to: url)
+                } catch {
+                    if Placement.exists(written) { Self.removeStaging(written) }
+                    throw error
+                }
+                return [url]
+            }
+            await MainActor.run { self.done(r, trash: trash, sources: sources) }
+        }
+    }
+
     /// Hands 存储为… to the window, which writes it as edits are saved.
     var onSaveAs: ((ArchiveSession.SaveAsPlan) -> Void)?
 
@@ -573,6 +723,8 @@ final class CompressModel: ObservableObject {
             return .init(title: String(localized: "Can’t compress"), message: String(localized: "Two files would have the same name after being renamed to work on Windows."), detail: detail)
         case .diskFull:
             return .init(title: String(localized: "Can’t compress"), message: String(localized: "There isn’t enough disk space."), detail: detail)
+        case .wrongPassword, .needPassword:
+            return .init(title: String(localized: "Can’t compress"), message: String(localized: "The password isn’t the archive’s."), detail: detail)
         case .serviceLost:
             // The engine service ended mid-call; a fresh one starts on retry.
             return .init(title: String(localized: "Can’t compress"), message: String(localized: "Something went wrong while compressing. You can try again."), detail: detail)
@@ -590,6 +742,9 @@ final class CompressModel: ObservableObject {
             } else {
                 sink?.cancel()
             }
+        case .onlyInArchive:
+            pendingUpdate = nil
+            phase = .editing
         case .conflict, .problem:
             if direct { onClose?() } else { phase = .editing }
         case .editing:

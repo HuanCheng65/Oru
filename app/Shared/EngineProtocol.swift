@@ -24,6 +24,8 @@ enum EngineService {
     func fitting(handle: Int64, passwords: Data, reply: @escaping (_ envelope: Data) -> Void)
     /// `request` is the engine's ScanRequest JSON.
     func scan(request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
+    /// `request` is a ScanRequest; the reply lists what compressing would write.
+    func list(request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
     func compress(request: Data, operation: Int64, reply: @escaping (_ envelope: Data) -> Void)
     /// `request` is the engine's UpdateRequest JSON. The edited archive is
     /// written beside the original, which the app then replaces with it.

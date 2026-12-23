@@ -160,6 +160,17 @@ pub unsafe extern "C" fn arc_scan(request_json: *const c_char, cb: ArcProgressFn
     })
 }
 
+/// What compressing would write. Request: ScanRequest. Result: [Listed].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn arc_list(request_json: *const c_char, cb: ArcProgressFn, ctx: *mut c_void) -> *mut c_char {
+    let ctx = Ctx(ctx);
+    guarded(|| {
+        let req: ScanRequest = serde_json::from_str(unsafe { str_arg(request_json) }?).map_err(ArcError::other)?;
+        let ctx = &ctx;
+        compress::list(&req, &move |done, total| cb(ctx.0, done, total))
+    })
+}
+
 /// Read the whole archive without writing anything. Result: TestResult.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn arc_test(

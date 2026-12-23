@@ -305,6 +305,9 @@ enum Snapshot {
             case "putback":
                 if let m = compress, let item = m.leftOut.first(where: { m.shownPath($0.path) == arg }) { m.setPutBack(item, true) }
             case "mainpage": compress?.page = .main
+            case "updatec": compress?.update()
+            case "onlyinarchive": compress?.resolveOnlyInArchive(remove: arg == "remove")
+            case "namec": compress?.name = arg
             case "keepbothc": compress?.resolveConflict(.keepBoth)
             case "cfolder": compress?.folder = URL(fileURLWithPath: arg)
             case "encoding": session?.setEncoding(arg)
