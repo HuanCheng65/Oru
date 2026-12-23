@@ -219,6 +219,16 @@ struct Tree {
         return folders.count == 1 && isApp(folders[0]) ? folders[0] : nil
     }
 
+    /// The archive this one only wraps: nothing else is in it but notes.
+    var wrapped: Node? {
+        let files = byPath.values.filter { !$0.isDir }
+        let archives = files.filter { $0.isArchive && !$0.link && !ArchiveFiles.usedWhole.contains($0.ext) }
+        guard archives.count == 1, files.allSatisfy({ $0 == archives[0] || Self.notes.contains($0.ext) }) else { return nil }
+        return archives[0]
+    }
+
+    private static let notes: Set<String> = ["txt", "md", "rtf", "nfo", "url", "webloc"]
+
     /// True when most files at the top are images (default to icon view).
     var isMostlyImages: Bool {
         let files = children.values.flatMap { $0 }.filter { !$0.isDir }

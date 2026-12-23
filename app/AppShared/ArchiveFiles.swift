@@ -11,6 +11,10 @@ enum ArchiveFiles {
         "jar", "war", "apk", "cbz", "cbr", "cb7", "cbt",
     ]
 
+    /// Archives that are used as they are, and so are what was sent rather
+    /// than what it was packed in.
+    static let usedWhole: Set<String> = ["jar", "war", "apk", "cbz", "cbr", "cb7", "cbt", "iso", "deb", "rpm", "ar"]
+
     /// Names that ZIP archives go by.
     static let zipExtensions: Set<String> = ["zip", "jar", "war", "apk", "cbz"]
 

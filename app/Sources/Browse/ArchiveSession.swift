@@ -786,11 +786,7 @@ final class ArchiveSession: ObservableObject {
             if levels.count == 1 {
                 // One only extracted was not opened, and may go to the Trash.
                 if !extractImmediately { AppState.shared.opened(archiveURL) }
-                if let saved = Preferences.viewMode(for: archiveURL), let m = ViewMode(rawValue: saved) {
-                    viewMode = m
-                } else {
-                    viewMode = level.disk?.layout != nil ? .layout : level.tree.isMostlyImages ? .icons : .list
-                }
+                chooseViewMode(for: level)
             }
             phase = .browsing
             if case .openThenExtractAll = pending {
@@ -800,6 +796,8 @@ final class ArchiveSession: ObservableObject {
                 pending = nil
             } else if levels.count == 1 && extractImmediately && !opened.salvaged && info.encoding?.unsure != true {
                 extractAll()
+            } else if !extractImmediately, !opened.salvaged, info.encoding?.unsure != true {
+                unwrap()
             }
         case .failure(let needed as LicenseNeeded):
             afterLicense = { [weak self] in self?.read(password: needed.password, agreed: true) }
@@ -820,6 +818,28 @@ final class ArchiveSession: ObservableObject {
             }
             waitForRest(after: error)
         }
+    }
+
+    private func chooseViewMode(for level: Level) {
+        if let saved = Preferences.viewMode(for: archiveURL), let m = ViewMode(rawValue: saved) {
+            viewMode = m
+        } else {
+            viewMode = level.disk?.layout != nil ? .layout : level.tree.isMostlyImages ? .icons : .list
+        }
+    }
+
+    /// The archive just opened is being left for the one it only wraps.
+    private var unwrapping = false
+    /// A larger one is not entered unasked: it is copied out first, and
+    /// this much takes a second or two.
+    private static let unwrapLimit: UInt64 = 300 << 20
+
+    /// Goes on into the archive that the one just opened only wraps.
+    private func unwrap() {
+        guard let l = current, l.disk == nil, let node = l.tree.wrapped, let size = node.size, size <= Self.unwrapLimit,
+              !needsPassword(for: node) else { return }
+        unwrapping = true
+        enterNested(node, from: location)
     }
 
     // MARK: - Archives still arriving
@@ -1089,6 +1109,7 @@ final class ArchiveSession: ObservableObject {
             case .success(let urls):
                 self.openNested(urls[0], node: node, from: from)
             case .failure(let e):
+                self.unwrapping = false
                 self.phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
             }
         }
@@ -1108,6 +1129,12 @@ final class ArchiveSession: ObservableObject {
     }
 
     private func didOpenNested(_ r: Result<Opened, Error>, node: Node, url: URL, from: Location?, password: String?) {
+        let unwrapped = unwrapping
+        unwrapping = false
+        if unwrapped, staysWrapped(r) {
+            phase = .browsing
+            return
+        }
         switch r {
         case .success(let opened):
             guard let parent = current else { return }
@@ -1119,6 +1146,10 @@ final class ArchiveSession: ObservableObject {
                          identity: identity, title: node.name, handle: opened.handle, info: info, tree: Tree(entries: info.entries),
                          password: opened.password, fromBook: opened.fromBook, disk: opened.disk, salvaged: opened.salvaged),
                    from: from)
+            if unwrapped, let level = current {
+                chooseViewMode(for: level)
+                if info.encoding?.unsure != true { unwrap() }
+            }
         case .failure(let needed as LicenseNeeded):
             afterLicense = { [weak self] in self?.openNested(url, node: node, from: from, password: needed.password, agreed: true) }
             licenseName = node.name
@@ -1137,6 +1168,24 @@ final class ArchiveSession: ObservableObject {
             offerSalvage(of: url, name: node.name, after: e) { [weak self] r in
                 self?.didOpenNested(r, node: node, url: url, from: from, password: nil)
             }
+        }
+    }
+
+    /// The wrapping stays in view: the archive in it did not open, which
+    /// is said when the user opens it, or needs a password that a note
+    /// beside it may give.
+    private func staysWrapped(_ r: Result<Opened, Error>) -> Bool {
+        let hasNotes = current.map { $0.tree.fileCount > 1 } ?? false
+        switch r {
+        case .success(let opened):
+            return hasNotes && opened.info.needsPassword && opened.password == nil
+        case .failure(is LicenseNeeded):
+            return false
+        case .failure(let e as EngineError) where e.kind == .needPassword || e.kind == .wrongPassword:
+            return hasNotes
+        case .failure(let e):
+            NSLog("Oru: could not go on into the archive in %@: %@", archiveURL.path, String(describing: e))
+            return true
         }
     }
 
@@ -1291,7 +1340,9 @@ final class ArchiveSession: ObservableObject {
         guard let l = current else { return }
         // "移到废纸篓" applies only when the opened archive was fully
         // extracted, as saved: never with edits not saved.
-        let wholeArchive = recipe.indices == nil && levels.count == 1 && !l.salvaged
+        // An archive in it was all of it when nothing else is there.
+        let wholeArchive = recipe.indices == nil && !isEdited && !levels.contains(where: \.salvaged)
+            && levels.dropLast().allSatisfy { $0.tree.fileCount == 1 }
         if needsPassword(recipe.indices) {
             pending = .extract(recipe, renameCaseCollisions: renameCaseCollisions, dest: chosen)
             phase = .password(wrong: false)
