@@ -22,7 +22,17 @@ final class CompressModel: ObservableObject {
     /// 存储为…: the archive saved, which `sources` (its file) stands for.
     let archive: ArchiveSession?
     /// Where the archive goes: at first the folder of what is compressed or saved.
-    @Published var folder: URL
+    @Published var folder: URL {
+        didSet {
+            // Beside the originals the plain name may be taken again.
+            if let pasteboardFolder, oldValue == pasteboardFolder, folder != oldValue, name == baseName { name = offeredName }
+        }
+    }
+    /// Where an archive for the pasteboard is made: it stays there for a
+    /// day, long enough to be pasted.
+    private var pasteboardFolder: URL?
+    /// The archive goes on the pasteboard, not to a place chosen.
+    var copies: Bool { folder == pasteboardFolder }
     let originalFolder: URL
     @Published var name: String
     /// The name to give, were it free, and the one offered.
@@ -66,9 +76,7 @@ final class CompressModel: ObservableObject {
     private var submitsWhenScanned = false
 
     var onClose: (() -> Void)?
-    /// 压缩并拷贝: the archive goes on the pasteboard, not to a place chosen.
-    var copies = false
-    /// Takes the archives made, for a shortcut or the pasteboard; else they are shown in Finder.
+    /// Takes the archives made, for a shortcut; else they are shown in Finder.
     var onDone: (([URL]) -> Void)?
     /// Something for the user to decide came up with no panel shown.
     var onNeedsUser: (() -> Void)?
@@ -186,6 +194,15 @@ final class CompressModel: ObservableObject {
     }
 
     static func same(_ a: URL, _ b: URL) -> Bool { a.standardizedFileURL.path == b.standardizedFileURL.path }
+
+    func copyToPasteboard() {
+        let temporary = pasteboardFolder ?? TempFiles.newFolder()
+        pasteboardFolder = temporary
+        folder = temporary
+        if name == offeredName { name = baseName }
+        // The only copy left would be a temporary one.
+        trashOriginals = false
+    }
 
     /// 其他…: any folder, chosen in the system's panel.
     func chooseFolder() {
@@ -701,7 +718,7 @@ final class CompressModel: ObservableObject {
                     return
                 }
             }
-            if let onDone { onDone(placed) } else { NSWorkspace.shared.activateFileViewerSelecting(placed) }
+            hand(placed)
             onClose?()
         case .failure(let e as EngineError) where e.kind == .cancelled:
             if direct { onClose?() } else { phase = .editing }
@@ -710,6 +727,16 @@ final class CompressModel: ObservableObject {
                                    message: String(localized: "It didn’t pass the test and was not kept. The original files are unchanged."), detail: nil))
         case .failure(let e):
             phase = .problem(Self.problem(for: e))
+        }
+    }
+
+    private func hand(_ placed: [URL]) {
+        if let onDone {
+            onDone(placed)
+        } else if copies {
+            Clipboard.copyFiles(placed)
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting(placed)
         }
     }
 

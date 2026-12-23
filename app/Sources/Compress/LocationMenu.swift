@@ -26,6 +26,12 @@ struct LocationMenu: NSViewRepresentable {
         let menu = NSMenu()
         menu.autoenablesItems = false
         add(model.originalFolder, to: menu)
+        if model.archive == nil {
+            let item = NSMenuItem(title: String(localized: "Clipboard"), action: nil, keyEquivalent: "")
+            item.image = NSImage(systemSymbolName: "clipboard", accessibilityDescription: nil)
+            item.representedObject = Pasteboard()
+            menu.addItem(item)
+        }
         menu.addItem(.separator())
         model.usualFolders.forEach { add($0, to: menu) }
         let recent = model.recentFolders
@@ -42,8 +48,12 @@ struct LocationMenu: NSViewRepresentable {
         b.select(menu.items.first(where: isChosen))
     }
 
+    /// Marks the item that is no folder.
+    fileprivate struct Pasteboard {}
+
     private func isChosen(_ item: NSMenuItem) -> Bool {
-        (item.representedObject as? URL).map { CompressModel.same($0, model.folder) } ?? false
+        if item.representedObject is Pasteboard { return model.copies }
+        return (item.representedObject as? URL).map { CompressModel.same($0, model.folder) } ?? false
     }
 
     /// A folder as Finder names it (下载, not Downloads).
@@ -61,7 +71,11 @@ struct LocationMenu: NSViewRepresentable {
         init(_ model: CompressModel) { self.model = model }
 
         @objc func chosen(_ sender: NSPopUpButton) {
-            if let url = sender.selectedItem?.representedObject as? URL { model.folder = url } else { model.chooseFolder() }
+            switch sender.selectedItem?.representedObject {
+            case is Pasteboard: model.copyToPasteboard()
+            case let url as URL: model.folder = url
+            default: model.chooseFolder()
+            }
         }
     }
 }

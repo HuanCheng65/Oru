@@ -8,13 +8,8 @@ final class CompressWindowController: NSWindowController, NSWindowDelegate {
     var onClosed: ((CompressWindowController) -> Void)?
 
     init(sources: [URL], copies: Bool = false) {
-        // Copied, the archive is not left beside the originals. It stays in
-        // its temporary folder for a day, long enough to be pasted.
-        model = CompressModel(sources: sources, folder: copies ? TempFiles.newFolder() : nil)
-        if copies {
-            model.copies = true
-            model.onDone = Clipboard.copyFiles
-        }
+        model = CompressModel(sources: sources)
+        if copies { model.copyToPasteboard() }
         let panel = MiniPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 300),
                               styleMask: [.titled, .closable, .fullSizeContentView],
                               backing: .buffered, defer: true)

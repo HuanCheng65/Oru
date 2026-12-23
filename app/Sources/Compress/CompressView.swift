@@ -42,11 +42,9 @@ struct CompressView: View {
             header
             Group {
                 nameField
-                if !model.copies {
-                    HStack(spacing: 10) {
-                        Text("Location")
-                        LocationMenu(model: model)
-                    }
+                HStack(spacing: 10) {
+                    Text("Location")
+                    LocationMenu(model: model)
                 }
                 presetSection
                 mainOptions
@@ -297,6 +295,7 @@ struct CompressView: View {
                 switchRow("Test the archive afterwards", $model.testAfter)
                 RowDivider()
                 switchRow("Move originals to the Trash", $model.trashOriginals)
+                    .disabled(model.copies)
             }
         }
     }

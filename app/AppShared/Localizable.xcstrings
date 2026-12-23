@@ -7470,6 +7470,22 @@
           }
         }
       }
+    },
+    "Clipboard": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剪贴板"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剪貼板"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
