@@ -13,7 +13,7 @@ enum EngineService {
 @objc protocol EngineServiceProtocol {
     /// Opens an archive. `handle` is 0 when the envelope carries an error.
     func open(path: String, password: String?, reply: @escaping (_ handle: Int64, _ envelope: Data) -> Void)
-    /// Opens what is whole in a damaged ZIP or tar: the engine's SalvageResult.
+    /// Opens what is whole in a damaged ZIP, tar or RAR: the engine's SalvageResult.
     func salvage(path: String, operation: Int64, reply: @escaping (_ handle: Int64, _ envelope: Data) -> Void)
     func setEncoding(handle: Int64, id: String, reply: @escaping (_ envelope: Data) -> Void)
     /// `request` is the engine's ExtractRequest JSON. Progress arrives through

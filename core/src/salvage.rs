@@ -1,6 +1,7 @@
 //! 找回文件: finds the files that are still whole in an archive too damaged
 //! to open. In a tar, those are the files before the damage (see
-//! `TarBackend::salvage`); the rest here is for ZIP. Each file in one comes after a header of its own, so they can be
+//! `TarBackend::salvage`), and in a RAR what 7-Zip still reads (see
+//! `SevenBackend::salvage`); the rest here is for ZIP. Each file in one comes after a header of its own, so they can be
 //! found without the list at the end. Every one is read and checked, and
 //! those that prove whole get a new list, which is kept in memory: read
 //! together with it, the damaged file opens like any other archive.
@@ -14,6 +15,7 @@ use zip::ZipArchive;
 use crate::archive::{head, Archive};
 use crate::encoding;
 use crate::error::{ArcError, Result};
+use crate::sevenzip::SevenBackend;
 use crate::sink::{read_error, Progress};
 use crate::tarfmt::{self, Codec, TarBackend};
 use crate::zipfmt::{is_junk_name, SharedFile, ZipBackend};
@@ -75,7 +77,11 @@ pub struct Salvaged {
 
 pub fn salvage(path: &Path, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Salvaged> {
     let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let codec = Codec::sniff(&head(path)?, &name);
+    let h = head(path)?;
+    if h.starts_with(b"Rar!\x1a\x07") {
+        return SevenBackend::salvage(path, cb);
+    }
+    let codec = Codec::sniff(&h, &name);
     if tarfmt::is_tar(path, codec)? {
         return TarBackend::salvage(path, codec, cb);
     }

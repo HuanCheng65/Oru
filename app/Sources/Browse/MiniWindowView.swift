@@ -49,6 +49,8 @@ struct MiniWindowView: View {
             String(localized: "\(lost.count) files couldn’t be recovered.")
         } else if lost.isEmpty {
             String(localized: "The files after these couldn’t be recovered.")
+        } else if lost.count > 1 {
+            String(localized: "These files and any after them couldn’t be recovered.")
         } else {
             String(localized: "This file and any after it couldn’t be recovered.")
         }

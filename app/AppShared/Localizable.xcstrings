@@ -6723,6 +6723,22 @@
         }
       }
     },
+    "These files and any after them couldn’t be recovered.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些文件和后面的文件没能找回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這些檔案和後面的檔案未能找回。"
+          }
+        }
+      }
+    },
     "Open Recent": {
       "localizations": {
         "zh-Hans": {

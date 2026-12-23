@@ -101,7 +101,7 @@ pub unsafe extern "C" fn arc_open(
     })
 }
 
-/// Opens the files still whole in a damaged ZIP or tar. Result: SalvageResult.
+/// Opens the files still whole in a damaged ZIP, tar or RAR. Result: SalvageResult.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn arc_salvage(
     path: *const c_char,

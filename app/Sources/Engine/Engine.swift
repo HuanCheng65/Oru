@@ -316,7 +316,7 @@ enum Engine {
         return (handle, info)
     }
 
-    /// Finds the files still whole in a damaged ZIP or tar and opens them as an
+    /// Finds the files still whole in a damaged ZIP, tar or RAR and opens them as an
     /// archive; the file itself stays as it is.
     static func salvage(_ url: URL, sink: ProgressSink) throws -> (ArchiveHandle, SalvageResult) {
         let client = EngineClient.shared

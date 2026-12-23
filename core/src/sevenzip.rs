@@ -17,12 +17,13 @@ use std::io::{Seek, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use crate::archive::{fit_sample, FIT_BYTES};
+use crate::archive::{fit_sample, Archive, FIT_BYTES};
 use crate::encoding;
 use crate::macmeta;
 use crate::error::{ArcError, Result};
 use crate::compress::Item as WalkItem;
 use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, ExtractResult, Protection, UpdateRequest, UpdateResult, TestResult};
+use crate::salvage::Salvaged;
 use crate::update::{self, Existing, Step};
 use crate::select::{plan, Planned};
 use crate::sink::{ensure_space, FileOut, Progress, Sink, SpaceWatch};
@@ -339,6 +340,10 @@ pub struct SevenBackend {
     /// Only for `open_zip`: how the names are read, and as they are stored.
     encoding: Option<EncodingInfo>,
     raw_names: Vec<Vec<u8>>,
+    /// Items that `salvage` found damaged: neither listed nor read.
+    lost: HashSet<u32>,
+    /// The list is cut short by damage: only in one that `salvage` opened.
+    cut: bool,
 }
 
 // The handle moves between threads with its owner; the app never uses one
@@ -364,6 +369,36 @@ fn unnamed(archive: &Path) -> Result<String> {
 
 impl SevenBackend {
     pub fn open(path: &Path, password: Option<&str>) -> Result<Self> {
+        Self::read(path, password, false)
+    }
+
+    /// Opens the files still whole in a damaged RAR: 7-Zip lists those it
+    /// comes to before the damage, and each has a checksum to be read
+    /// against. Encrypted ones are checked when they are extracted.
+    pub fn salvage(path: &Path, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Salvaged> {
+        let mut backend = Self::read(path, None, true)?;
+        let progress = Progress::new(PROGRESS_SCALE, cb);
+        let items: Vec<(u32, PathBuf)> =
+            (0u32..).zip(&backend.metas).filter(|(_, m)| !m.encrypted).map(|(i, _)| (i, PathBuf::from(i.to_string()))).collect();
+        let nowhere = Path::new("");
+        let mut bad = HashSet::new();
+        if !items.is_empty() {
+            backend.decode(items, nowhere, Sink::discard(), None, &progress, SpaceWatch::new(nowhere, None, None), Damage::Find(&mut bad), None)?;
+        }
+        progress.finish()?;
+        let (lost, whole) = std::mem::take(&mut backend.entries).into_iter().partition(|e| bad.contains(&e.index));
+        backend.entries = whole;
+        backend.lost = bad;
+        Ok(Salvaged {
+            stopped: backend.cut,
+            archive: Archive::Seven(backend),
+            lost: lost.into_iter().map(|e: Entry| e.path).collect(),
+            unsure: false,
+        })
+    }
+
+    /// With `salvaging`, damage only cuts the list short.
+    fn read(path: &Path, password: Option<&str>, salvaging: bool) -> Result<Self> {
         let lib = lib()?;
         let cpath = CString::new(path.as_os_str().as_bytes()).map_err(ArcError::other)?;
         let cpw = password.map(CString::new).transpose().map_err(ArcError::other)?;
@@ -391,10 +426,12 @@ impl SevenBackend {
             password: password.map(str::to_owned),
             encoding: None,
             raw_names: Vec::new(),
+            lost: HashSet::new(),
+            // Opened, but 7-Zip noticed damage or a missing volume on the way.
+            cut: (!cstr(&st.missing_volume).is_empty() && !is_split(&st)) || damage(st.error_flags) != 0,
         };
-        // Opened, but 7-Zip noticed damage or a missing volume on the way:
-        // the item list is incomplete, so this is an error, not an archive.
-        if (!cstr(&st.missing_volume).is_empty() && !is_split(&st)) || damage(st.error_flags) != 0 {
+        // The item list is incomplete: this is an error, not an archive.
+        if backend.cut && !salvaging {
             return Err(classify_open(&st, password.is_some()));
         }
         let file_len = std::fs::metadata(path)?.len();
@@ -815,7 +852,7 @@ impl SevenBackend {
         cb: &(dyn Fn(u64, u64) -> bool + Sync),
         low_space: &(dyn Fn(u64) -> bool + Sync),
     ) -> Result<ExtractResult> {
-        let hidden = macmeta::Hidden::find(self.metas.iter().enumerate().map(|(i, m)| (m.path.as_str(), i as u32)));
+        let hidden = macmeta::Hidden::find(self.metas.iter().enumerate().map(|(i, m)| (m.path.as_str(), i as u32)).filter(|(_, i)| !self.lost.contains(i)));
         let Planned { items, total, meta } = plan(&self.entries, &hidden, req)?;
         let dest = Path::new(&req.dest);
         // Entries of unknown size (see Entry::size) cannot be checked
@@ -924,6 +961,13 @@ impl SevenBackend {
         }
         let skip = match on_damage {
             Damage::Report(result) => return self.classify_test(&st, password.is_some(), &ctx, indices.len(), result),
+            Damage::Find(bad) => {
+                let mut result = TestResult { files: 0, damaged: Vec::new(), stopped: false };
+                self.classify_test(&st, password.is_some(), &ctx, indices.len(), &mut result)?;
+                let done = ctx.done.lock().expect("done lock");
+                bad.extend(asked.iter().filter(|i| !done.contains(i) || ctx.link_targets.get(i).is_some_and(|t| !done.contains(t))));
+                return Ok(());
+            }
             Damage::Skip(damaged) => Some(damaged),
             Damage::Fail => None,
         };
@@ -976,7 +1020,7 @@ impl SevenBackend {
     pub fn test(&self, password: Option<&str>, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<TestResult> {
         let progress = Progress::new(PROGRESS_SCALE, cb);
         // Nothing is written, so what an entry's path is does not matter.
-        let items = (0..self.metas.len() as u32).map(|i| (i, PathBuf::from(i.to_string()))).collect();
+        let items = (0..self.metas.len() as u32).filter(|i| !self.lost.contains(i)).map(|i| (i, PathBuf::from(i.to_string()))).collect();
         let files = self.entries.iter().filter(|e| !e.is_dir).count() as u64;
         let mut result = TestResult { files, damaged: Vec::new(), stopped: false };
         let nowhere = Path::new("");
@@ -1039,6 +1083,10 @@ impl SevenBackend {
                 _ => ArcError::Other(format!("{path}: 7-Zip operation result {op}")),
             });
         }
+        // About the archive as a whole; of one salvaged that is known.
+        if self.cut {
+            return Ok(());
+        }
         if damage(st.error_flags) & FLAG_UNEXPECTED_END != 0 {
             return Err(ArcError::Truncated(describe(st)));
         }
@@ -1057,6 +1105,8 @@ enum Damage<'a> {
     Fail,
     /// Nothing is written: they are what a test reports.
     Report(&'a mut TestResult),
+    /// Nothing is written: they are listed here.
+    Find(&'a mut HashSet<u32>),
     /// They are left out, listed here, unless they are all there is.
     Skip(&'a mut Vec<u32>),
 }
@@ -1614,5 +1664,86 @@ pub(crate) mod tests {
     #[test]
     fn names_unnamed_streams_after_the_archive() {
         assert_eq!(unnamed(Path::new("/a/plain.txt.xz")).expect("name"), "plain.txt");
+    }
+
+    /// A RAR 5 archive of files stored as they are, after its published
+    /// format, and where the data of each ends.
+    fn rar(files: &[(&str, &[u8])]) -> (Vec<u8>, Vec<usize>) {
+        fn vint(mut n: u64) -> Vec<u8> {
+            let mut out = Vec::new();
+            loop {
+                let low = (n & 0x7f) as u8;
+                n >>= 7;
+                out.push(if n > 0 { low | 0x80 } else { low });
+                if n == 0 {
+                    return out;
+                }
+            }
+        }
+        fn crc(data: &[u8]) -> [u8; 4] {
+            let mut c = flate2::Crc::new();
+            c.update(data);
+            c.sum().to_le_bytes()
+        }
+        fn block(fields: &[&[u8]]) -> Vec<u8> {
+            let body = fields.concat();
+            let sized = [vint(body.len() as u64), body].concat();
+            [crc(&sized).to_vec(), sized].concat()
+        }
+        let mut out = b"Rar!\x1a\x07\x01\x00".to_vec();
+        let mut ends = Vec::new();
+        out.extend(block(&[&[1, 0, 0]]));
+        for (name, data) in files {
+            let size = vint(data.len() as u64);
+            // A file with data; its CRC is given; mode 0644, stored, Unix.
+            let mode = vint(0o100644);
+            out.extend(block(&[&[2, 2], &size, &[4], &size, &mode, &crc(data), &[0, 1], &vint(name.len() as u64), name.as_bytes()]));
+            out.extend(*data);
+            ends.push(out.len());
+        }
+        out.extend(block(&[&[5, 0, 0]]));
+        (out, ends)
+    }
+
+    #[test]
+    fn gives_back_the_whole_files_of_a_damaged_rar() {
+        load_test_library();
+        let data: Vec<Vec<u8>> = (1..=5u8).map(|n| (0..50_000u32).map(|i| (i.wrapping_mul(2654435761) >> 24) as u8 ^ n).collect()).collect();
+        let names = ["文件/1.bin", "文件/2.bin", "文件/3.bin", "文件/4.bin", "文件/5.bin"];
+        let files: Vec<(&str, &[u8])> = names.iter().copied().zip(data.iter().map(Vec::as_slice)).collect();
+        let (good, ends) = rar(&files);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.rar");
+        std::fs::write(&path, &good).unwrap();
+        assert_eq!(Archive::open(&path, None).unwrap().test(None, &|_, _| true).unwrap().damaged.len(), 0);
+        let cut = good[..ends[3] - 20_000].to_vec();
+        // Also a file damaged before the cut.
+        let mut worse = cut.clone();
+        worse[ends[1] - 100] ^= 0x55;
+        // The header of the fourth file.
+        let mut header = good.clone();
+        header[ends[2] + 12] ^= 0x55;
+        for (what, bytes, want, lost) in [
+            ("cut", cut, vec![0, 1, 2], vec![names[3]]),
+            ("cut between files", good[..ends[2]].to_vec(), vec![0, 1, 2], vec![]),
+            ("cut and damaged", worse, vec![0, 2], vec![names[1], names[3]]),
+            ("header", header, vec![0, 1, 2], vec![]),
+        ] {
+            std::fs::write(&path, bytes).unwrap();
+            let opened = Archive::open(&path, None).map(|_| ()).map_err(kind);
+            let s = crate::salvage::salvage(&path, &|_, _| true).unwrap();
+            println!("{what}: open {opened:?}, stopped {}, lost {:?}", s.stopped, s.lost);
+            let mut a = s.archive;
+            let to = dir.path().join(what);
+            std::fs::create_dir(&to).unwrap();
+            let req = serde_json::from_value(serde_json::json!({ "dest": to, "rename_case_collisions": false })).unwrap();
+            a.extract(&req, &|_, _| true, &|_| true).unwrap();
+            assert_eq!(a.info().entries.len(), want.len(), "{what}");
+            for i in want {
+                assert!(std::fs::read(to.join(names[i])).unwrap() == data[i], "{what} {i}");
+            }
+            assert_eq!(a.test(None, &|_, _| true).unwrap().damaged.len(), 0, "{what}");
+            assert_eq!(s.lost, lost, "{what}");
+        }
     }
 }
