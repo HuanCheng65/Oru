@@ -4,7 +4,8 @@ export const en = {
   title: "Oru, the modern archiver for macOS",
   description: "Extract, compress, preview and edit, all in one app. Free and open source.",
   download: "Download Oru",
-  requires: "Requires macOS 26 and Apple silicon",
+  requires: "Requires macOS 15 or later",
+  downloadIntel: "Download for Intel",
   hero: {
     title: "The modern archiver for macOS",
     file: "West Coast of Sweden.zip",

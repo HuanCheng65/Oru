@@ -6,7 +6,8 @@ export const zh: Text = {
   title: "Oru，为 macOS 打造的现代压缩软件",
   description: "解压、压缩、预览、编辑，一个 App 就够了。免费开源。",
   download: "下载 Oru",
-  requires: "需要 macOS 26 和 Apple 芯片",
+  requires: "需要 macOS 15 或更高版本",
+  downloadIntel: "下载 Intel 版",
   hero: {
     title: "为 macOS 打造的现代压缩软件",
     file: "瑞典西海岸.zip",

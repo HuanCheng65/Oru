@@ -1,8 +1,20 @@
 ---
+import type { MarkdownInstance } from "astro";
 import type { Text } from "../i18n/en";
 
 const { text } = Astro.props as { text: Text };
+// The newest version with release notes; its number is in the file's name.
+const notes = import.meta.glob<MarkdownInstance<{ version: string }>>("../releases/*.en.md", { eager: true });
+const [version] = Object.values(notes)
+  .map(({ frontmatter }) => frontmatter.version)
+  .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+const repo = "https://github.com/HuanCheng65/Oru/releases";
 ---
 
-<a class="button" href="https://github.com/HuanCheng65/Oru/releases/latest">{text.download}</a>
+<a class="button" href={`${repo}/latest`}>{text.download}</a>
 <small>{text.requires}</small>
+<small class="intel"><a href={`${repo}/download/v${version}/Oru-${version}-Intel.dmg`}>{text.downloadIntel}</a></small>
+
+<style>
+  .intel { margin-top: 6px; }
+</style>
