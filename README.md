@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/icon.png" width="128" alt="Oru’s icon"></p>
 <h1 align="center">Oru</h1>
-<p align="center"><b>The modern archiver for macOS.</b></p>
+<p align="center"><b>A beautifully simple archiver for Mac.</b></p>
 <p align="center">Extract, compress, preview and edit, all in one app. Free and open source.</p>
 <p align="center"><a href="https://github.com/HuanCheng65/Oru/releases/latest"><b>Download Oru</b></a><br><sub>Requires macOS 15 or later. For an Intel Mac, choose the file with “Intel” in its name.</sub></p>
 <p align="center"><a href="README.zh-Hans.md">简体中文</a></p>

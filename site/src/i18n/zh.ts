@@ -3,13 +3,13 @@ import type { Text } from "./en";
 export const zh: Text = {
   lang: "zh-Hans",
   path: "/zh/",
-  title: "Oru，为 macOS 打造的现代压缩软件",
+  title: "Oru，好看又好用的 Mac 压缩软件",
   description: "解压、压缩、预览、编辑，一个 App 就够了。免费开源。",
   download: "下载 Oru",
   requires: "需要 macOS 15 或更高版本",
   downloadIntel: "下载 Intel 版",
   hero: {
-    title: "为 macOS 打造的现代压缩软件",
+    title: "好看又好用的 Mac 压缩软件",
     file: "瑞典西海岸.zip",
     replay: "重播",
     alt: "双击压缩包，照片显示在 Oru 的小窗口里，再展开成完整窗口",

@@ -1,13 +1,13 @@
 export const en = {
   lang: "en",
   path: "/",
-  title: "Oru, the modern archiver for macOS",
+  title: "Oru, a beautifully simple archiver for Mac",
   description: "Extract, compress, preview and edit, all in one app. Free and open source.",
   download: "Download Oru",
   requires: "Requires macOS 15 or later",
   downloadIntel: "Download for Intel",
   hero: {
-    title: "The modern archiver for macOS",
+    title: "A beautifully simple archiver for Mac",
     file: "West Coast of Sweden.zip",
     replay: "Replay",
     alt: "An archive is double-clicked, its photos appear in Oru’s mini window, and that expands to the full window",

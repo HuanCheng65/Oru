@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/icon.png" width="128" alt="Oru 的图标"></p>
 <h1 align="center">Oru</h1>
-<p align="center"><b>为 macOS 打造的现代压缩软件</b></p>
+<p align="center"><b>好看又好用的 Mac 压缩软件</b></p>
 <p align="center">解压、压缩、预览、编辑，一个 App 就够了。免费开源。</p>
 <p align="center"><a href="https://github.com/HuanCheng65/Oru/releases/latest"><b>下载 Oru</b></a><br><sub>需要 macOS 15 或更高版本。Intel Mac 请下载文件名带“Intel”的版本。</sub></p>
 <p align="center"><a href="README.md">English</a></p>
