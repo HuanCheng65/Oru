@@ -459,8 +459,8 @@ pub(crate) fn write_items<'a, W: Write + Seek + Send>(
             Item::Dir { name, mtime, .. } => {
                 zw.add_directory(name.as_str(), opts.last_modified_time(dos_time(*mtime)))?;
             }
-            Item::Symlink { name, target, .. } => {
-                zw.add_symlink(name.as_str(), target.as_str(), opts)?;
+            Item::Symlink { name, target, mtime, .. } => {
+                zw.add_symlink(name.as_str(), target.as_str(), opts.last_modified_time(dos_time(*mtime)))?;
             }
             Item::File { name, path, size, mode, mtime } => {
                 let mut src = File::open(path).map_err(at(path))?;
