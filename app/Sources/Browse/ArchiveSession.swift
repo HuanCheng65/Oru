@@ -1648,7 +1648,9 @@ final class ArchiveSession: ObservableObject {
         tell(result)
         if trashAfter {
             do {
-                try FileManager.default.trashItem(at: archiveURL, resultingItemURL: nil)
+                for part in SplitArchive.parts(of: archiveURL, count: Int(levels[0].info.volumes)) {
+                    try FileManager.default.trashItem(at: part, resultingItemURL: nil)
+                }
             } catch {
                 phase = .problem(Problem(title: String(localized: "Can’t move \(Format.quoted(displayName)) to the Trash"),
                                          message: nil, detail: error.localizedDescription))

@@ -63,6 +63,25 @@ enum SplitArchive {
         return urls.map(whole).filter { seen.insert($0.standardizedFileURL).inserted }
     }
 
+    /// The files of an archive read from `count` of them, `first` the one
+    /// that opens it.
+    static func parts(of first: URL, count: Int) -> [URL] {
+        guard count > 1 else { return [first] }
+        let folder = first.deletingLastPathComponent()
+        let name = first.lastPathComponent
+        let stem = (name as NSString).deletingPathExtension
+        let names: [String] = if let p = Numbered(name) {
+            (1...count).map { p.name($0) }
+        } else {
+            switch first.pathExtension.lowercased() {
+            case "zip": (1..<count).map { "\(stem).z\(String(format: "%02d", $0))" } + [name]
+            case "rar": [name] + (0..<count - 1).map { "\(stem).r\(String(format: "%02d", $0))" }
+            default: (1...count).map { "\(stem).\(String(format: "%03d", $0))" }
+            }
+        }
+        return names.map { folder.appendingPathComponent($0) }
+    }
+
     /// Large downloads also come as several archives numbered like parts,
     /// each to be opened by itself: those all begin alike, where a piece
     /// begins with whatever the cut fell on.
