@@ -1597,22 +1597,6 @@
         }
       }
     },
-    "Compress with Oru": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 Oru 压缩"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 Oru 壓縮"
-          }
-        }
-      }
-    },
     "Compressing": {
       "comment": "Settings tab: how files are compressed",
       "localizations": {
@@ -2478,22 +2462,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "解壓縮到"
-          }
-        }
-      }
-    },
-    "Extract with Oru": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 Oru 解压"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 Oru 解壓縮"
           }
         }
       }
@@ -7567,18 +7535,70 @@
         }
       }
     },
-    "More Oru Actions": {
+    "Extract Here": {
+      "comment": "Finder's right-click menu: extracts next to the archive",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更多 Oru 操作"
+            "value": "解压到此处"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "更多 Oru 操作"
+            "value": "解壓縮到此處"
+          }
+        }
+      }
+    },
+    "Extract to %@": {
+      "comment": "Finder's right-click menu: the folder chosen in Settings, quoted",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压到%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解壓縮到%@"
+          }
+        }
+      }
+    },
+    "Compress as %@": {
+      "comment": "Finder's right-click menu: the new archive's file name, quoted",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩为%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮為%@"
+          }
+        }
+      }
+    },
+    "More Ways to Compress": {
+      "comment": "Submenu in Finder's right-click menu: the other ways to compress what is selected",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多压缩方式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多壓縮方式"
           }
         }
       }

@@ -130,13 +130,13 @@ final class PresetStore: ObservableObject {
         var defaultID: String
     }
 
-    private static let key = "compressPresets"
+    nonisolated private static let key = "compressPresets"
 
-    private init() {
-        guard let data = UserDefaults.standard.data(forKey: Self.key) else {
-            presets = CompressPreset.builtIn
-            defaultID = CompressPreset.builtIn[0].id
-            return
+    private init() { (presets, defaultID) = Self.saved() }
+
+    nonisolated private static func saved() -> (presets: [CompressPreset], defaultID: String) {
+        guard let data = Preferences.store.data(forKey: key) else {
+            return (CompressPreset.builtIn, CompressPreset.builtIn[0].id)
         }
         let stored: Stored
         do {
@@ -148,12 +148,21 @@ final class PresetStore: ObservableObject {
         }
         let known = CompressPreset.builtIn + stored.custom
         // A later version may bring another of its own, not in the order yet.
-        presets = stored.order.compactMap { id in known.first { $0.id == id } } + known.filter { !stored.order.contains($0.id) }
-        defaultID = stored.defaultID
+        let presets = stored.order.compactMap { id in known.first { $0.id == id } } + known.filter { !stored.order.contains($0.id) }
+        return (presets, stored.defaultID)
     }
 
-    var defaultPreset: CompressPreset {
-        guard let p = preset(defaultID) else { preconditionFailure("the default preset \(defaultID) does not exist") }
+    var defaultPreset: CompressPreset { Self.find(defaultID, in: presets) }
+
+    /// The default preset as it is saved now, for the Finder extension: it
+    /// goes on running while the app changes the presets.
+    nonisolated static var savedDefault: CompressPreset {
+        let (presets, id) = saved()
+        return find(id, in: presets)
+    }
+
+    nonisolated private static func find(_ id: String, in presets: [CompressPreset]) -> CompressPreset {
+        guard let p = presets.first(where: { $0.id == id }) else { preconditionFailure("the default preset \(id) does not exist") }
         return p
     }
 
@@ -190,7 +199,7 @@ final class PresetStore: ObservableObject {
     private func save() {
         let stored = Stored(order: presets.map(\.id), custom: presets.filter { !$0.isBuiltIn }, defaultID: defaultID)
         do {
-            UserDefaults.standard.set(try JSONEncoder().encode(stored), forKey: Self.key)
+            Preferences.store.set(try JSONEncoder().encode(stored), forKey: Self.key)
         } catch {
             preconditionFailure("presets cannot be encoded: \(error)")
         }

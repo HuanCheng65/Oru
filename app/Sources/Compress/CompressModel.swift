@@ -106,9 +106,9 @@ final class CompressModel: ObservableObject {
         presetID = preset.id
         options = preset.options
         initial = preset.options
-        let base = sources.count == 1 ? Self.baseName(of: sources[0]) : dir.lastPathComponent
+        let base = Placement.archiveName(for: sources)
         baseName = base
-        offeredName = Self.freeName(base, ext: preset.options.format.rawValue, in: folder ?? dir)
+        offeredName = Placement.freeName(base, ext: preset.options.format.rawValue, in: folder ?? dir)
         name = offeredName
         scan()
     }
@@ -133,19 +133,8 @@ final class CompressModel: ObservableObject {
         options = o
         initial = o
         baseName = Placement.baseName(of: archive.archiveURL)
-        offeredName = Self.freeName(baseName, ext: o.format.rawValue, in: dir)
+        offeredName = Placement.freeName(baseName, ext: o.format.rawValue, in: dir)
         name = offeredName
-    }
-
-    private static func baseName(of url: URL) -> String {
-        url.hasDirectoryPath ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
-    }
-
-    /// `base`, or Finder's "base 2"… if `base.ext` is taken in `folder`.
-    private static func freeName(_ base: String, ext: String, in folder: URL) -> String {
-        let first = folder.appendingPathComponent(base + "." + ext)
-        guard Placement.exists(first) else { return base }
-        return String(Placement.uniqueTarget(first).lastPathComponent.dropLast(ext.count + 1))
     }
 
     /// The options as the panel opened with them.
@@ -386,7 +375,7 @@ final class CompressModel: ObservableObject {
         // "报告.pdf" and "报告.docx" side by side cannot both be "报告.zip".
         var used = Set<String>()
         return sources.map { s in
-            let base = Self.baseName(of: s)
+            let base = Placement.archiveName(for: [s])
             var name = base
             var n = 2
             while !used.insert(name.lowercased()).inserted {

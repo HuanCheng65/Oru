@@ -402,6 +402,12 @@ targets:
     sources:
       - path: FinderExtension
       - path: AppShared
+      # What the menu's titles are made from: where archives are extracted
+      # to, the default preset and how a new archive is named.
+      - path: Sources/Settings/Preferences.swift
+      - path: Sources/Engine/CompressRequest.swift
+      - path: Sources/Compress/CompressOptions.swift
+      - path: Sources/Support/Placement.swift
     info:
       path: FinderExtension/Info.plist
       properties:
@@ -418,6 +424,8 @@ targets:
       path: FinderExtension/FinderExtension.entitlements
       properties:
         com.apple.security.app-sandbox: true
+        # The app's settings, for the menu's titles.
+        com.apple.security.temporary-exception.shared-preference.read-only: [moe.rion.oru]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: moe.rion.oru.finder

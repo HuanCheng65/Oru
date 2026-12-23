@@ -51,6 +51,21 @@ enum Placement {
         return name
     }
 
+    /// Name, with no extension, for an archive made of `sources`: the item's,
+    /// or for several that of the folder they are in.
+    static func archiveName(for sources: [URL]) -> String {
+        guard sources.count == 1 else { return sources[0].deletingLastPathComponent().lastPathComponent }
+        let url = sources[0]
+        return url.hasDirectoryPath ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
+    }
+
+    /// `base`, or Finder's "base 2"… if `base.ext` is taken in `folder`.
+    static func freeName(_ base: String, ext: String, in folder: URL) -> String {
+        let first = folder.appendingPathComponent(base + "." + ext)
+        guard exists(first) else { return base }
+        return String(uniqueTarget(first).lastPathComponent.dropLast(ext.count + 1))
+    }
+
     static func plan(staging: URL, archive: URL, dest: URL) throws -> Pending {
         let items = try FileManager.default.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)
         if items.count == 1 {

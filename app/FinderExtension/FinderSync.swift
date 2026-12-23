@@ -17,16 +17,36 @@ final class FinderSync: FIFinderSync {
         // the same place, whatever is selected.
         let menu = NSMenu()
         let more = NSMenu()
-        if items.allSatisfy(ArchiveFiles.isArchive) {
-            menu.addItem(withTitle: String(localized: "Extract with Oru"), action: #selector(extract(_:)), keyEquivalent: "")
-            more.addItem(withTitle: String(localized: "Compress"), action: #selector(compress(_:)), keyEquivalent: "")
-        } else {
-            menu.addItem(withTitle: String(localized: "Compress with Oru"), action: #selector(compress(_:)), keyEquivalent: "")
-        }
+        let archives = items.allSatisfy(ArchiveFiles.isArchive)
+        if archives { menu.addItem(withTitle: extractTitle, action: #selector(extract(_:)), keyEquivalent: "") }
+        (archives ? more : menu).addItem(withTitle: compressTitle(items), action: #selector(compress(_:)), keyEquivalent: "")
         more.addItem(withTitle: String(localized: "Compress and Copy"), action: #selector(compressCopy(_:)), keyEquivalent: "")
         more.addItem(withTitle: String(localized: "Compress with Options…"), action: #selector(compressPanel(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: String(localized: "More Oru Actions"), action: nil, keyEquivalent: "").submenu = more
+        menu.addItem(withTitle: archives ? String(localized: "Compress") : String(localized: "More Ways to Compress"),
+                     action: nil, keyEquivalent: "").submenu = more
         return menu
+    }
+
+    // The titles say what comes of the command, by the app's own settings
+    // and names. That also tells them from Finder's own 压缩.
+
+    private var extractTitle: String {
+        guard let folder = Preferences.customDestination else { return String(localized: "Extract Here") }
+        return String(localized: "Extract to \(Format.quoted(shortened(FileManager.default.displayName(atPath: folder.path))))")
+    }
+
+    private func compressTitle(_ items: [URL]) -> String {
+        // As the app gets them, by path: whether one is a folder decides
+        // what its name is.
+        let files = items.map { URL(fileURLWithPath: $0.path) }
+        let ext = PresetStore.savedDefault.options.format.rawValue
+        let name = Placement.freeName(Placement.archiveName(for: files), ext: ext, in: files[0].deletingLastPathComponent())
+        return String(localized: "Compress as \(Format.quoted(shortened(name) + "." + ext))")
+    }
+
+    /// `name` with its middle left out when it would make the menu too wide.
+    private func shortened(_ name: String) -> String {
+        name.count <= 28 ? name : "\(name.prefix(16))…\(name.suffix(11))"
     }
 
     @objc func extract(_ sender: NSMenuItem) { send(.extract) }
