@@ -595,7 +595,9 @@ final class ArchiveSession: ObservableObject {
     // MARK: - Opening
 
     func load() {
-        let url = archiveURL
+        // The first part may have arrived since (see `waitForRest`).
+        let url = SplitArchive.whole(archiveURL)
+        if url != archiveURL { archiveURL = url }
         Task.detached(priority: .userInitiated) {
             // A remembered password opens it straight away. A keychain error
             // must not keep the archive from opening: it is logged, and the
@@ -699,7 +701,7 @@ final class ArchiveSession: ObservableObject {
     /// license, and with `mount` ready to show its window and install from.
     nonisolated private static func openFile(_ url: URL, password: String?, agreed: Bool, mount: Bool) throws -> Opened {
         guard DiskImage.isDiskImage(url) else {
-            let (h, info) = try Engine.open(url, password: password)
+            let (h, info) = try openParts(url, password: password)
             return Opened(handle: h, info: info, disk: nil, password: password)
         }
         if try DiskImage.isEncrypted(url) {
@@ -727,6 +729,24 @@ final class ArchiveSession: ObservableObject {
             // looked at and extracted, and installing says why it cannot be done.
             NSLog("Oru: %@ could not be mounted: %@", url.path, String(describing: error))
             return Opened(handle: h, info: info, disk: OpenedDisk(failure: String(describing: error)), password: nil)
+        }
+    }
+
+    /// Opens an archive that may be split into parts.
+    nonisolated private static func openParts(_ url: URL, password: String?) throws -> (ArchiveHandle, ArchiveInfo) {
+        if let linked = try SplitArchive.linked(url) {
+            do {
+                return try Engine.open(linked, password: password)
+            } catch let e as EngineError where e.kind == .missingVolume {
+                throw EngineError(.missingVolume, e.detail.map { SplitArchive.pieceName($0, of: url) })
+            }
+        }
+        do {
+            return try Engine.open(url, password: password)
+        } catch let e as EngineError where [.unsupported, .truncated, .other, .missingVolume].contains(e.kind) {
+            // A later part, not to be read without the first.
+            guard let first = SplitArchive.first(of: url), !Placement.exists(first) else { throw e }
+            throw EngineError(.missingVolume, first.lastPathComponent)
         }
     }
 
@@ -896,7 +916,7 @@ final class ArchiveSession: ObservableObject {
     /// what a downloader keeps while it is at work.
     nonisolated private static func partStamps(of url: URL) throws -> [String: FileStamp] {
         let name = url.lastPathComponent
-        let stem = name.replacingOccurrences(of: #"\.(part\d+\.rar|[^.]+)$"#, with: "", options: [.regularExpression, .caseInsensitive]) + "."
+        let stem = name.replacingOccurrences(of: #"\.(part\d+\.(tar\.)?[^.]+|[^.]+)$"#, with: "", options: [.regularExpression, .caseInsensitive]) + "."
         let folder = url.deletingLastPathComponent()
         var out = [name: try FileStamp(url)]
         for n in try FileManager.default.contentsOfDirectory(atPath: folder.path) where n != name && n.hasPrefix(stem) {

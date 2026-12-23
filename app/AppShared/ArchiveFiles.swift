@@ -28,7 +28,7 @@ enum ArchiveFiles {
 
     static func isArchive(_ url: URL) -> Bool {
         let name = url.lastPathComponent.lowercased()
-        if name.range(of: #"\.(part\d+\.rar|z\d\d|\d{3})$"#, options: .regularExpression) != nil { return true }
+        if name.range(of: #"\.(part\d+\.rar|[zr]\d\d|\d{3})$"#, options: .regularExpression) != nil { return true }
         if extensions.contains(url.pathExtension.lowercased()) { return true }
         guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
         return type.conforms(to: .archive) && !type.conforms(to: .diskImage) && !type.conforms(to: .package)

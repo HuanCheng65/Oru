@@ -316,13 +316,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func handle(_ r: Request) {
         switch r.verb {
         case .extract:
-            let archives = r.files.filter { url in
+            let archives = SplitArchive.wholes(r.files.filter { url in
                 guard ArchiveFiles.isArchive(url) else {
                     NSLog("Oru: 解压 request for a file that is not an archive: %@", url.path)
                     return false
                 }
                 return true
-            }
+            })
             // Several archives at once, or any while a batch runs, go
             // through one queue; a single one keeps its own mini window.
             if let batch, !batch.queue.isFinished {
@@ -375,7 +375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func handle(_ urls: [URL]) {
-        let archives = urls.filter(ArchiveFiles.isArchive)
+        let archives = SplitArchive.wholes(urls.filter(ArchiveFiles.isArchive))
         let others = urls.filter { !ArchiveFiles.isArchive($0) }
         for a in archives { openArchive(a) }
         if !others.isEmpty { openCompress(others) }

@@ -27,10 +27,11 @@ struct ExtractArchivesIntent: ProgressReportingIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<[IntentFile]> {
         let made = try await Automation.run {
-            let urls = try archives.map { try $0.onDisk() }
-            if let other = urls.first(where: { !ArchiveFiles.isArchive($0) }) {
+            let files = try archives.map { try $0.onDisk() }
+            if let other = files.first(where: { !ArchiveFiles.isArchive($0) }) {
                 throw Automation.Failure(String(localized: "\(Format.quoted(other.lastPathComponent)) isn’t an archive."))
             }
+            let urls = SplitArchive.wholes(files)
             let dest = try folder?.onDisk()
             progress.totalUnitCount = Int64(urls.count) * 100
             var made: [IntentFile] = []
