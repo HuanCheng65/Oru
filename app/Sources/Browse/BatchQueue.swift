@@ -142,8 +142,8 @@ final class BatchQueue: ObservableObject {
         case .problem(let p):
             set(id, .failed(p.message ?? p.title))
             end(id)
-        case .extractedPartly(let damaged, _):
-            set(id, .failed(ArchiveSession.leftOutText(damaged.count)))
+        case .extractedPartly(let result, _):
+            set(id, .failed(ArchiveSession.damageText(result)))
             end(id)
         case .license:
             hold(id, .license)

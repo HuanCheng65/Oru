@@ -119,9 +119,8 @@ impl Archive {
         match self {
             Archive::Zip(z) => z.extract(req, cb),
             Archive::Seven(s) => s.extract(req, cb, low_space),
-            // Damage in a compressed tar keeps it from opening, and a stream
-            // is a single file: neither has other files to go on to.
-            Archive::Tar(t) => t.extract(req, cb).map(|()| ExtractResult::default()),
+            Archive::Tar(t) => t.extract(req, cb),
+            // A single file: there are no others to go on to.
             Archive::Stream(s) => s.extract(req, cb, low_space).map(|()| ExtractResult::default()),
         }
     }

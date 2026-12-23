@@ -834,7 +834,7 @@ impl SevenBackend {
         // Last: every entry, symlinks and hard links included, now exists.
         macmeta::restore(dest, &meta, &damaged.iter().map(|i| paths[i].clone()).collect())?;
         progress.finish()?;
-        Ok(ExtractResult { damaged: damaged.iter().map(|i| self.metas[*i as usize].path.clone()).collect() })
+        Ok(ExtractResult { damaged: damaged.iter().map(|i| self.metas[*i as usize].path.clone()).collect(), unsure: false })
     }
 
     /// Writes each entry of `items` at its path under `dest`, as stored:

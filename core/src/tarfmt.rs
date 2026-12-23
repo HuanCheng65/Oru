@@ -10,7 +10,7 @@ use liblzma::stream::{Stream, CONCATENATED};
 use crate::archive::Archive;
 use crate::encoding;
 use crate::error::{ArcError, Result};
-use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, TestResult};
+use crate::model::{ArchiveInfo, EncodingInfo, Entry, ExtractRequest, ExtractResult, TestResult};
 use crate::salvage::Salvaged;
 use crate::select::{plan, Planned};
 use crate::sink::{ensure_space, read_error, safe_relative, whole_seconds, Progress, Sink};
@@ -216,6 +216,18 @@ pub struct TarBackend {
     salvaged: bool,
 }
 
+/// Reads `r` to its end; `pos` is the place in the compressed data. The
+/// outer error is a cancel, the inner one damage.
+fn drain(r: &mut dyn Read, buf: &mut [u8], progress: &Progress, pos: &std::sync::atomic::AtomicU64) -> Result<io::Result<()>> {
+    loop {
+        match r.read(buf) {
+            Ok(0) => return Ok(Ok(())),
+            Ok(_) => progress.set(pos.load(std::sync::atomic::Ordering::Relaxed))?,
+            Err(e) => return Ok(Err(e)),
+        }
+    }
+}
+
 fn map_read(e: io::Error) -> ArcError {
     if e.kind() == io::ErrorKind::UnexpectedEof {
         ArcError::Truncated(e.to_string())
@@ -346,7 +358,7 @@ impl TarBackend {
         encoding::choose(&mut self.encoding, id)
     }
 
-    pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<()> {
+    pub fn extract(&mut self, req: &ExtractRequest, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<ExtractResult> {
         let info = self.info();
         let names: Vec<(String, u32)> = self.metas.iter().enumerate()
             .filter(|(_, m)| m.junk)
@@ -391,13 +403,25 @@ impl TarBackend {
                 Kind::Skip => {}
             }
         }
+        // The checksum of a compressed tar comes at its end, past the last
+        // entry. In one that `salvage` opened the damage is known already.
+        let unsure = if self.salvaged {
+            false
+        } else {
+            match drain(&mut ar.into_inner(), &mut vec![0u8; 256 * 1024], &progress, &pos)?.map_err(read_error) {
+                Ok(()) => false,
+                Err(e) if e.is_damage() => true,
+                Err(e) => return Err(e),
+            }
+        };
         sink.finish()?;
         // Hard links point at files written above; both ends are inside root.
         for (rel, target) in hardlinks {
             std::fs::hard_link(root.join(&target), root.join(&rel))?;
         }
         crate::macmeta::restore(root, &meta, &Default::default())?;
-        progress.finish()
+        progress.finish()?;
+        Ok(ExtractResult { damaged: Vec::new(), unsure })
     }
 
     /// Reads the whole stream, past the last entry too: the checksum of a
@@ -409,16 +433,6 @@ impl TarBackend {
         let (counting, pos) = Counting::new(Parts::open(&self.path));
         let mut ar = tar::Archive::new(decoder(self.codec, counting)?);
         let mut buf = vec![0u8; 256 * 1024];
-        // The outer error is a cancel, the inner one damage.
-        let mut drain = |r: &mut dyn Read| -> Result<io::Result<()>> {
-            loop {
-                match r.read(&mut buf) {
-                    Ok(0) => return Ok(Ok(())),
-                    Ok(_) => progress.set(pos.load(std::sync::atomic::Ordering::Relaxed))?,
-                    Err(e) => return Ok(Err(e)),
-                }
-            }
-        };
         let mut read = 0;
         let mut damaged = false;
         for e in ar.entries().map_err(map_read)?.take(self.metas.len()) {
@@ -426,14 +440,14 @@ impl TarBackend {
                 damaged = true;
                 break;
             };
-            if drain(&mut e)?.is_err() {
+            if drain(&mut e, &mut buf, &progress, &pos)?.is_err() {
                 damaged = true;
                 break;
             }
             read += 1;
         }
         if !damaged && !self.salvaged {
-            damaged = drain(&mut ar.into_inner())?.is_err();
+            damaged = drain(&mut ar.into_inner(), &mut buf, &progress, &pos)?.is_err();
         }
         progress.finish()?;
         let at = self.metas.get(read).map(|m| encoding::decode_name(&m.raw, self.enc_id()));
@@ -522,6 +536,35 @@ mod tests {
         assert!(matches!(Archive::open(&path, None), Err(ArcError::Other(_))));
         let s = salvage(&path, &|_, _| true).unwrap();
         assert_eq!((s.archive.info().entries.len(), s.lost.len(), s.stopped, s.unsure), (3, 0, true, true));
+    }
+
+    #[test]
+    fn an_extraction_tells_that_the_checksum_at_the_end_does_not_match() {
+        for (name, back) in [("a.tgz", 8), ("a.tar.zst", 2)] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join(name);
+            let mut bytes = if name == "a.tgz" {
+                packed(name)
+            } else {
+                let mut e = zstd::Encoder::new(Vec::new(), 3).unwrap();
+                e.include_checksum(true).unwrap();
+                e.write_all(&tar()).unwrap();
+                e.finish().unwrap()
+            };
+            for bad in [false, true] {
+                if bad {
+                    let at = bytes.len() - back;
+                    bytes[at] ^= 0x55;
+                }
+                std::fs::write(&path, &bytes).unwrap();
+                let to = dir.path().join(bad.to_string());
+                std::fs::create_dir(&to).unwrap();
+                let req = serde_json::from_value(serde_json::json!({ "dest": to, "rename_case_collisions": false })).unwrap();
+                let r = Archive::open(&path, None).unwrap().extract(&req, &|_, _| true, &|_| true).unwrap();
+                assert_eq!((r.damaged.len(), r.unsure), (0, bad), "{name}");
+                assert_eq!(std::fs::read_dir(to.join("文件")).unwrap().count(), 8);
+            }
+        }
     }
 
     #[test]

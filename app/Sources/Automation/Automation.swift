@@ -103,8 +103,8 @@ enum Automation {
                             fail(String(localized: "Open it in Oru to read and accept its license agreement."))
                         case .problem(let p):
                             outcome.settle(.failure(Failure(p)))
-                        case .extractedPartly(let damaged, _):
-                            outcome.settle(.failure(Failure(.init(title: name, message: ArchiveSession.leftOutText(damaged.count), detail: nil))))
+                        case .extractedPartly(let result, _):
+                            outcome.settle(.failure(Failure(.init(title: name, message: ArchiveSession.damageText(result), detail: nil))))
                         case .saving, .testing, .tested, .installing, .appRunning, .installDenied, .installed, .installedFonts,
                              .choosingFonts, .merging, .mergeClash, .salvaging, .salvaged, .ejectBusy:
                             preconditionFailure("a shortcut only extracts: \(session.phase)")

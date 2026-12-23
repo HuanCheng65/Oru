@@ -368,9 +368,9 @@ enum Engine {
         return 2 << 30
     }()
 
-    /// The paths of the damaged files left out, with `skipDamaged`.
+    /// Damaged files are left out only with `skipDamaged`.
     @discardableResult
-    static func extract(_ h: ArchiveHandle, _ req: ExtractRequest, sink: ProgressSink) throws -> [String] {
+    static func extract(_ h: ArchiveHandle, _ req: ExtractRequest, sink: ProgressSink) throws -> ExtractResult {
         var req = req
         req.spaceFloor = spaceFloor
         req.askLowSpace = sink.onLowSpace != nil
@@ -384,7 +384,7 @@ enum Engine {
         guard let r = try decode(envelope, as: ExtractResult.self) else {
             throw EngineError(.other, "extract returned nothing")
         }
-        return r.damaged
+        return r
     }
 
     /// Reads the whole archive and writes nothing.

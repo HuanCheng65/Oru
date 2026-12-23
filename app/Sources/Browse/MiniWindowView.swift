@@ -106,12 +106,12 @@ struct MiniWindowView: View {
                         title: p.title, message: p.waitingMessage ?? p.message, detail: p.detail)
         case .tested(let result, let name):
             TestedView(result: result, name: name)
-        case .extractedPartly(let damaged, let name):
+        case .extractedPartly(let result, let name):
             VStack(alignment: .leading, spacing: 0) {
                 MessageView(symbol: "exclamationmark", tint: .orange,
                             title: String(localized: "\(Format.quoted(name)) is damaged"),
-                            message: ArchiveSession.leftOutText(damaged.count), detail: nil)
-                DamagedFiles(paths: damaged)
+                            message: ArchiveSession.damageText(result), detail: nil)
+                if !result.damaged.isEmpty { DamagedFiles(paths: result.damaged) }
             }
         case .lowSpace(let free, _):
             MessageView(symbol: "externaldrive.badge.exclamationmark", tint: .orange,

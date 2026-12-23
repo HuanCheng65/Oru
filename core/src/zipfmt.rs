@@ -326,7 +326,7 @@ impl ZipBackend {
         sink.finish()?;
         macmeta::restore(root, &meta, &absent)?;
         progress.finish()?;
-        Ok(ExtractResult { damaged })
+        Ok(ExtractResult { damaged, unsure: false })
     }
 
     /// Reads every entry, hidden ones too, and writes none of them.

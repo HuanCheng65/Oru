@@ -6707,6 +6707,22 @@
         }
       }
     },
+    "Some of the extracted files may be damaged.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解压出的文件里可能有已损坏的。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解壓縮出的檔案中可能有已損毀的。"
+          }
+        }
+      }
+    },
     "Open Recent": {
       "localizations": {
         "zh-Hans": {

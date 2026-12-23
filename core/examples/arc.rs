@@ -56,7 +56,7 @@ fn main() {
             };
             let t = std::time::Instant::now();
             let r = ar.extract(&req, &progress, &low_space)?;
-            Ok(format!("\nextracted in {:.3}s, damaged: {:?}", t.elapsed().as_secs_f64(), r.damaged))
+            Ok(format!("\nextracted in {:.3}s, damaged: {:?} unsure: {}", t.elapsed().as_secs_f64(), r.damaged, r.unsure))
         }),
         // salvage: s <archive> <existing folder>
         "s" => arccore::salvage::salvage(Path::new(&a[2]), &progress).and_then(|s| {

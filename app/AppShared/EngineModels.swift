@@ -86,9 +86,14 @@ struct Listed: Decodable {
     var isDir: Bool { source == nil }
 }
 
-struct ExtractResult: Decodable {
+struct ExtractResult: Decodable, Equatable {
     /// Paths of the damaged files left out.
     let damaged: [String]
+    /// The archive has one checksum for everything in it and it does not
+    /// match, so some of the files extracted may be damaged.
+    let unsure: Bool
+
+    var isGood: Bool { damaged.isEmpty && !unsure }
 }
 
 struct UpdateResult: Decodable {

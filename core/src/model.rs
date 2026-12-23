@@ -123,6 +123,9 @@ pub struct SalvageResult {
 pub struct ExtractResult {
     /// Paths of the files left out, their data being damaged.
     pub damaged: Vec<String>,
+    /// The archive has one checksum for everything in it and it does not
+    /// match, so some of the files extracted may be damaged.
+    pub unsure: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
