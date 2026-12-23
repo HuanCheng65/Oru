@@ -44,8 +44,10 @@ struct MiniWindowView: View {
     }
 
     /// What 找回文件 could not get back.
-    private static func lostText(_ lost: [String], stopped: Bool, unsure: Bool) -> String {
-        let missing = if !stopped {
+    private static func lostText(_ lost: [String], stopped: Bool, unsure: Bool, nameless: Bool) -> String {
+        let missing = if nameless {
+            String(localized: "Only pictures and PDFs can be recovered from this archive, without their names.")
+        } else if !stopped {
             String(localized: "\(lost.count) files couldn’t be recovered.")
         } else if lost.isEmpty {
             String(localized: "The files after these couldn’t be recovered.")
@@ -144,11 +146,11 @@ struct MiniWindowView: View {
                         title: String(localized: "Installed \(n) fonts"), message: nil, detail: nil)
         case .salvaging:
             MessageView(symbol: "magnifyingglass", tint: .secondary, title: String(localized: "Looking for files…"), message: nil, detail: nil)
-        case .salvaged(let found, let lost, let stopped, let unsure):
+        case .salvaged(let found, let lost, let stopped, let unsure, let nameless):
             VStack(alignment: .leading, spacing: 0) {
                 MessageView(symbol: unsure ? "exclamationmark" : "checkmark", tint: unsure ? .orange : .secondary,
                             title: String(localized: "Recovered \(found) files"),
-                            message: Self.lostText(lost, stopped: stopped, unsure: unsure), detail: nil)
+                            message: Self.lostText(lost, stopped: stopped, unsure: unsure, nameless: nameless), detail: nil)
                 if !lost.isEmpty { DamagedFiles(paths: lost) }
             }
         case .choosingFonts(let versions, let chosen):

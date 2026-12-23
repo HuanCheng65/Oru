@@ -117,6 +117,8 @@ pub struct SalvageResult {
     /// The archive has no checksums for its files, so some of those found
     /// may be damaged.
     pub unsure: bool,
+    /// Only pictures and PDFs could be found, and not what they were called.
+    pub nameless: bool,
 }
 
 #[derive(Debug, Default, Serialize)]

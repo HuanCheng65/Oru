@@ -72,6 +72,8 @@ struct SalvageResult: Decodable {
     /// The archive has no checksums for its files, so some of those found
     /// may be damaged.
     let unsure: Bool
+    /// Only pictures and PDFs could be found, and not what they were called.
+    let nameless: Bool
 }
 
 /// One item that compressing would write.

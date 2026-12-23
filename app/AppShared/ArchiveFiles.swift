@@ -19,10 +19,10 @@ enum ArchiveFiles {
     static let zipExtensions: Set<String> = ["zip", "jar", "war", "apk", "cbz"]
 
     /// Whether 找回文件 can look into an archive of this name, once it does
-    /// not open: a ZIP, a tar or a RAR.
+    /// not open: a ZIP, a tar, a RAR or a 7z.
     static func canSalvage(_ name: String) -> Bool {
         zipExtensions.contains((name as NSString).pathExtension.lowercased())
-            || name.range(of: #"\.(tar(\.(gz|bz2|xz|zst|lzma|lz|lz4|br))?|rar|cbr|tgz|tbz2|txz|tzst|tlz|tlz4|tbr|cbt)$"#,
+            || name.range(of: #"\.(tar(\.(gz|bz2|xz|zst|lzma|lz|lz4|br))?|rar|cbr|7z|cb7|tgz|tbz2|txz|tzst|tlz|tlz4|tbr|cbt)$"#,
                           options: [.regularExpression, .caseInsensitive]) != nil
     }
 

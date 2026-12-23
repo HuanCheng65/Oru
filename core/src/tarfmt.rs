@@ -314,6 +314,7 @@ impl TarBackend {
             stopped: damage.is_some(),
             // Up to where data is missing, it is as it was packed.
             unsure: damage.is_some_and(|d| !ended.get() && !matches!(d, ArcError::Truncated(_))),
+            nameless: false,
         })
     }
 

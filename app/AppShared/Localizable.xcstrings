@@ -6739,6 +6739,38 @@
         }
       }
     },
+    "No whole pictures or PDFs were found in %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@里没有完好的图片或 PDF"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@裡沒有完好的圖片或 PDF"
+          }
+        }
+      }
+    },
+    "Only pictures and PDFs can be recovered from this archive, without their names.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个压缩包只能找回图片和 PDF，文件名无法找回。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個壓縮檔只能找回圖片和 PDF，檔案名稱無法找回。"
+          }
+        }
+      }
+    },
     "Open Recent": {
       "localizations": {
         "zh-Hans": {

@@ -4,6 +4,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
+use crate::carve::CarvedBackend;
 use crate::error::{ArcError, Result};
 use crate::model::{ArchiveInfo, ExtractRequest, ExtractResult, UpdateRequest, UpdateResult, TestResult};
 use crate::sevenzip::SevenBackend;
@@ -16,6 +17,8 @@ pub enum Archive {
     Seven(SevenBackend),
     Tar(TarBackend),
     Stream(StreamBackend),
+    /// Only from `salvage`.
+    Carved(CarvedBackend),
 }
 
 /// How much is read to tell whether a password fits.
@@ -94,6 +97,7 @@ impl Archive {
             Archive::Seven(s) => s.info(),
             Archive::Tar(t) => t.info(),
             Archive::Stream(s) => s.info(),
+            Archive::Carved(c) => c.info(),
         }
     }
 
@@ -103,6 +107,7 @@ impl Archive {
             Archive::Tar(t) => t.set_encoding(id),
             Archive::Seven(s) => s.set_encoding(id),
             Archive::Stream(_) => Err(ArcError::Other("a single compressed file stores no names".into())),
+            Archive::Carved(_) => Err(ArcError::Other("the names in the archive are lost".into())),
         }
     }
 
@@ -122,6 +127,7 @@ impl Archive {
             Archive::Tar(t) => t.extract(req, cb),
             // A single file: there are no others to go on to.
             Archive::Stream(s) => s.extract(req, cb, low_space).map(|()| ExtractResult::default()),
+            Archive::Carved(c) => c.extract(req, cb),
         }
     }
 
@@ -133,6 +139,7 @@ impl Archive {
             Archive::Seven(s) => s.test(password, cb),
             Archive::Tar(t) => t.test(cb),
             Archive::Stream(s) => s.test(cb),
+            Archive::Carved(c) => c.test(cb),
         }
     }
 
@@ -145,7 +152,7 @@ impl Archive {
             let fits = match self {
                 Archive::Zip(z) => z.fits(pw)?,
                 Archive::Seven(s) => s.fits(pw)?,
-                Archive::Tar(_) | Archive::Stream(_) => return Err(ArcError::Other("this format has no password".into())),
+                Archive::Tar(_) | Archive::Stream(_) | Archive::Carved(_) => return Err(ArcError::Other("this format has no password".into())),
             };
             if fits {
                 return Ok(Some(i));
@@ -160,7 +167,7 @@ impl Archive {
         match self {
             Archive::Zip(z) => z.update(req, cb),
             Archive::Seven(s) => s.update(req, cb),
-            Archive::Tar(_) | Archive::Stream(_) => Err(ArcError::Other("only ZIP and 7z archives can be edited".into())),
+            Archive::Tar(_) | Archive::Stream(_) | Archive::Carved(_) => Err(ArcError::Other("only ZIP and 7z archives can be edited".into())),
         }
     }
 }

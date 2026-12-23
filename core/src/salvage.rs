@@ -1,8 +1,9 @@
 //! 找回文件: finds the files that are still whole in an archive too damaged
 //! to open. In a tar, those are the files before the damage (see
 //! `TarBackend::salvage`), and in a RAR what 7-Zip still reads (see
-//! `SevenBackend::salvage`); the rest here is for ZIP. Each file in one comes after a header of its own, so they can be
-//! found without the list at the end. Every one is read and checked, and
+//! `SevenBackend::salvage`), and in a 7z pictures and PDFs (see `carve`); the
+//! rest here is for ZIP. Each file in one comes after a header of its own, so
+//! they can be found without the list at the end. Every one is read and checked, and
 //! those that prove whole get a new list, which is kept in memory: read
 //! together with it, the damaged file opens like any other archive.
 use std::collections::{HashMap, HashSet};
@@ -13,6 +14,7 @@ use rayon::prelude::*;
 use zip::ZipArchive;
 
 use crate::archive::{head, Archive};
+use crate::carve::{self, CarvedBackend};
 use crate::encoding;
 use crate::error::{ArcError, Result};
 use crate::sevenzip::SevenBackend;
@@ -73,6 +75,8 @@ pub struct Salvaged {
     /// The archive has no checksums for its files, so some of those found
     /// may be damaged.
     pub unsure: bool,
+    /// Only pictures and PDFs could be found, and not what they were called.
+    pub nameless: bool,
 }
 
 pub fn salvage(path: &Path, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Salvaged> {
@@ -81,12 +85,15 @@ pub fn salvage(path: &Path, cb: &(dyn Fn(u64, u64) -> bool + Sync)) -> Result<Sa
     if h.starts_with(b"Rar!\x1a\x07") {
         return SevenBackend::salvage(path, cb);
     }
+    if h.starts_with(carve::SIGNATURE) {
+        return CarvedBackend::salvage(path, cb);
+    }
     let codec = Codec::sniff(&h, &name);
     if tarfmt::is_tar(path, codec)? {
         return TarBackend::salvage(path, codec, cb);
     }
     let (zip, lost) = salvage_zip(path, cb)?;
-    Ok(Salvaged { archive: Archive::Zip(zip), lost, stopped: false, unsure: false })
+    Ok(Salvaged { archive: Archive::Zip(zip), lost, stopped: false, unsure: false, nameless: false })
 }
 
 fn u16_at(b: &[u8], i: usize) -> u16 {

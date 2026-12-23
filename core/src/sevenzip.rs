@@ -394,6 +394,7 @@ impl SevenBackend {
             archive: Archive::Seven(backend),
             lost: lost.into_iter().map(|e: Entry| e.path).collect(),
             unsure: false,
+            nameless: false,
         })
     }
 
@@ -1730,9 +1731,9 @@ pub(crate) mod tests {
             ("header", header, vec![0, 1, 2], vec![]),
         ] {
             std::fs::write(&path, bytes).unwrap();
-            let opened = Archive::open(&path, None).map(|_| ()).map_err(kind);
+            assert!(Archive::open(&path, None).is_err(), "{what}");
             let s = crate::salvage::salvage(&path, &|_, _| true).unwrap();
-            println!("{what}: open {opened:?}, stopped {}, lost {:?}", s.stopped, s.lost);
+            assert!(s.stopped, "{what}");
             let mut a = s.archive;
             let to = dir.path().join(what);
             std::fs::create_dir(&to).unwrap();

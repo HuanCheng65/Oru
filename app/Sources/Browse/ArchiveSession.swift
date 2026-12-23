@@ -98,7 +98,7 @@ final class ArchiveSession: ObservableObject {
         case salvaging(Double)
         /// So many were found; those of the names given were not. `stopped`,
         /// `unsure`: see `SalvageResult`.
-        case salvaged(Int, lost: [String], stopped: Bool, unsure: Bool)
+        case salvaged(Int, lost: [String], stopped: Bool, unsure: Bool, nameless: Bool)
         /// A file of unknown size would leave less than `Engine.spaceFloor`
         /// free; the extraction waits for an answer. `progress` is where it stopped.
         case lowSpace(free: UInt64, progress: Double)
@@ -1254,13 +1254,15 @@ final class ArchiveSession: ObservableObject {
                 case .success((let handle, let found)):
                     let files = found.info.entries.filter { !$0.isDir }.count
                     guard files > 0 else {
-                        self.phase = .problem(Problem(title: String(localized: "No whole files were found in \(Format.quoted(name))"),
-                                                      message: nil, detail: nil))
+                        let title = found.nameless
+                            ? String(localized: "No whole pictures or PDFs were found in \(Format.quoted(name))")
+                            : String(localized: "No whole files were found in \(Format.quoted(name))")
+                        self.phase = .problem(Problem(title: title, message: nil, detail: nil))
                         return
                     }
                     open(.success(Opened(handle: handle, info: found.info, disk: nil, password: nil, salvaged: true)))
                     if !found.lost.isEmpty || found.stopped {
-                        self.phase = .salvaged(files, lost: found.lost, stopped: found.stopped, unsure: found.unsure)
+                        self.phase = .salvaged(files, lost: found.lost, stopped: found.stopped, unsure: found.unsure, nameless: found.nameless)
                     }
                 case .failure(let e as EngineError) where e.kind == .cancelled:
                     // With nothing else to show the window has closed (see `cancel`).
