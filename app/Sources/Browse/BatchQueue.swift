@@ -47,6 +47,8 @@ final class BatchQueue: ObservableObject {
     private(set) var sessions: [UUID: ArchiveSession] = [:]
     private var watching: AnyCancellable?
     private var results: [URL] = []
+    /// Which archive of this queue made each item placed, by its path.
+    private var made: [String: URL] = [:]
     private var stopping = false
     private var dismissed = false
 
@@ -90,7 +92,11 @@ final class BatchQueue: ObservableObject {
         let id = items[i].id
         items[i].state = .running(0)
         let session = ArchiveSession(url: items[i].url, extractImmediately: true)
-        session.onExtracted = { [weak self] result in self?.results.append(result) }
+        let url = items[i].url
+        session.onExtracted = { [weak self] result in
+            self?.results.append(result)
+            self?.made[result.standardizedFileURL.path] = url
+        }
         session.onClose = { [weak self] in self?.closed(id) }
         sessions[id] = session
         watching = session.$phase.sink { [weak self] phase in
@@ -117,7 +123,20 @@ final class BatchQueue: ObservableObject {
         case .password:
             hold(id, .password)
         case .conflict(let name):
-            hold(id, .taken(name))
+            // The next part of what was just extracted joins it. A folder
+            // that was there before is the user's to decide about.
+            if session.canMerge, let target = session.conflictTarget?.standardizedFileURL.path,
+               let first = made[target], Self.areParts(first, session.archiveURL) {
+                session.mergeIntoExisting()
+            } else {
+                hold(id, .taken(name))
+            }
+        case .merging:
+            break
+        case .mergeClash:
+            // Parts of one download share no file with other contents.
+            guard let target = session.conflictTarget else { preconditionFailure("a merge with nothing to place") }
+            hold(id, .taken(target.lastPathComponent))
         case .caseCollision:
             hold(id, .caseCollision)
         case .problem(let p):
@@ -128,9 +147,23 @@ final class BatchQueue: ObservableObject {
             end(id)
         case .license:
             hold(id, .license)
-        case .saving, .testing, .tested, .installing, .appRunning, .installDenied, .installed, .installedFonts, .choosingFonts, .merging, .mergeClash, .salvaging, .salvaged, .ejectBusy:
+        case .saving, .testing, .tested, .installing, .appRunning, .installDenied, .installed, .installedFonts, .choosingFonts, .salvaging, .salvaged, .ejectBusy:
             preconditionFailure("a batch only extracts: \(phase)")
         }
+    }
+
+    /// Two archives named as parts of one download are, by Google Drive
+    /// and the like: the same but for one number ("照片-001", "照片-002").
+    /// Longer numbers are dates and years, which tell versions apart.
+    static func areParts(_ a: URL, _ b: URL) -> Bool {
+        let pieces = { (u: URL) in
+            Placement.baseName(of: u).lowercased().split(omittingEmptySubsequences: false) { !$0.isASCII || !$0.isNumber }
+        }
+        let text = { (u: URL) in Placement.baseName(of: u).lowercased().filter { !$0.isASCII || !$0.isNumber } }
+        let (x, y) = (pieces(a), pieces(b))
+        guard text(a) == text(b), x.count == y.count else { return false }
+        let differing = zip(x, y).filter { $0 != $1 }
+        return differing.count == 1 && (1...3).contains(differing[0].0.count) && (1...3).contains(differing[0].1.count)
     }
 
     private func hold(_ id: UUID, _ why: Hold) {

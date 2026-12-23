@@ -1481,6 +1481,9 @@ final class ArchiveSession: ObservableObject {
     /// 合并 is offered: what is there and what was extracted are folders.
     var canMerge: Bool { placement.map(Merge.applies) ?? false }
 
+    /// What was extracted waits to go here.
+    var conflictTarget: URL? { placement?.target }
+
     private var merge: Merge?
     private var mergeCancelled: Flag?
     /// Set once files being moved into the folder are all there.
