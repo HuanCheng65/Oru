@@ -2262,7 +2262,7 @@ final class ArchiveSession: ObservableObject {
     /// Returns the temporary folder, for a caller that removes its copy
     /// early; `sink` lets it cancel the extraction.
     @discardableResult
-    func materialize(_ nodes: [Node], from level: Level? = nil, outlivesWindow: Bool = false,
+    func materialize(_ nodes: [Node], from level: Level? = nil, outlivesWindow: Bool = false, renameCaseCollisions: Bool = false,
                      sink: ProgressSink = ProgressSink { _ in },
                      completion: @escaping (Result<[URL], Error>) -> Void) -> URL? {
         guard let l = level ?? current else { return nil }
@@ -2275,7 +2275,7 @@ final class ArchiveSession: ObservableObject {
         Task.detached(priority: .userInitiated) {
             let r = Result {
                 try Self.produce(recipe, handle: handle, password: password, quarantineFrom: quarantine,
-                                 renameCaseCollisions: false, into: dir, sink: sink)
+                                 renameCaseCollisions: renameCaseCollisions, into: dir, sink: sink)
             }
                 .map { nodes.map { dir.appendingPathComponent($0.path(below: strip)) } }
             sink.markFinished()
@@ -2316,22 +2316,66 @@ final class ArchiveSession: ObservableObject {
             return
         }
         materialize([node], outlivesWindow: true) { [weak self] r in
+            guard let self else {
+                // The window is closed: what was asked for opens all the same.
+                if case .success(let urls) = r { NSWorkspace.shared.open(urls[0]) }
+                return
+            }
+            do {
+                let copy = try r.get()[0]
+                if node.isWebPage, try WebPage.needsOthers(copy, node: node, in: l.tree) {
+                    self.openAmongOthers(node, in: l)
+                } else {
+                    self.openCopy(copy, of: node)
+                }
+            } catch {
+                self.phase = .problem(Self.problem(for: error, name: node.name, archive: self.archiveURL))
+            }
+        }
+    }
+
+    /// Opens a web page from a copy of the whole archive, where every
+    /// file it uses has its place.
+    private func openAmongOthers(_ node: Node, in l: Level) {
+        let all = l.tree.items(in: "")
+        if needsPassword(recipe(for: all, strip: "", in: l).indices) {
+            pending = nil
+            phase = .password(wrong: false)
+            return
+        }
+        let sink = ProgressSink { [weak self] p in
+            Task { @MainActor in
+                guard let self, case .extracting = self.phase else { return }
+                self.phase = .extracting(p)
+            }
+        }
+        self.sink = sink
+        phase = .extracting(0)
+        materialize(all, from: l, outlivesWindow: true, renameCaseCollisions: true, sink: sink) { [weak self] r in
+            guard let self else { return }
+            self.sink = nil
+            self.phase = .browsing
             switch r {
             case .success(let urls):
-                self?.watch(urls[0], as: node.path)
-                #if DEBUG
-                // The snapshot harness edits the copy itself, no app on screen.
-                if ProcessInfo.processInfo.environment["PZ_NO_LAUNCH"] != nil {
-                    NSLog("Snapshot: opened copy %@", urls[0].path)
-                    return
-                }
-                #endif
-                NSWorkspace.shared.open(urls[0])
+                self.openCopy(urls[0].deletingLastPathComponent().appendingPathComponent(node.path), of: node)
+            case .failure(let e as EngineError) where e.kind == .cancelled:
+                break
             case .failure(let e):
-                guard let self else { return }
                 self.phase = .problem(Self.problem(for: e, name: node.name, archive: self.archiveURL))
             }
         }
+    }
+
+    private func openCopy(_ copy: URL, of node: Node) {
+        watch(copy, as: node.path)
+        #if DEBUG
+        // The snapshot harness edits the copy itself, no app on screen.
+        if ProcessInfo.processInfo.environment["PZ_NO_LAUNCH"] != nil {
+            NSLog("Snapshot: opened copy %@", copy.path)
+            return
+        }
+        #endif
+        NSWorkspace.shared.open(copy)
     }
 
     func show(_ problem: Problem) {

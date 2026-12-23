@@ -45,6 +45,7 @@ struct Node: Identifiable, Hashable {
     }
     var isArchive: Bool { !isDir && ArchiveFiles.extensions.contains(ext) }
     var isImage: Bool { !isDir && Icons.imageExtensions.contains(ext) }
+    var isWebPage: Bool { !isDir && !link && ["html", "htm", "xhtml"].contains(ext) }
     /// One macOS can install; web fonts it cannot.
     var isFont: Bool { !isDir && !link && ["otf", "ttf", "ttc", "otc", "dfont"].contains(ext) }
 }
