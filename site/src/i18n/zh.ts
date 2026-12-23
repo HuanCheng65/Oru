@@ -47,7 +47,7 @@ export const zh: Text = {
     title: "更多功能",
     formats: { title: "支持常见格式", text: "加密的压缩包和分卷压缩包也能打开。" },
     passwords: { title: "自动尝试常用密码", text: "密码保存在钥匙串中。", names: ["公司资料", "照片备份", "旧电脑"] },
-    finder: { title: "在访达里使用", text: "按空格键预览压缩包里的内容。", menu: ["打开", "显示简介", "拷贝", "用 Oru 解压", "更多 Oru 操作"] },
+    finder: { title: "在访达里使用", text: "按空格键预览压缩包里的内容。", menu: ["打开", "显示简介", "拷贝", "解压到此处", "压缩"] },
     names: { title: "文件名不乱码", text: "识别中文、日文、韩文等编码。" },
     install: { title: "安装 App 和字体", text: "从 DMG 或压缩包中直接安装。", button: "安装" },
     recover: { title: "找回完好的文件", text: "ZIP 损坏、打不开时，仍然可以取出。" },

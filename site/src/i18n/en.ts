@@ -45,7 +45,7 @@ export const en = {
     title: "More features",
     formats: { title: "Open common formats", text: "Including encrypted and split archives." },
     passwords: { title: "Your passwords, tried for you", text: "Kept in your keychain.", names: ["Work files", "Photo backup", "Old Mac"] },
-    finder: { title: "Works with Finder", text: "Press space to look inside.", menu: ["Open", "Get Info", "Copy", "Extract with Oru", "More Oru Actions"] },
+    finder: { title: "Works with Finder", text: "Press space to look inside.", menu: ["Open", "Get Info", "Copy", "Extract Here", "Compress"] },
     names: { title: "Readable file names", text: "Detects Chinese, Japanese, Korean and other encodings." },
     install: { title: "Install apps and fonts", text: "Straight from a DMG or an archive.", button: "Install" },
     recover: { title: "Recover intact files", text: "Even from a ZIP too damaged to open." },
