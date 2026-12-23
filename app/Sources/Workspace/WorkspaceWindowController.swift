@@ -262,7 +262,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
         updateTitle()
         guard let toolbar = window?.toolbar else { return }
         let edited = session.isEdited
-        extractAllButton?.style = edited || session.offersInstall ? .plain : .prominent
+        extractAllButton?.setProminent(!edited && !session.offersInstall)
         // Kept in the toolbar, where the user may have moved it, and shown
         // while there is something to save.
         toolbar.items.first { $0.itemIdentifier == Self.saveItem }?.isHidden = !edited
@@ -272,7 +272,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
 
     /// What is chosen, and what its signature says, change what 安装 does.
     private func installChanged() {
-        extractAllButton?.style = session.isEdited || session.offersInstall ? .plain : .prominent
+        extractAllButton?.setProminent(!session.isEdited && !session.offersInstall)
         if let item = window?.toolbar?.items.first(where: { $0.itemIdentifier == Self.installItem }) { describeInstall(item) }
         if let app = session.installable { session.readSignature(of: app) }
         updateViewModes()
@@ -284,7 +284,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             : !session.installableFonts.isEmpty ? session.mayChooseFonts ? String(localized: "Install Fonts…") : String(localized: "Install Fonts") : String(localized: "Install")
         item.title = title
         item.label = title
-        item.style = session.installSignature == .invalid ? .plain : .prominent
+        item.setProminent(session.installSignature != .invalid)
         item.isHidden = !session.offersInstall
     }
 
@@ -401,7 +401,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             item.title = String(localized: "Extract All")
             item.label = String(localized: "Extract All")
             item.isBordered = true
-            item.style = session.isEdited || session.offersInstall ? .plain : .prominent
+            item.setProminent(!session.isEdited && !session.offersInstall)
             item.target = self
             item.action = #selector(extractAll)
             extractAllButton = item
@@ -411,7 +411,7 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
             item.title = String(localized: "Save")
             item.label = String(localized: "Save")
             item.isBordered = true
-            item.style = .prominent
+            item.setProminent(true)
             item.target = self
             item.action = #selector(save)
             item.isHidden = !session.isEdited
@@ -833,3 +833,10 @@ final class WorkspaceWindowController: NSWindowController, NSWindowDelegate, NST
     }
 }
 
+private extension NSToolbarItem {
+    /// The button for what is most likely wanted next. Before macOS 26 no
+    /// button in a toolbar stands out.
+    func setProminent(_ prominent: Bool) {
+        if #available(macOS 26.0, *) { style = prominent ? .prominent : .plain }
+    }
+}

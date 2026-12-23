@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct ExtractArchivesIntent: ProgressReportingIntent {
     static let title: LocalizedStringResource = "Extract Archives"
     static let description = IntentDescription("Extracts archives and passes on the files or folders.")
+    @available(macOS 26.0, *)
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Archives", supportedContentTypes: [.item], inputConnectionBehavior: .connectToPreviousIntentResult)
@@ -49,6 +50,7 @@ struct ExtractArchivesIntent: ProgressReportingIntent {
 struct CompressFilesIntent: ProgressReportingIntent {
     static let title: LocalizedStringResource = "Compress Files"
     static let description = IntentDescription("Compresses files and folders into one archive and passes it on.")
+    @available(macOS 26.0, *)
     static let supportedModes: IntentModes = .background
 
     @Parameter(title: "Files", supportedContentTypes: [.item, .folder], inputConnectionBehavior: .connectToPreviousIntentResult)
