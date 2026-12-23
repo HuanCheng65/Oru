@@ -54,6 +54,9 @@ export const en = {
       { title: "Test archives", text: "Check that an archive is intact without extracting it." },
       { title: "Find with Spotlight", text: "Search for the name of a file inside to find 7z, RAR, ISO and split archives." },
       { title: "Open nested archives", text: "Open an archive inside another in the same window." },
+      { title: "Update archives", text: "When you compress a folder again, write only the files that are new or changed." },
+      { title: "Recover files", text: "Get the intact files out of a ZIP that’s too damaged to open." },
+      { title: "Automate with Shortcuts", text: "Add extracting and compressing to your shortcuts, and let them run by themselves." },
     ],
   },
   install: {
