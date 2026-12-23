@@ -42,6 +42,8 @@ ARC_7Z_LIB="$PWD/../vendor/7zip/lib/lib7zarc.dylib" cargo test --release
 ## Known limits
 
 - Editing works for ZIP and 7z only. Archives in parts, and ZIPs with two files of the same name, have to be saved as a new archive first.
+- Updating an archive from the compress window is not offered for archives in parts, or when Mac info is kept: files added to an archive carry none.
+- Only ZIPs too damaged to open can have their files recovered. Encrypted files found in them are checked only when they are extracted.
 - Self-extracting `.exe` archives may not open: the format is recognized from the start of the file.
 - Extended attributes in TAR archives are restored when macOS or Oru wrote them (as `._` files), not when they are in pax headers.
 - Excluding the files Git ignores fails in a repository with a split index.

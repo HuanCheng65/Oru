@@ -25,6 +25,8 @@ Add, delete, move and rename files in ZIP and 7z archives, without extracting an
 
 Compress to ZIP, 7z or TAR, set a password, or split the archive into parts. By default, Oru leaves out hidden macOS files and fixes file names Windows doesn’t support, so your archives open properly there too. Save the settings you use often as a preset.
 
+To send an archive to someone, compress it to the clipboard and paste it into a chat or an email.
+
 When you compress a project folder, you can exclude the files Git ignores. If there may be keys or passwords inside, Oru points them out.
 
 <p align="center"><img src="docs/images/compress-en.png" width="960" alt="The compress window, with format, location and password"></p>
@@ -41,6 +43,9 @@ Extract and compress from the right-click menu, and press space to preview what�
 - **Password book**: Keep the passwords you use often in your keychain. Oru tries them when you open an encrypted archive, and offers them when you compress. You can also change or remove an archive’s password at any time.
 - **Spotlight**: Search for the name of a file inside to find 7z, RAR, ISO and split archives.
 - **Nested archives**: Open an archive inside another in the same window.
+- **Merge and update**: Extract into a folder that’s already there. When you compress a folder again, write only the files that are new or changed.
+- **Damaged archives**: If some files are damaged, the rest are still extracted. You can also get the intact files out of a ZIP that’s too damaged to open.
+- **Shortcuts**: Add extracting and compressing to your shortcuts, and let them run by themselves.
 
 ## Install
 
