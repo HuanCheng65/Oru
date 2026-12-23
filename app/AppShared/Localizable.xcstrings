@@ -1613,22 +1613,6 @@
         }
       }
     },
-    "Compress with Oru…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 Oru 压缩…"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 Oru 壓縮⋯"
-          }
-        }
-      }
-    },
     "Compressing": {
       "comment": "Settings tab: how files are compressed",
       "localizations": {
@@ -7341,22 +7325,6 @@
         }
       }
     },
-    "Compress with Oru and Copy": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 Oru 压缩并拷贝"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 Oru 壓縮並拷貝"
-          }
-        }
-      }
-    },
     "Compress and Copy %@": {
       "localizations": {
         "zh-Hans": {
@@ -7563,6 +7531,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "剪貼板"
+          }
+        }
+      }
+    },
+    "Compress and Copy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩并拷贝"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮並拷貝"
+          }
+        }
+      }
+    },
+    "Compress with Options…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩选项…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮選項⋯"
+          }
+        }
+      }
+    },
+    "More Oru Actions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多 Oru 操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多 Oru 操作"
           }
         }
       }

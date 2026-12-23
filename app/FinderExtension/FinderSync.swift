@@ -13,13 +13,19 @@ final class FinderSync: FIFinderSync {
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
         guard menuKind == .contextualMenuForItems,
               let items = FIFinderSyncController.default().selectedItemURLs(), !items.isEmpty else { return nil }
+        // What is most likely wanted takes one click; the rest is always in
+        // the same place, whatever is selected.
         let menu = NSMenu()
+        let more = NSMenu()
         if items.allSatisfy(ArchiveFiles.isArchive) {
             menu.addItem(withTitle: String(localized: "Extract with Oru"), action: #selector(extract(_:)), keyEquivalent: "")
+            more.addItem(withTitle: String(localized: "Compress"), action: #selector(compress(_:)), keyEquivalent: "")
+        } else {
+            menu.addItem(withTitle: String(localized: "Compress with Oru"), action: #selector(compress(_:)), keyEquivalent: "")
         }
-        menu.addItem(withTitle: String(localized: "Compress with Oru"), action: #selector(compress(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: String(localized: "Compress with Oru and Copy"), action: #selector(compressCopy(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: String(localized: "Compress with Oru…"), action: #selector(compressPanel(_:)), keyEquivalent: "")
+        more.addItem(withTitle: String(localized: "Compress and Copy"), action: #selector(compressCopy(_:)), keyEquivalent: "")
+        more.addItem(withTitle: String(localized: "Compress with Options…"), action: #selector(compressPanel(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "More Oru Actions"), action: nil, keyEquivalent: "").submenu = more
         return menu
     }
 
