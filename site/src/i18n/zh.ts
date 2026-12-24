@@ -51,7 +51,7 @@ export const zh: Text = {
     finder: { title: "在访达里使用", text: "按空格键预览压缩包里的内容。", menu: ["打开", "显示简介", "拷贝", "解压到此处", "压缩"] },
     names: { title: "文件名不乱码", text: "识别中文、日文、韩文等编码。" },
     install: { title: "安装 App 和字体", text: "从 DMG 或压缩包中直接安装。", button: "安装" },
-    recover: { title: "找回完好的文件", text: "ZIP 损坏、打不开时，仍然可以取出。" },
+    recover: { title: "找回完好的文件", text: "ZIP、RAR 或 TAR 损坏、打不开时，仍然可以取出。" },
     list: [
       { title: "更新压缩包", text: "再次压缩同一个文件夹时，只写入新增和改过的文件。" },
       { title: "压缩并拷贝", text: "压缩到剪贴板，在聊天或邮件中粘贴。" },

@@ -49,7 +49,7 @@ export const en = {
     finder: { title: "Works with Finder", text: "Press space to look inside.", menu: ["Open", "Get Info", "Copy", "Extract Here", "Compress"] },
     names: { title: "Readable file names", text: "Detects Chinese, Japanese, Korean and other encodings." },
     install: { title: "Install apps and fonts", text: "Straight from a DMG or an archive.", button: "Install" },
-    recover: { title: "Recover intact files", text: "Even from a ZIP too damaged to open." },
+    recover: { title: "Recover intact files", text: "Even from a ZIP, RAR or TAR too damaged to open." },
     list: [
       { title: "Update archives", text: "Compress a folder again and write only the new and changed files." },
       { title: "Compress and Copy", text: "Compress to the clipboard, then paste into a chat or an email." },
