@@ -44,7 +44,7 @@ Extract and compress from the right-click menu, and press space to preview what�
 - **Spotlight**: Search for the name of a file inside to find 7z, RAR, ISO and split archives.
 - **Nested archives**: Open an archive inside another in the same window.
 - **Merge and update**: Extract into a folder that’s already there. When you compress a folder again, write only the files that are new or changed.
-- **Damaged archives**: If some files are damaged, the rest are still extracted. You can also get the intact files out of a ZIP that’s too damaged to open.
+- **Damaged archives**: If some files are damaged, the rest are still extracted. You can also get the intact files out of a ZIP, RAR or TAR that’s too damaged to open, and pictures and PDFs out of a 7z.
 - **Shortcuts**: Add extracting and compressing to your shortcuts, and let them run by themselves.
 
 ## Install
