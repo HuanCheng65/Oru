@@ -142,6 +142,7 @@ final class AppInstall: @unchecked Sendable {
         defer { if !writable { Placement.discard(staged.deletingLastPathComponent()) } }
         do {
             try copy(to: staged)
+            try markAsPlaced(staged)
             if isCancelled { throw CancellationError() }
             if app.needsAdministrator {
                 try placeAsAdministrator(staged)
@@ -221,6 +222,33 @@ final class AppInstall: @unchecked Sendable {
             let code = errno
             if isCancelled { throw CancellationError() }
             throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
+    }
+
+    /// Marks a downloaded app as put in place by its user, as Finder does.
+    /// Without the mark the system runs it from a random read-only folder
+    /// (App Translocation). The check at first launch stays.
+    private func markAsPlaced(_ staged: URL) throws {
+        let (qtn, placedByUser) = ("com.apple.quarantine", 0x0100)
+        let size = getxattr(staged.path, qtn, nil, 0, 0, XATTR_NOFOLLOW)
+        guard size >= 0 else {
+            // Not downloaded.
+            if errno == ENOATTR { return }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        var value = [UInt8](repeating: 0, count: size)
+        guard getxattr(staged.path, qtn, &value, size, 0, XATTR_NOFOLLOW) == size else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        // "flags;time;agent;id", the flags in hexadecimal.
+        let text = String(decoding: value, as: UTF8.self)
+        let end = text.firstIndex(of: ";") ?? text.endIndex
+        guard let flags = Int(text[..<end], radix: 16) else {
+            throw EngineError(.other, "quarantine of \(staged.path): \(text)")
+        }
+        let marked = Array((String(format: "%04x", flags | placedByUser) + text[end...]).utf8)
+        guard setxattr(staged.path, qtn, marked, marked.count, 0, XATTR_NOFOLLOW) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
 
